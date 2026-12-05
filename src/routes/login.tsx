@@ -12,8 +12,11 @@ import { db } from "@/lib/reimbursement";
 export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
-      { title: "Sign in — Pluto Reimbursements" },
-      { name: "description", content: "Sign in to submit and approve expense reimbursements." },
+      { title: "Sign in — Pluto" },
+      {
+        name: "description",
+        content: "Sign in to Pluto to submit and approve expense reimbursements.",
+      },
     ],
   }),
   component: LoginPage,
@@ -29,7 +32,7 @@ function LoginPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (session && !loading) void navigate({ to: "/claims", replace: true });
+    if (session && !loading) void navigate({ to: "/home", replace: true });
   }, [session, loading, navigate]);
 
   async function onSubmit(e: FormEvent) {
@@ -45,7 +48,7 @@ function LoginPage() {
           password,
           options: {
             data: { full_name: fullName.trim() || email.split("@")[0] },
-            emailRedirectTo: `${window.location.origin}/claims`,
+            emailRedirectTo: `${window.location.origin}/home`,
           },
         });
         if (error) throw error;
@@ -62,11 +65,17 @@ function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
-      <Card className="w-full max-w-sm">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-bc-page px-4">
+      <div className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight">
+        <span className="grid size-9 place-items-center rounded-sm bg-bc-header text-lg font-bold text-bc-accent">
+          P
+        </span>
+        Pluto
+      </div>
+      <Card className="w-full max-w-sm rounded-sm border-t-4 border-t-bc-accent shadow-sm">
         <CardHeader>
           <CardTitle>{mode === "signin" ? "Sign in" : "Create your account"}</CardTitle>
-          <CardDescription>Pluto Reimbursements</CardDescription>
+          <CardDescription>Expense reimbursements</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={onSubmit} className="space-y-4">

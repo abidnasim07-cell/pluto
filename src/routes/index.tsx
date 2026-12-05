@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Pluto Reimbursements" },
+      { title: "Pluto" },
       { name: "description", content: "Submit, approve and pay employee expense reimbursements." },
     ],
   }),
@@ -19,7 +19,7 @@ function Index() {
 
   useEffect(() => {
     if (loading) return;
-    void navigate({ to: session ? "/claims" : "/login", replace: true });
+    void navigate({ to: session ? "/home" : "/login", replace: true });
   }, [session, loading, navigate]);
 
   return (

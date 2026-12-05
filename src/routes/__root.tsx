@@ -82,9 +82,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Pluto Reimbursements" },
+      { title: "Pluto" },
       { name: "description", content: "Submit, approve and pay employee expense reimbursements." },
-      { property: "og:title", content: "Pluto Reimbursements" },
+      { property: "og:title", content: "Pluto" },
       {
         property: "og:description",
         content: "Submit, approve and pay employee expense reimbursements.",

@@ -151,3 +151,12 @@ export function parseAmount(input: string): number | null {
   const n = Number(cleaned);
   return n > 0 && n < 10_000_000 ? n : null;
 }
+
+export function errMsg(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === "object" && e && "message" in e)
+    return String((e as { message: unknown }).message);
+  return "Something went wrong";
+}
+
+export const APP_NAME = "Pluto";

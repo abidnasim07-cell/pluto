@@ -12,8 +12,12 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as AppAdminRouteImport } from './routes/_app/admin'
 import { Route as AppApprovalsRouteImport } from './routes/_app/approvals'
+import { Route as AppCategoriesRouteImport } from './routes/_app/categories'
+import { Route as AppHomeRouteImport } from './routes/_app/home'
+import { Route as AppPaymentsRouteImport } from './routes/_app/payments'
+import { Route as AppReportsRouteImport } from './routes/_app/reports'
+import { Route as AppUsersRouteImport } from './routes/_app/users'
 import { Route as AppClaimsIndexRouteImport } from './routes/_app/claims/index'
 import { Route as AppClaimsIdRouteImport } from './routes/_app/claims/$id'
 
@@ -31,14 +35,34 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppAdminRoute = AppAdminRouteImport.update({
-  id: '/admin',
-  path: '/admin',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppApprovalsRoute = AppApprovalsRouteImport.update({
   id: '/approvals',
   path: '/approvals',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCategoriesRoute = AppCategoriesRouteImport.update({
+  id: '/categories',
+  path: '/categories',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHomeRoute = AppHomeRouteImport.update({
+  id: '/home',
+  path: '/home',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPaymentsRoute = AppPaymentsRouteImport.update({
+  id: '/payments',
+  path: '/payments',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppReportsRoute = AppReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppUsersRoute = AppUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
   getParentRoute: () => AppRoute,
 } as any)
 const AppClaimsIndexRoute = AppClaimsIndexRouteImport.update({
@@ -55,16 +79,24 @@ const AppClaimsIdRoute = AppClaimsIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/admin': typeof AppAdminRoute
   '/approvals': typeof AppApprovalsRoute
+  '/categories': typeof AppCategoriesRoute
+  '/home': typeof AppHomeRoute
+  '/payments': typeof AppPaymentsRoute
+  '/reports': typeof AppReportsRoute
+  '/users': typeof AppUsersRoute
   '/claims/$id': typeof AppClaimsIdRoute
   '/claims/': typeof AppClaimsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/admin': typeof AppAdminRoute
   '/approvals': typeof AppApprovalsRoute
+  '/categories': typeof AppCategoriesRoute
+  '/home': typeof AppHomeRoute
+  '/payments': typeof AppPaymentsRoute
+  '/reports': typeof AppReportsRoute
+  '/users': typeof AppUsersRoute
   '/claims/$id': typeof AppClaimsIdRoute
   '/claims': typeof AppClaimsIndexRoute
 }
@@ -73,24 +105,51 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
-  '/_app/admin': typeof AppAdminRoute
   '/_app/approvals': typeof AppApprovalsRoute
+  '/_app/categories': typeof AppCategoriesRoute
+  '/_app/home': typeof AppHomeRoute
+  '/_app/payments': typeof AppPaymentsRoute
+  '/_app/reports': typeof AppReportsRoute
+  '/_app/users': typeof AppUsersRoute
   '/_app/claims/$id': typeof AppClaimsIdRoute
   '/_app/claims/': typeof AppClaimsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/login' | '/admin' | '/approvals' | '/claims/$id' | '/claims/'
+    | '/'
+    | '/login'
+    | '/approvals'
+    | '/categories'
+    | '/home'
+    | '/payments'
+    | '/reports'
+    | '/users'
+    | '/claims/$id'
+    | '/claims/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/admin' | '/approvals' | '/claims/$id' | '/claims'
+  to:
+    | '/'
+    | '/login'
+    | '/approvals'
+    | '/categories'
+    | '/home'
+    | '/payments'
+    | '/reports'
+    | '/users'
+    | '/claims/$id'
+    | '/claims'
   id:
     | '__root__'
     | '/'
     | '/_app'
     | '/login'
-    | '/_app/admin'
     | '/_app/approvals'
+    | '/_app/categories'
+    | '/_app/home'
+    | '/_app/payments'
+    | '/_app/reports'
+    | '/_app/users'
     | '/_app/claims/$id'
     | '/_app/claims/'
   fileRoutesById: FileRoutesById
@@ -124,18 +183,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/admin': {
-      id: '/_app/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AppAdminRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/approvals': {
       id: '/_app/approvals'
       path: '/approvals'
       fullPath: '/approvals'
       preLoaderRoute: typeof AppApprovalsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/categories': {
+      id: '/_app/categories'
+      path: '/categories'
+      fullPath: '/categories'
+      preLoaderRoute: typeof AppCategoriesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/home': {
+      id: '/_app/home'
+      path: '/home'
+      fullPath: '/home'
+      preLoaderRoute: typeof AppHomeRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/payments': {
+      id: '/_app/payments'
+      path: '/payments'
+      fullPath: '/payments'
+      preLoaderRoute: typeof AppPaymentsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/reports': {
+      id: '/_app/reports'
+      path: '/reports'
+      fullPath: '/reports'
+      preLoaderRoute: typeof AppReportsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/users': {
+      id: '/_app/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof AppUsersRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/claims/': {
@@ -156,15 +243,23 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
-  AppAdminRoute: typeof AppAdminRoute
   AppApprovalsRoute: typeof AppApprovalsRoute
+  AppCategoriesRoute: typeof AppCategoriesRoute
+  AppHomeRoute: typeof AppHomeRoute
+  AppPaymentsRoute: typeof AppPaymentsRoute
+  AppReportsRoute: typeof AppReportsRoute
+  AppUsersRoute: typeof AppUsersRoute
   AppClaimsIdRoute: typeof AppClaimsIdRoute
   AppClaimsIndexRoute: typeof AppClaimsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppAdminRoute: AppAdminRoute,
   AppApprovalsRoute: AppApprovalsRoute,
+  AppCategoriesRoute: AppCategoriesRoute,
+  AppHomeRoute: AppHomeRoute,
+  AppPaymentsRoute: AppPaymentsRoute,
+  AppReportsRoute: AppReportsRoute,
+  AppUsersRoute: AppUsersRoute,
   AppClaimsIdRoute: AppClaimsIdRoute,
   AppClaimsIndexRoute: AppClaimsIndexRoute,
 }

@@ -1,141 +1,94 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { toast } from "sonner";
+import { createFileRoute } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
+import { useMemo, useState } from "react";
 
-import { StatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ClaimsTable } from "@/components/claims-table";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  EmptyState,
+  FilterTabs,
+  ListSurface,
+  PageHeader,
+  RibbonAction,
+} from "@/components/bc/page";
+import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
-import { claimRef, db, formatDate, formatINR, type Claim } from "@/lib/reimbursement";
+import { useCreateClaim, useMyClaims } from "@/lib/queries";
+import { STATUS_LABEL, claimRef, type ClaimStatus } from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/_app/claims/")({
-  head: () => ({ meta: [{ title: "My claims — Pluto Reimbursements" }] }),
+  head: () => ({ meta: [{ title: "Claims — Pluto" }] }),
   component: MyClaims,
 });
 
+type View = "all" | ClaimStatus;
+
 function MyClaims() {
-  const navigate = useNavigate();
   const { userId } = useAuth();
+  const claims = useMyClaims(userId);
+  const create = useCreateClaim();
+  const [view, setView] = useState<View>("all");
+  const [filter, setFilter] = useState("");
 
-  const claims = useQuery({
-    queryKey: ["claims", "mine", userId],
-    enabled: !!userId,
-    queryFn: async () => {
-      const { data, error } = await db
-        .from("claims")
-        .select("*")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as Claim[];
-    },
+  const list = useMemo(() => claims.data ?? [], [claims.data]);
+  const counts = useMemo(() => {
+    const m = new Map<ClaimStatus, number>();
+    for (const c of list) m.set(c.status, (m.get(c.status) ?? 0) + 1);
+    return m;
+  }, [list]);
+
+  const shown = list.filter((c) => {
+    if (view !== "all" && c.status !== view) return false;
+    const q = filter.trim().toLowerCase();
+    return (
+      !q || c.title.toLowerCase().includes(q) || claimRef(c.claim_number).toLowerCase().includes(q)
+    );
   });
 
-  const create = useMutation({
-    mutationFn: async () => {
-      const { data, error } = await db
-        .from("claims")
-        .insert({ title: "New expense claim" })
-        .select("id")
-        .single();
-      if (error) throw error;
-      return (data as { id: string }).id;
-    },
-    onSuccess: (id) => void navigate({ to: "/claims/$id", params: { id } }),
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not create claim"),
-  });
-
-  const list = claims.data ?? [];
-  const pending = list
-    .filter((c) => c.status === "submitted")
-    .reduce((a, c) => a + Number(c.total_amount), 0);
-  const approved = list
-    .filter((c) => c.status === "approved")
-    .reduce((a, c) => a + Number(c.total_amount), 0);
-  const paid = list
-    .filter((c) => c.status === "paid")
-    .reduce((a, c) => a + Number(c.total_amount), 0);
+  const statuses: ClaimStatus[] = ["draft", "submitted", "approved", "rejected", "paid"];
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">My claims</h1>
-        <Button onClick={() => create.mutate()} disabled={create.isPending}>
-          New claim
-        </Button>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[
-          ["Awaiting approval", pending],
-          ["Approved, to be paid", approved],
-          ["Paid", paid],
-        ].map(([label, value]) => (
-          <Card key={label as string}>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-2xl font-semibold">
-              {formatINR(value as number)}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      <Card>
-        <CardContent className="p-0">
-          {claims.isLoading ? (
-            <p className="p-6 text-sm text-muted-foreground">Loading…</p>
-          ) : claims.error ? (
-            <p className="p-6 text-sm text-destructive">Could not load your claims.</p>
-          ) : list.length === 0 ? (
-            <p className="p-6 text-sm text-muted-foreground">
-              You have no claims yet. Create one to start adding expenses.
-            </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Claim</TableHead>
-                  <TableHead>Title</TableHead>
-                  <TableHead>Created</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell className="font-mono text-xs">{claimRef(c.claim_number)}</TableCell>
-                    <TableCell>
-                      <Link
-                        to="/claims/$id"
-                        params={{ id: c.id }}
-                        className="font-medium underline-offset-4 hover:underline"
-                      >
-                        {c.title}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{formatDate(c.created_at)}</TableCell>
-                    <TableCell className="text-right">{formatINR(c.total_amount)}</TableCell>
-                    <TableCell>
-                      <StatusBadge status={c.status} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+    <>
+      <PageHeader title="Claims" subtitle="Your expense reimbursement claims">
+        <RibbonAction
+          icon={Plus}
+          tone="primary"
+          disabled={create.isPending}
+          onClick={() => create.mutate()}
+        >
+          New
+        </RibbonAction>
+      </PageHeader>
+      <FilterTabs
+        value={view}
+        onChange={setView}
+        tabs={[
+          { id: "all", label: "All", count: list.length },
+          ...statuses.map((s) => ({ id: s, label: STATUS_LABEL[s], count: counts.get(s) ?? 0 })),
+        ]}
+      />
+      <ListSurface>
+        <div className="border-b p-2">
+          <Input
+            className="h-8 max-w-xs text-[13px]"
+            placeholder="Filter list"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        </div>
+        {claims.isLoading ? (
+          <EmptyState>Loading…</EmptyState>
+        ) : claims.error ? (
+          <EmptyState>Could not load your claims.</EmptyState>
+        ) : shown.length === 0 ? (
+          <EmptyState>
+            {list.length === 0
+              ? "You have no claims yet. Choose New to start one."
+              : "No claims match this view."}
+          </EmptyState>
+        ) : (
+          <ClaimsTable claims={shown} />
+        )}
+      </ListSurface>
+    </>
   );
 }
