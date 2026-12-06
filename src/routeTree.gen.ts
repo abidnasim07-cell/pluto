@@ -18,6 +18,7 @@ import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminApprovalsRouteImport } from './routes/admin/approvals'
 import { Route as AdminCategoriesRouteImport } from './routes/admin/categories'
 import { Route as AdminEmployeesRouteImport } from './routes/admin/employees'
+import { Route as AdminLedgerRouteImport } from './routes/admin/ledger'
 import { Route as AdminOrganisationRouteImport } from './routes/admin/organisation'
 import { Route as AdminPaymentsRouteImport } from './routes/admin/payments'
 import { Route as AdminReportsRouteImport } from './routes/admin/reports'
@@ -72,6 +73,11 @@ const AdminEmployeesRoute = AdminEmployeesRouteImport.update({
   path: '/employees',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminLedgerRoute = AdminLedgerRouteImport.update({
+  id: '/ledger',
+  path: '/ledger',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminOrganisationRoute = AdminOrganisationRouteImport.update({
   id: '/organisation',
   path: '/organisation',
@@ -122,6 +128,7 @@ export interface FileRoutesByFullPath {
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/categories': typeof AdminCategoriesRoute
   '/admin/employees': typeof AdminEmployeesRoute
+  '/admin/ledger': typeof AdminLedgerRoute
   '/admin/organisation': typeof AdminOrganisationRoute
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reports': typeof AdminReportsRoute
@@ -139,6 +146,7 @@ export interface FileRoutesByTo {
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/categories': typeof AdminCategoriesRoute
   '/admin/employees': typeof AdminEmployeesRoute
+  '/admin/ledger': typeof AdminLedgerRoute
   '/admin/organisation': typeof AdminOrganisationRoute
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reports': typeof AdminReportsRoute
@@ -159,6 +167,7 @@ export interface FileRoutesById {
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/categories': typeof AdminCategoriesRoute
   '/admin/employees': typeof AdminEmployeesRoute
+  '/admin/ledger': typeof AdminLedgerRoute
   '/admin/organisation': typeof AdminOrganisationRoute
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reports': typeof AdminReportsRoute
@@ -180,6 +189,7 @@ export interface FileRouteTypes {
     | '/admin/approvals'
     | '/admin/categories'
     | '/admin/employees'
+    | '/admin/ledger'
     | '/admin/organisation'
     | '/admin/payments'
     | '/admin/reports'
@@ -197,6 +207,7 @@ export interface FileRouteTypes {
     | '/admin/approvals'
     | '/admin/categories'
     | '/admin/employees'
+    | '/admin/ledger'
     | '/admin/organisation'
     | '/admin/payments'
     | '/admin/reports'
@@ -216,6 +227,7 @@ export interface FileRouteTypes {
     | '/admin/approvals'
     | '/admin/categories'
     | '/admin/employees'
+    | '/admin/ledger'
     | '/admin/organisation'
     | '/admin/payments'
     | '/admin/reports'
@@ -300,6 +312,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminEmployeesRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/ledger': {
+      id: '/admin/ledger'
+      path: '/ledger'
+      fullPath: '/admin/ledger'
+      preLoaderRoute: typeof AdminLedgerRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/organisation': {
       id: '/admin/organisation'
       path: '/organisation'
@@ -363,6 +382,7 @@ interface AdminRouteChildren {
   AdminApprovalsRoute: typeof AdminApprovalsRoute
   AdminCategoriesRoute: typeof AdminCategoriesRoute
   AdminEmployeesRoute: typeof AdminEmployeesRoute
+  AdminLedgerRoute: typeof AdminLedgerRoute
   AdminOrganisationRoute: typeof AdminOrganisationRoute
   AdminPaymentsRoute: typeof AdminPaymentsRoute
   AdminReportsRoute: typeof AdminReportsRoute
@@ -375,6 +395,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminApprovalsRoute: AdminApprovalsRoute,
   AdminCategoriesRoute: AdminCategoriesRoute,
   AdminEmployeesRoute: AdminEmployeesRoute,
+  AdminLedgerRoute: AdminLedgerRoute,
   AdminOrganisationRoute: AdminOrganisationRoute,
   AdminPaymentsRoute: AdminPaymentsRoute,
   AdminReportsRoute: AdminReportsRoute,

@@ -21,6 +21,7 @@ type AdminPath =
   | "/admin/claims"
   | "/admin/approvals"
   | "/admin/payments"
+  | "/admin/ledger"
   | "/admin/reports"
   | "/admin/employees"
   | "/admin/categories"
@@ -72,6 +73,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
     if (isAdmin) {
       list.push(
         { path: "/admin/payments", label: "Payments" },
+        { path: "/admin/ledger", label: "Ledger" },
         { path: "/admin/reports", label: "Reports" },
         { path: "/admin/employees", label: "Employees", setup: true },
         { path: "/admin/categories", label: "Categories", setup: true },
