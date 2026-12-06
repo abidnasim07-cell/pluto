@@ -3,7 +3,8 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ClaimsTable } from "@/components/claims-table";
 import { Cue, EmptyState, PageHeader, SectionTitle } from "@/components/bc/page";
 import { useAuth } from "@/lib/auth";
-import { useAllClaims, usePendingApprovals } from "@/lib/queries";
+import { employeeBalances } from "@/lib/ledger";
+import { useAllClaims, useEmployeePayments, usePendingApprovals } from "@/lib/queries";
 import { formatINR, sumAmounts, type Claim, type ClaimStatus } from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/admin/")({
@@ -21,10 +22,20 @@ function Dashboard() {
   const { userId, isAdmin, orgName } = useAuth();
   const all = useAllClaims(true);
   const pending = usePendingApprovals(true);
+  const payments = useEmployeePayments(isAdmin);
 
   const claims = (all.data ?? []).filter((c) => c.status !== "draft");
   const toReview = (pending.data ?? []).filter((c) => c.user_id !== userId);
-  const approved = totals(claims, "approved");
+  const owed = [
+    ...employeeBalances(
+      claims.filter((c) => c.status === "approved" || c.status === "paid"),
+      payments.data ?? [],
+    ).values(),
+  ].filter((b) => b.outstanding > 0);
+  const due = {
+    count: owed.length,
+    amount: sumAmounts(owed.map((b) => ({ amount: b.outstanding }))),
+  };
   const paid = totals(claims, "paid");
   const rejected = totals(claims, "rejected");
 
@@ -44,10 +55,10 @@ function Dashboard() {
             />
             {isAdmin && (
               <Cue
-                label="Approved, payment due"
-                value={approved.count}
-                caption={formatINR(approved.amount)}
-                tone={approved.count > 0 ? "attention" : "default"}
+                label="Employees to pay"
+                value={due.count}
+                caption={formatINR(due.amount)}
+                tone={due.count > 0 ? "attention" : "default"}
                 onClick={() => void navigate({ to: "/admin/payments" })}
               />
             )}

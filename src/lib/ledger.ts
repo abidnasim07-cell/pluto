@@ -1,73 +1,140 @@
 import { sumAmounts } from "@/lib/reimbursement";
 
-/** One row of a claim's history as read from claim_events, joined to its claim. */
-export interface LedgerSourceEvent {
+/** An approval of a claim: this is what debits the ledger. */
+export interface LedgerApproval {
   id: string;
   created_at: string;
-  to_status: string;
   actor: string;
   claim_id: string;
   claim_number: number;
   title: string;
+  employee_id: string;
   employee: string;
   amount: number;
-  payment_reference: string | null;
 }
 
-export type LedgerType = "approved" | "paid";
+/** A payment made to an employee (not to one claim): this is what credits the ledger. */
+export interface LedgerPayment {
+  id: string;
+  payment_number: number;
+  created_at: string;
+  /** Date the money was sent (YYYY-MM-DD). */
+  paid_on: string;
+  actor: string;
+  employee_id: string;
+  employee: string;
+  amount: number;
+  reference: string | null;
+  note: string | null;
+}
+
+export type LedgerType = "approved" | "payment";
 
 export interface LedgerEntry {
   entryNo: number;
   date: string;
   type: LedgerType;
-  claimId: string;
-  claimNumber: number;
+  /** RC-0001 for an approved claim, PAY-0001 for a payment. */
+  documentNo: string;
+  claimId: string | null;
   description: string;
+  employeeId: string;
   employee: string;
   postedBy: string;
   reference: string | null;
   debit: number;
   credit: number;
-  /** Running balance of the whole ledger after this entry: debits minus credits, i.e. approved but unpaid. */
+  /** Running balance after this entry: debits minus credits, i.e. approved but not yet paid. */
   balance: number;
 }
 
+export const payRef = (n: number) => `PAY-${String(n).padStart(4, "0")}`;
+
 /**
- * Builds the claims ledger the way a general ledger works: approving a claim debits the expense,
- * paying it credits the same amount. Entries run oldest first and the balance is cumulative, so the
- * closing balance is what has been approved but not yet paid.
+ * Builds the ledger the way a general ledger works: approving a claim debits the expense, paying an
+ * employee credits it. Entries run oldest first (by when they were posted) and the balance is
+ * cumulative, so the closing balance is what has been approved but not yet paid.
  */
-export function buildLedger(events: LedgerSourceEvent[]): LedgerEntry[] {
-  const rank = (s: string) => (s === "approved" ? 0 : 1);
-  const rows = events
-    .filter((e) => e.to_status === "approved" || e.to_status === "paid")
-    .sort(
-      (a, b) =>
-        a.created_at.localeCompare(b.created_at) ||
-        a.claim_number - b.claim_number ||
-        rank(a.to_status) - rank(b.to_status),
-    );
+export function buildLedger(approvals: LedgerApproval[], payments: LedgerPayment[]): LedgerEntry[] {
+  type Row = { at: string; seq: number; entry: Omit<LedgerEntry, "entryNo" | "balance"> };
+  const rows: Row[] = [
+    ...approvals.map<Row>((a) => ({
+      at: a.created_at,
+      seq: a.claim_number,
+      entry: {
+        date: a.created_at,
+        type: "approved",
+        documentNo: `RC-${String(a.claim_number).padStart(4, "0")}`,
+        claimId: a.claim_id,
+        description: a.title,
+        employeeId: a.employee_id,
+        employee: a.employee,
+        postedBy: a.actor,
+        reference: null,
+        debit: a.amount,
+        credit: 0,
+      },
+    })),
+    ...payments.map<Row>((p) => ({
+      at: p.created_at,
+      seq: p.payment_number,
+      entry: {
+        date: p.paid_on,
+        type: "payment",
+        documentNo: payRef(p.payment_number),
+        claimId: null,
+        description: p.note || `Payment to ${p.employee}`,
+        employeeId: p.employee_id,
+        employee: p.employee,
+        postedBy: p.actor,
+        reference: p.reference,
+        debit: 0,
+        credit: p.amount,
+      },
+    })),
+  ];
+  rows.sort((a, b) => a.at.localeCompare(b.at) || a.seq - b.seq);
   let balance = 0;
-  return rows.map((e, i) => {
-    const type = e.to_status as LedgerType;
-    const debit = type === "approved" ? e.amount : 0;
-    const credit = type === "paid" ? e.amount : 0;
-    balance = sumAmounts([{ amount: balance }, { amount: debit }, { amount: -credit }]);
-    return {
-      entryNo: i + 1,
-      date: e.created_at,
-      type,
-      claimId: e.claim_id,
-      claimNumber: e.claim_number,
-      description: e.title,
-      employee: e.employee,
-      postedBy: e.actor,
-      reference: type === "paid" ? e.payment_reference : null,
-      debit,
-      credit,
-      balance,
-    };
+  return rows.map((r, i) => {
+    balance = sumAmounts([
+      { amount: balance },
+      { amount: r.entry.debit },
+      { amount: -r.entry.credit },
+    ]);
+    return { ...r.entry, entryNo: i + 1, balance };
   });
+}
+
+export interface EmployeeBalance {
+  approved: number;
+  paid: number;
+  outstanding: number;
+}
+
+/** Per employee: total of approved (and already paid) claims, payments made, and what is still owed. */
+export function employeeBalances(
+  claims: Array<{ user_id: string; total_amount: number | string }>,
+  payments: Array<{ employee_id: string; amount: number | string }>,
+): Map<string, EmployeeBalance> {
+  const out = new Map<string, EmployeeBalance>();
+  const get = (id: string) => {
+    let b = out.get(id);
+    if (!b) out.set(id, (b = { approved: 0, paid: 0, outstanding: 0 }));
+    return b;
+  };
+  for (const c of claims)
+    get(c.user_id).approved = sumAmounts([
+      { amount: get(c.user_id).approved },
+      { amount: c.total_amount },
+    ]);
+  for (const p of payments)
+    get(p.employee_id).paid = sumAmounts([
+      { amount: get(p.employee_id).paid },
+      { amount: p.amount },
+    ]);
+  for (const b of out.values())
+    b.outstanding = sumAmounts([{ amount: b.approved }, { amount: -b.paid }]);
+  return out;
 }
 
 function csvCell(v: string | number): string {
@@ -93,7 +160,7 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
     [
       e.entryNo,
       e.date.slice(0, 10),
-      `RC-${String(e.claimNumber).padStart(4, "0")}`,
+      e.documentNo,
       e.type === "approved" ? "Approved" : "Payment",
       e.description,
       e.employee,

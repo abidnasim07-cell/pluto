@@ -1,56 +1,83 @@
 import { describe, expect, it } from "vitest";
 
-import { buildLedger, ledgerToCsv, type LedgerSourceEvent } from "./ledger";
+import {
+  buildLedger,
+  employeeBalances,
+  ledgerToCsv,
+  type LedgerApproval,
+  type LedgerPayment,
+} from "./ledger";
 
-const ev = (over: Partial<LedgerSourceEvent>): LedgerSourceEvent => ({
-  id: "e",
+const appr = (over: Partial<LedgerApproval>): LedgerApproval => ({
+  id: "a",
   created_at: "2026-12-01T10:00:00Z",
-  to_status: "approved",
   actor: "Admin",
   claim_id: "c1",
   claim_number: 1,
   title: "Client visit",
+  employee_id: "u1",
   employee: "Abid",
   amount: 1000.1,
-  payment_reference: null,
+  ...over,
+});
+const pay = (over: Partial<LedgerPayment>): LedgerPayment => ({
+  id: "p",
+  payment_number: 1,
+  created_at: "2026-12-03T10:00:00Z",
+  paid_on: "2026-12-03",
+  actor: "Admin",
+  employee_id: "u1",
+  employee: "Abid",
+  amount: 600,
+  reference: "UTR1",
+  note: null,
   ...over,
 });
 
-describe("claims ledger", () => {
-  it("debits on approval, credits on payment and keeps a running balance", () => {
-    const l = buildLedger([
-      ev({
-        id: "3",
-        created_at: "2026-12-03T10:00:00Z",
-        to_status: "paid",
-        payment_reference: "UTR1",
-      }),
-      ev({ id: "1" }),
-      ev({
-        id: "2",
-        created_at: "2026-12-02T10:00:00Z",
-        claim_id: "c2",
-        claim_number: 2,
-        amount: 200.2,
-      }),
-      ev({ id: "x", to_status: "submitted" }),
+describe("ledger", () => {
+  it("debits approvals, credits employee payments and keeps a running balance", () => {
+    const l = buildLedger(
+      [
+        appr({}),
+        appr({
+          id: "b",
+          created_at: "2026-12-02T10:00:00Z",
+          claim_id: "c2",
+          claim_number: 2,
+          amount: 200.2,
+        }),
+      ],
+      [pay({})],
+    );
+    expect(l.map((e) => [e.documentNo, e.debit, e.credit, e.balance])).toEqual([
+      ["RC-0001", 1000.1, 0, 1000.1],
+      ["RC-0002", 200.2, 0, 1200.3],
+      ["PAY-0001", 0, 600, 600.3],
     ]);
-    expect(l.map((e) => [e.entryNo, e.claimNumber, e.debit, e.credit, e.balance])).toEqual([
-      [1, 1, 1000.1, 0, 1000.1],
-      [2, 2, 200.2, 0, 1200.3],
-      [3, 1, 0, 1000.1, 200.2],
-    ]);
-    expect(l[2]?.reference).toBe("UTR1");
+    expect(l[2]).toMatchObject({ type: "payment", claimId: null, reference: "UTR1" });
   });
 
-  it("orders an approval before its payment when they share a timestamp", () => {
-    const l = buildLedger([ev({ id: "p", to_status: "paid" }), ev({ id: "a" })]);
-    expect(l.map((e) => e.type)).toEqual(["approved", "paid"]);
-    expect(l[1]?.balance).toBe(0);
+  it("uses the payment note as description when there is one", () => {
+    const l = buildLedger([], [pay({ note: "December settlement" })]);
+    expect(l[0]?.description).toBe("December settlement");
+    expect(buildLedger([], [pay({})])[0]?.description).toBe("Payment to Abid");
+  });
+
+  it("works out what each employee is still owed", () => {
+    const b = employeeBalances(
+      [
+        { user_id: "u1", total_amount: 1000.1 },
+        { user_id: "u1", total_amount: "200.2" },
+        { user_id: "u2", total_amount: 50 },
+      ],
+      [{ employee_id: "u1", amount: 600 }],
+    );
+    expect(b.get("u1")).toEqual({ approved: 1200.3, paid: 600, outstanding: 600.3 });
+    expect(b.get("u2")?.outstanding).toBe(50);
   });
 
   it("exports csv with quoting", () => {
-    const csv = ledgerToCsv(buildLedger([ev({ title: 'Lunch, "team"' })]));
+    const csv = ledgerToCsv(buildLedger([appr({ title: 'Lunch, "team"' })], []));
     expect(csv.split("\n")[1]).toContain('"Lunch, ""team"""');
     expect(csv.split("\n")[0]).toContain("Debit,Credit,Balance");
   });

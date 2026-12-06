@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Banknote, Check, Send, Trash2, Undo2, X } from "lucide-react";
+import { Check, Send, Trash2, Undo2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -56,12 +56,12 @@ import {
   type Panel,
 } from "@/lib/reimbursement";
 
-type Dialogs = "approve" | "reject" | "pay" | null;
+type Dialogs = "approve" | "reject" | null;
 
 export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { userId, isApprover, isAdmin } = useAuth();
+  const { userId, isApprover } = useAuth();
   const [dialog, setDialog] = useState<Dialogs>(null);
 
   const claimQ = useQuery({
@@ -164,7 +164,6 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const editable = isOwner && claim.status === "draft";
   const check = checkSubmittable(items);
   const canReview = isApprover && !isOwner && claim.status === "submitted";
-  const canPay = isAdmin && claim.status === "approved";
   const receiptsNeeded = items.filter((i) => needsReceipt(Number(i.amount))).length;
   const receiptsAttached = items.filter(
     (i) => needsReceipt(Number(i.amount)) && i.receipt_path,
@@ -238,11 +237,6 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
               Reject
             </RibbonAction>
           </>
-        )}
-        {canPay && (
-          <RibbonAction icon={Banknote} tone="primary" onClick={() => setDialog("pay")}>
-            Mark as paid
-          </RibbonAction>
         )}
       </PageHeader>
 
@@ -386,7 +380,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
         open={dialog === "approve"}
         onOpenChange={(o) => !o && setDialog(null)}
         title={`Approve ${claimRef(claim.claim_number)}`}
-        description={`${formatINR(claim.total_amount)} will be sent to payments.`}
+        description={`${formatINR(claim.total_amount)} will be added to the ledger as an expense.`}
         label="Comment (optional)"
         confirmLabel="Approve"
         busy={rpc.isPending}
@@ -413,22 +407,6 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
             fn: "review_claim",
             params: { p_claim_id: id, p_decision: "rejected", p_comment: comment },
             done: "Claim rejected",
-          })
-        }
-      />
-      <TextDialog
-        open={dialog === "pay"}
-        onOpenChange={(o) => !o && setDialog(null)}
-        title={`Mark ${claimRef(claim.claim_number)} as paid`}
-        description={`${formatINR(claim.total_amount)} to ${personName(claim.profiles)}.`}
-        label="Payment reference (UTR or cheque number)"
-        confirmLabel="Mark as paid"
-        busy={rpc.isPending}
-        onConfirm={(reference) =>
-          rpc.mutate({
-            fn: "mark_claim_paid",
-            params: { p_claim_id: id, p_reference: reference || null },
-            done: "Marked as paid",
           })
         }
       />

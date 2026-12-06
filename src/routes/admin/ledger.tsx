@@ -20,64 +20,79 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAuth } from "@/lib/auth";
-import { buildLedger, ledgerToCsv, type LedgerSourceEvent } from "@/lib/ledger";
-import {
-  claimRef,
-  db,
-  formatDate,
-  formatINR,
-  personName,
-  sumAmounts,
-  type Claim,
-  type ClaimEvent,
-} from "@/lib/reimbursement";
+import { buildLedger, ledgerToCsv, type LedgerApproval, type LedgerType } from "@/lib/ledger";
+import { useEmployeePayments } from "@/lib/queries";
+import { db, formatDate, formatINR, personName, sumAmounts, type Claim } from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/admin/ledger")({
   head: () => ({ meta: [{ title: "Ledger — Pluto" }] }),
   component: LedgerPage,
 });
 
-type View = "all" | "approved" | "paid";
-type Row = ClaimEvent & { claims: Claim | null };
+type View = "all" | LedgerType;
+interface ApprovalRow {
+  id: string;
+  claim_id: string;
+  created_at: string;
+  profiles: { full_name: string | null; email: string | null } | null;
+  claims: Claim | null;
+}
 
 function LedgerPage() {
   const { isAdmin, loading } = useAuth();
   const [view, setView] = useState<View>("all");
+  const [employee, setEmployee] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [filter, setFilter] = useState("");
 
-  const q = useQuery({
+  const payments = useEmployeePayments(isAdmin);
+  const approvals = useQuery({
     queryKey: ["admin", "ledger"],
     enabled: isAdmin,
     queryFn: async () => {
       const { data, error } = await db
         .from("claim_events")
         .select(
-          "id, claim_id, to_status, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, title, total_amount, payment_reference, profiles!claims_user_id_fkey(full_name, email))",
+          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, title, total_amount, user_id, profiles!claims_user_id_fkey(full_name, email))",
         )
-        .in("to_status", ["approved", "paid"])
+        .eq("to_status", "approved")
         .order("created_at", { ascending: true });
       if (error) throw error;
-      return ((data ?? []) as unknown as Row[])
+      return ((data ?? []) as unknown as ApprovalRow[])
         .filter((r) => r.claims)
-        .map<LedgerSourceEvent>((r) => ({
+        .map<LedgerApproval>((r) => ({
           id: r.id,
           created_at: r.created_at,
-          to_status: r.to_status,
           actor: personName(r.profiles),
           claim_id: r.claim_id,
           claim_number: r.claims!.claim_number,
           title: r.claims!.title,
+          employee_id: r.claims!.user_id,
           employee: personName(r.claims!.profiles),
           amount: Number(r.claims!.total_amount),
-          payment_reference: r.claims!.payment_reference,
         }));
     },
   });
+  const q = { isLoading: approvals.isLoading || payments.isLoading };
 
-  // The balance column is the running balance of the whole ledger, so filters only hide rows.
-  const ledger = useMemo(() => buildLedger(q.data ?? []), [q.data]);
+  const people = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const a of approvals.data ?? []) m.set(a.employee_id, a.employee);
+    for (const p of payments.data ?? []) m.set(p.employee_id, p.employee);
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [approvals.data, payments.data]);
+
+  // Choosing an employee gives that employee's own ledger. Other filters only hide rows, so the
+  // balance column always stays a true running balance.
+  const ledger = useMemo(
+    () =>
+      buildLedger(
+        (approvals.data ?? []).filter((a) => !employee || a.employee_id === employee),
+        (payments.data ?? []).filter((p) => !employee || p.employee_id === employee),
+      ),
+    [approvals.data, payments.data, employee],
+  );
   const shown = useMemo(() => {
     const text = filter.trim().toLowerCase();
     return ledger.filter((e) => {
@@ -89,7 +104,7 @@ function LedgerPage() {
         !text ||
         e.description.toLowerCase().includes(text) ||
         e.employee.toLowerCase().includes(text) ||
-        claimRef(e.claimNumber).toLowerCase().includes(text) ||
+        e.documentNo.toLowerCase().includes(text) ||
         (e.reference ?? "").toLowerCase().includes(text)
       );
     });
@@ -117,7 +132,7 @@ function LedgerPage() {
     <>
       <PageHeader
         title="Ledger entries"
-        subtitle={`Approved claims are debited, payments are credited. Payable now: ${formatINR(closing)}`}
+        subtitle={`Approved claims are debited, payments to employees are credited. Payable now: ${formatINR(closing)}`}
       >
         <RibbonAction icon={Download} disabled={shown.length === 0} onClick={exportCsv}>
           Export to CSV
@@ -129,17 +144,30 @@ function LedgerPage() {
         tabs={[
           { id: "all", label: "All", count: count("all") },
           { id: "approved", label: "Approved (debit)", count: count("approved") },
-          { id: "paid", label: "Payments (credit)", count: count("paid") },
+          { id: "payment", label: "Payments (credit)", count: count("payment") },
         ]}
       />
       <ListSurface>
         <div className="flex flex-wrap items-center gap-2 border-b p-2 text-[13px]">
           <Input
             className="h-8 w-56 text-[13px]"
-            placeholder="Filter by employee, claim or reference"
+            placeholder="Filter by claim, payment or reference"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
+          <select
+            aria-label="Employee"
+            value={employee}
+            onChange={(e) => setEmployee(e.target.value)}
+            className="h-8 rounded-md border border-input bg-transparent px-2 text-[13px]"
+          >
+            <option value="">All employees</option>
+            {people.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
           <label className="flex items-center gap-1.5 text-muted-foreground">
             From
             <Input
@@ -189,13 +217,17 @@ function LedgerPage() {
                   <TableCell className="tabular-nums text-muted-foreground">{e.entryNo}</TableCell>
                   <TableCell className="whitespace-nowrap">{formatDate(e.date)}</TableCell>
                   <TableCell>
-                    <Link
-                      to="/admin/claims/$id"
-                      params={{ id: e.claimId }}
-                      className="font-mono text-xs text-primary underline-offset-2 hover:underline"
-                    >
-                      {claimRef(e.claimNumber)}
-                    </Link>
+                    {e.claimId ? (
+                      <Link
+                        to="/admin/claims/$id"
+                        params={{ id: e.claimId }}
+                        className="font-mono text-xs text-primary underline-offset-2 hover:underline"
+                      >
+                        {e.documentNo}
+                      </Link>
+                    ) : (
+                      <span className="font-mono text-xs">{e.documentNo}</span>
+                    )}
                   </TableCell>
                   <TableCell>{e.type === "approved" ? "Approved" : "Payment"}</TableCell>
                   <TableCell className="max-w-64 truncate">{e.description}</TableCell>
