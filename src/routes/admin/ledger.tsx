@@ -20,6 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAuth } from "@/lib/auth";
+import { cn } from "@/lib/utils";
 import { buildLedger, ledgerToCsv, type LedgerApproval, type LedgerType } from "@/lib/ledger";
 import { useEmployeePayments } from "@/lib/queries";
 import { db, formatDate, formatINR, personName, sumAmounts, type Claim } from "@/lib/reimbursement";
@@ -113,8 +114,7 @@ function LedgerPage() {
   if (loading) return null;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
 
-  const debit = sumAmounts(shown.map((e) => ({ amount: e.debit })));
-  const credit = sumAmounts(shown.map((e) => ({ amount: e.credit })));
+  const net = sumAmounts(shown.map((e) => ({ amount: e.debit - e.credit })));
   const closing = ledger.at(-1)?.balance ?? 0;
   const count = (t: View) =>
     t === "all" ? ledger.length : ledger.filter((e) => e.type === t).length;
@@ -132,7 +132,7 @@ function LedgerPage() {
     <>
       <PageHeader
         title="Ledger entries"
-        subtitle={`Approved claims are debited, payments to employees are credited. Payable now: ${formatINR(closing)}`}
+        subtitle={`Approved claims are positive, payments to employees are negative. Payable now: ${formatINR(closing)}`}
       >
         <RibbonAction icon={Download} disabled={shown.length === 0} onClick={exportCsv}>
           Export to CSV
@@ -143,8 +143,8 @@ function LedgerPage() {
         onChange={setView}
         tabs={[
           { id: "all", label: "All", count: count("all") },
-          { id: "approved", label: "Approved (debit)", count: count("approved") },
-          { id: "payment", label: "Payments (credit)", count: count("payment") },
+          { id: "approved", label: "Approved (+)", count: count("approved") },
+          { id: "payment", label: "Payments (−)", count: count("payment") },
         ]}
       />
       <ListSurface>
@@ -206,8 +206,7 @@ function LedgerPage() {
                 <TableHead>Description</TableHead>
                 <TableHead>Employee</TableHead>
                 <TableHead>Reference</TableHead>
-                <TableHead className="text-right">Debit</TableHead>
-                <TableHead className="text-right">Credit</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
                 <TableHead className="text-right">Balance</TableHead>
               </TableRow>
             </TableHeader>
@@ -233,11 +232,10 @@ function LedgerPage() {
                   <TableCell className="max-w-64 truncate">{e.description}</TableCell>
                   <TableCell>{e.employee}</TableCell>
                   <TableCell>{e.reference ?? ""}</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {e.debit ? formatINR(e.debit) : ""}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {e.credit ? formatINR(e.credit) : ""}
+                  <TableCell
+                    className={cn("text-right tabular-nums", e.credit > 0 && "text-destructive")}
+                  >
+                    {formatINR(e.debit - e.credit)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{formatINR(e.balance)}</TableCell>
                 </TableRow>
@@ -248,8 +246,7 @@ function LedgerPage() {
                 <td className="px-3 py-1.5" colSpan={7}>
                   Total · {shown.length} {shown.length === 1 ? "entry" : "entries"}
                 </td>
-                <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(debit)}</td>
-                <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(credit)}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(net)}</td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(closing)}</td>
               </tr>
             </tfoot>

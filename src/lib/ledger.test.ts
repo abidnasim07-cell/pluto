@@ -76,9 +76,15 @@ describe("ledger", () => {
     expect(b.get("u2")?.outstanding).toBe(50);
   });
 
+  it("exports payments as negative amounts", () => {
+    const csv = ledgerToCsv(buildLedger([appr({})], [pay({})]));
+    expect(csv.split("\n")[2]).toContain("-600.00,400.10");
+  });
+
   it("exports csv with quoting", () => {
     const csv = ledgerToCsv(buildLedger([appr({ title: 'Lunch, "team"' })], []));
     expect(csv.split("\n")[1]).toContain('"Lunch, ""team"""');
-    expect(csv.split("\n")[0]).toContain("Debit,Credit,Balance");
+    expect(csv.split("\n")[0]).toContain("Amount,Balance");
+    expect(csv.split("\n")[1]).toContain("1000.10,1000.10");
   });
 });

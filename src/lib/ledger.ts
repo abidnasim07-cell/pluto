@@ -51,6 +51,7 @@ export interface LedgerEntry {
 export const payRef = (n: number) => `PAY-${String(n).padStart(4, "0")}`;
 
 /**
+ * Amount shown to people is signed: positive for a debit (approved), negative for a credit (payment).
  * Builds the ledger the way a general ledger works: approving a claim debits the expense, paying an
  * employee credits it. Entries run oldest first (by when they were posted) and the balance is
  * cumulative, so the closing balance is what has been approved but not yet paid.
@@ -151,8 +152,7 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
     "Description",
     "Employee",
     "Reference",
-    "Debit",
-    "Credit",
+    "Amount",
     "Balance",
     "Posted By",
   ];
@@ -165,8 +165,7 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
       e.description,
       e.employee,
       e.reference ?? "",
-      e.debit ? e.debit.toFixed(2) : "",
-      e.credit ? e.credit.toFixed(2) : "",
+      (e.debit - e.credit).toFixed(2),
       e.balance.toFixed(2),
       e.postedBy,
     ]
