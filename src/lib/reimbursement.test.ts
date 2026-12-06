@@ -4,7 +4,9 @@ import {
   checkSubmittable,
   claimRef,
   formatINR,
+  homePathFor,
   needsReceipt,
+  normalizeJoinCode,
   parseAmount,
   safeFileName,
   sumAmounts,
@@ -72,5 +74,16 @@ describe("reimbursement helpers", () => {
     expect(safeFileName("my receipt (1).pdf")).toBe("my_receipt_1_.pdf");
     expect(safeFileName("../../etc/passwd")).not.toContain("/");
     expect(safeFileName("???")).toBe("receipt");
+  });
+
+  it("sends people to the right panel", () => {
+    expect(homePathFor({ hasOrg: false, isApprover: true })).toBe("/onboarding");
+    expect(homePathFor({ hasOrg: true, isApprover: true })).toBe("/admin");
+    expect(homePathFor({ hasOrg: true, isApprover: false })).toBe("/app");
+  });
+
+  it("normalises company codes", () => {
+    expect(normalizeJoinCode(" ab12-cd34 ")).toBe("AB12CD34");
+    expect(normalizeJoinCode("")).toBe("");
   });
 });

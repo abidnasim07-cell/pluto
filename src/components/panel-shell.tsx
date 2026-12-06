@@ -1,5 +1,5 @@
-import { Link, Outlet, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ChevronDown, LogOut, Search } from "lucide-react";
+import { Link, Outlet, useNavigate } from "@tanstack/react-router";
+import { ArrowLeftRight, ChevronDown, LogOut, Search } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -12,18 +12,26 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth";
-import { APP_NAME, db } from "@/lib/reimbursement";
+import { APP_NAME, db, type Panel } from "@/lib/reimbursement";
 import { cn } from "@/lib/utils";
 
-// Everything under this layout needs a signed-in user. The Supabase session lives in the
-// browser, so these pages render on the client only.
-export const Route = createFileRoute("/_app")({
-  ssr: false,
-  component: AppLayout,
-});
+type EmployeePath = "/app" | "/app/claims";
+type AdminPath =
+  | "/admin"
+  | "/admin/claims"
+  | "/admin/approvals"
+  | "/admin/payments"
+  | "/admin/reports"
+  | "/admin/employees"
+  | "/admin/categories"
+  | "/admin/organisation";
+type PagePath = EmployeePath | AdminPath;
 
-type PagePath =
-  "/home" | "/claims" | "/approvals" | "/payments" | "/reports" | "/users" | "/categories";
+interface NavItem {
+  path: PagePath;
+  label: string;
+  setup?: boolean;
+}
 
 const menuLink =
   "relative px-3.5 py-2.5 text-[13px] text-foreground/80 transition-colors hover:text-foreground hover:bg-accent/60";
@@ -35,31 +43,43 @@ function initials(name: string): string {
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
 }
 
-function AppLayout() {
+/** Shared Business Central style frame for both panels. Guards access and builds the menu per panel. */
+export function PanelShell({ panel }: { panel: Panel }) {
   const navigate = useNavigate();
-  const { session, loading, isApprover, isAdmin, roles, signOut } = useAuth();
+  const { session, loading, orgId, orgName, fullName, isApprover, isAdmin, signOut } = useAuth();
   const [query, setQuery] = useState("");
+  const isAdminPanel = panel === "admin";
 
   useEffect(() => {
-    if (!loading && !session) void navigate({ to: "/login", replace: true });
-  }, [loading, session, navigate]);
+    if (loading) return;
+    if (!session) void navigate({ to: "/login", replace: true });
+    else if (!orgId) void navigate({ to: "/onboarding", replace: true });
+    else if (isAdminPanel && !isApprover) void navigate({ to: "/app", replace: true });
+  }, [loading, session, orgId, isAdminPanel, isApprover, navigate]);
 
-  const pages = useMemo(() => {
-    const list: Array<{ path: PagePath; label: string }> = [
-      { path: "/home", label: "Home" },
-      { path: "/claims", label: "Claims" },
+  const items = useMemo<NavItem[]>(() => {
+    if (!isAdminPanel) {
+      return [
+        { path: "/app", label: "Home" },
+        { path: "/app/claims", label: "My claims" },
+      ];
+    }
+    const list: NavItem[] = [
+      { path: "/admin", label: "Dashboard" },
+      { path: "/admin/claims", label: "All claims" },
+      { path: "/admin/approvals", label: "Approvals" },
     ];
-    if (isApprover) list.push({ path: "/approvals", label: "Approvals" });
     if (isAdmin) {
       list.push(
-        { path: "/payments", label: "Payments" },
-        { path: "/reports", label: "Reports" },
-        { path: "/users", label: "Users" },
-        { path: "/categories", label: "Categories" },
+        { path: "/admin/payments", label: "Payments" },
+        { path: "/admin/reports", label: "Reports" },
+        { path: "/admin/employees", label: "Employees", setup: true },
+        { path: "/admin/categories", label: "Categories", setup: true },
+        { path: "/admin/organisation", label: "Organisation", setup: true },
       );
     }
     return list;
-  }, [isApprover, isAdmin]);
+  }, [isAdminPanel, isAdmin]);
 
   async function onSearch(e: FormEvent) {
     e.preventDefault();
@@ -75,13 +95,17 @@ function AppLayout() {
       const id = (data as { id: string } | null)?.id;
       if (id) {
         setQuery("");
-        void navigate({ to: "/claims/$id", params: { id } });
+        void navigate(
+          isAdminPanel
+            ? { to: "/admin/claims/$id", params: { id } }
+            : { to: "/app/claims/$id", params: { id } },
+        );
       } else {
         toast.error(`No claim ${text.toUpperCase()} found`);
       }
       return;
     }
-    const hit = pages.find((p) => p.label.toLowerCase().includes(text.toLowerCase()));
+    const hit = items.find((p) => p.label.toLowerCase().includes(text.toLowerCase()));
     if (hit) {
       setQuery("");
       void navigate({ to: hit.path });
@@ -90,7 +114,7 @@ function AppLayout() {
     }
   }
 
-  if (loading || !session) {
+  if (loading || !session || !orgId || (isAdminPanel && !isApprover)) {
     return (
       <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
         Loading…
@@ -99,16 +123,21 @@ function AppLayout() {
   }
 
   const email = session.user.email ?? "";
-  const fullName = (session.user.user_metadata as { full_name?: string } | undefined)?.full_name;
-  const setupItems = pages.filter((p) => p.path === "/users" || p.path === "/categories");
-  const mainItems = pages.filter((p) => p.path !== "/users" && p.path !== "/categories");
+  const mainItems = items.filter((p) => !p.setup);
+  const setupItems = items.filter((p) => p.setup);
+  const home = isAdminPanel ? "/admin" : "/app";
 
   return (
     <div className="min-h-screen bg-bc-page">
-      <header className="bg-bc-header text-bc-header-foreground">
+      <header
+        className={cn(
+          "text-bc-header-foreground",
+          isAdminPanel ? "bg-[oklch(0.27_0.06_262)]" : "bg-bc-header",
+        )}
+      >
         <div className="flex h-11 items-center gap-4 px-4">
           <Link
-            to="/home"
+            to={home}
             className="flex items-center gap-2 text-[15px] font-semibold tracking-tight"
           >
             <span className="grid size-6 place-items-center rounded-sm bg-bc-accent text-[13px] font-bold text-bc-header">
@@ -116,6 +145,13 @@ function AppLayout() {
             </span>
             {APP_NAME}
           </Link>
+          <div className="hidden items-center gap-2 text-[13px] sm:flex">
+            <span className="text-white/40">|</span>
+            <span className="max-w-48 truncate">{orgName}</span>
+            <span className="rounded-sm bg-white/15 px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide">
+              {isAdminPanel ? "Organisation" : "Employee"}
+            </span>
+          </div>
           <form onSubmit={(e) => void onSearch(e)} className="mx-auto w-full max-w-md">
             <label className="relative block">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 opacity-60" />
@@ -128,6 +164,15 @@ function AppLayout() {
               />
             </label>
           </form>
+          {isApprover && (
+            <Link
+              to={isAdminPanel ? "/app" : "/admin"}
+              className="hidden items-center gap-1.5 rounded-sm border border-white/20 px-2.5 py-1 text-[12px] hover:bg-white/10 md:flex"
+            >
+              <ArrowLeftRight className="size-3.5" />
+              {isAdminPanel ? "Employee panel" : "Organisation panel"}
+            </Link>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label="Account"
@@ -139,11 +184,17 @@ function AppLayout() {
               <DropdownMenuLabel className="space-y-0.5">
                 <div className="text-sm">{fullName || email}</div>
                 <div className="text-xs font-normal text-muted-foreground">{email}</div>
-                <div className="text-xs font-normal text-muted-foreground capitalize">
-                  {roles.join(", ")}
-                </div>
+                <div className="text-xs font-normal text-muted-foreground">{orgName}</div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
+              {isApprover && (
+                <DropdownMenuItem
+                  onSelect={() => void navigate({ to: isAdminPanel ? "/app" : "/admin" })}
+                >
+                  <ArrowLeftRight className="mr-2 size-4" />
+                  Switch to {isAdminPanel ? "employee" : "organisation"} panel
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onSelect={() => void signOut()}>
                 <LogOut className="mr-2 size-4" />
                 Sign out
@@ -158,6 +209,7 @@ function AppLayout() {
           <Link
             key={p.path}
             to={p.path}
+            activeOptions={{ exact: p.path === "/app" || p.path === "/admin" }}
             className={menuLink}
             activeProps={{ className: menuActive }}
           >

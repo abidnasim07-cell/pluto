@@ -98,7 +98,7 @@ export function useCreateClaim() {
     },
     onSuccess: (id) => {
       void qc.invalidateQueries({ queryKey: ["claims"] });
-      void navigate({ to: "/claims/$id", params: { id } });
+      void navigate({ to: "/app/claims/$id", params: { id } });
     },
     onError: (e) => toast.error(errMsg(e)),
   });

@@ -10,24 +10,36 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AppRouteImport } from './routes/_app'
+import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AppRouteImport } from './routes/app'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as AppApprovalsRouteImport } from './routes/_app/approvals'
-import { Route as AppCategoriesRouteImport } from './routes/_app/categories'
-import { Route as AppHomeRouteImport } from './routes/_app/home'
-import { Route as AppPaymentsRouteImport } from './routes/_app/payments'
-import { Route as AppReportsRouteImport } from './routes/_app/reports'
-import { Route as AppUsersRouteImport } from './routes/_app/users'
-import { Route as AppClaimsIndexRouteImport } from './routes/_app/claims/index'
-import { Route as AppClaimsIdRouteImport } from './routes/_app/claims/$id'
+import { Route as OnboardingRouteImport } from './routes/onboarding'
+import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as AdminApprovalsRouteImport } from './routes/admin/approvals'
+import { Route as AdminCategoriesRouteImport } from './routes/admin/categories'
+import { Route as AdminEmployeesRouteImport } from './routes/admin/employees'
+import { Route as AdminOrganisationRouteImport } from './routes/admin/organisation'
+import { Route as AdminPaymentsRouteImport } from './routes/admin/payments'
+import { Route as AdminReportsRouteImport } from './routes/admin/reports'
+import { Route as AppIndexRouteImport } from './routes/app/index'
+import { Route as AdminClaimsIndexRouteImport } from './routes/admin/claims/index'
+import { Route as AdminClaimsIdRouteImport } from './routes/admin/claims/$id'
+import { Route as AppClaimsIndexRouteImport } from './routes/app/claims/index'
+import { Route as AppClaimsIdRouteImport } from './routes/app/claims/$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppRoute = AppRouteImport.update({
-  id: '/_app',
+  id: '/app',
+  path: '/app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -35,35 +47,60 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppApprovalsRoute = AppApprovalsRouteImport.update({
+const OnboardingRoute = OnboardingRouteImport.update({
+  id: '/onboarding',
+  path: '/onboarding',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminApprovalsRoute = AdminApprovalsRouteImport.update({
   id: '/approvals',
   path: '/approvals',
-  getParentRoute: () => AppRoute,
+  getParentRoute: () => AdminRoute,
 } as any)
-const AppCategoriesRoute = AppCategoriesRouteImport.update({
+const AdminCategoriesRoute = AdminCategoriesRouteImport.update({
   id: '/categories',
   path: '/categories',
-  getParentRoute: () => AppRoute,
+  getParentRoute: () => AdminRoute,
 } as any)
-const AppHomeRoute = AppHomeRouteImport.update({
-  id: '/home',
-  path: '/home',
-  getParentRoute: () => AppRoute,
+const AdminEmployeesRoute = AdminEmployeesRouteImport.update({
+  id: '/employees',
+  path: '/employees',
+  getParentRoute: () => AdminRoute,
 } as any)
-const AppPaymentsRoute = AppPaymentsRouteImport.update({
+const AdminOrganisationRoute = AdminOrganisationRouteImport.update({
+  id: '/organisation',
+  path: '/organisation',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPaymentsRoute = AdminPaymentsRouteImport.update({
   id: '/payments',
   path: '/payments',
-  getParentRoute: () => AppRoute,
+  getParentRoute: () => AdminRoute,
 } as any)
-const AppReportsRoute = AppReportsRouteImport.update({
+const AdminReportsRoute = AdminReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AppIndexRoute = AppIndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => AppRoute,
 } as any)
-const AppUsersRoute = AppUsersRouteImport.update({
-  id: '/users',
-  path: '/users',
-  getParentRoute: () => AppRoute,
+const AdminClaimsIndexRoute = AdminClaimsIndexRouteImport.update({
+  id: '/claims/',
+  path: '/claims/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminClaimsIdRoute = AdminClaimsIdRouteImport.update({
+  id: '/claims/$id',
+  path: '/claims/$id',
+  getParentRoute: () => AdminRoute,
 } as any)
 const AppClaimsIndexRoute = AppClaimsIndexRouteImport.update({
   id: '/claims/',
@@ -78,86 +115,124 @@ const AppClaimsIdRoute = AppClaimsIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
+  '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
-  '/approvals': typeof AppApprovalsRoute
-  '/categories': typeof AppCategoriesRoute
-  '/home': typeof AppHomeRoute
-  '/payments': typeof AppPaymentsRoute
-  '/reports': typeof AppReportsRoute
-  '/users': typeof AppUsersRoute
-  '/claims/$id': typeof AppClaimsIdRoute
-  '/claims/': typeof AppClaimsIndexRoute
+  '/onboarding': typeof OnboardingRoute
+  '/admin/approvals': typeof AdminApprovalsRoute
+  '/admin/categories': typeof AdminCategoriesRoute
+  '/admin/employees': typeof AdminEmployeesRoute
+  '/admin/organisation': typeof AdminOrganisationRoute
+  '/admin/payments': typeof AdminPaymentsRoute
+  '/admin/reports': typeof AdminReportsRoute
+  '/admin/': typeof AdminIndexRoute
+  '/app/': typeof AppIndexRoute
+  '/admin/claims/$id': typeof AdminClaimsIdRoute
+  '/app/claims/$id': typeof AppClaimsIdRoute
+  '/admin/claims/': typeof AdminClaimsIndexRoute
+  '/app/claims/': typeof AppClaimsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/approvals': typeof AppApprovalsRoute
-  '/categories': typeof AppCategoriesRoute
-  '/home': typeof AppHomeRoute
-  '/payments': typeof AppPaymentsRoute
-  '/reports': typeof AppReportsRoute
-  '/users': typeof AppUsersRoute
-  '/claims/$id': typeof AppClaimsIdRoute
-  '/claims': typeof AppClaimsIndexRoute
+  '/onboarding': typeof OnboardingRoute
+  '/admin/approvals': typeof AdminApprovalsRoute
+  '/admin/categories': typeof AdminCategoriesRoute
+  '/admin/employees': typeof AdminEmployeesRoute
+  '/admin/organisation': typeof AdminOrganisationRoute
+  '/admin/payments': typeof AdminPaymentsRoute
+  '/admin/reports': typeof AdminReportsRoute
+  '/admin': typeof AdminIndexRoute
+  '/app': typeof AppIndexRoute
+  '/admin/claims/$id': typeof AdminClaimsIdRoute
+  '/app/claims/$id': typeof AppClaimsIdRoute
+  '/admin/claims': typeof AdminClaimsIndexRoute
+  '/app/claims': typeof AppClaimsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/_app': typeof AppRouteWithChildren
+  '/admin': typeof AdminRouteWithChildren
+  '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
-  '/_app/approvals': typeof AppApprovalsRoute
-  '/_app/categories': typeof AppCategoriesRoute
-  '/_app/home': typeof AppHomeRoute
-  '/_app/payments': typeof AppPaymentsRoute
-  '/_app/reports': typeof AppReportsRoute
-  '/_app/users': typeof AppUsersRoute
-  '/_app/claims/$id': typeof AppClaimsIdRoute
-  '/_app/claims/': typeof AppClaimsIndexRoute
+  '/onboarding': typeof OnboardingRoute
+  '/admin/approvals': typeof AdminApprovalsRoute
+  '/admin/categories': typeof AdminCategoriesRoute
+  '/admin/employees': typeof AdminEmployeesRoute
+  '/admin/organisation': typeof AdminOrganisationRoute
+  '/admin/payments': typeof AdminPaymentsRoute
+  '/admin/reports': typeof AdminReportsRoute
+  '/admin/': typeof AdminIndexRoute
+  '/app/': typeof AppIndexRoute
+  '/admin/claims/$id': typeof AdminClaimsIdRoute
+  '/app/claims/$id': typeof AppClaimsIdRoute
+  '/admin/claims/': typeof AdminClaimsIndexRoute
+  '/app/claims/': typeof AppClaimsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
+    | '/app'
     | '/login'
-    | '/approvals'
-    | '/categories'
-    | '/home'
-    | '/payments'
-    | '/reports'
-    | '/users'
-    | '/claims/$id'
-    | '/claims/'
+    | '/onboarding'
+    | '/admin/approvals'
+    | '/admin/categories'
+    | '/admin/employees'
+    | '/admin/organisation'
+    | '/admin/payments'
+    | '/admin/reports'
+    | '/admin/'
+    | '/app/'
+    | '/admin/claims/$id'
+    | '/app/claims/$id'
+    | '/admin/claims/'
+    | '/app/claims/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/login'
-    | '/approvals'
-    | '/categories'
-    | '/home'
-    | '/payments'
-    | '/reports'
-    | '/users'
-    | '/claims/$id'
-    | '/claims'
+    | '/onboarding'
+    | '/admin/approvals'
+    | '/admin/categories'
+    | '/admin/employees'
+    | '/admin/organisation'
+    | '/admin/payments'
+    | '/admin/reports'
+    | '/admin'
+    | '/app'
+    | '/admin/claims/$id'
+    | '/app/claims/$id'
+    | '/admin/claims'
+    | '/app/claims'
   id:
     | '__root__'
     | '/'
-    | '/_app'
+    | '/admin'
+    | '/app'
     | '/login'
-    | '/_app/approvals'
-    | '/_app/categories'
-    | '/_app/home'
-    | '/_app/payments'
-    | '/_app/reports'
-    | '/_app/users'
-    | '/_app/claims/$id'
-    | '/_app/claims/'
+    | '/onboarding'
+    | '/admin/approvals'
+    | '/admin/categories'
+    | '/admin/employees'
+    | '/admin/organisation'
+    | '/admin/payments'
+    | '/admin/reports'
+    | '/admin/'
+    | '/app/'
+    | '/admin/claims/$id'
+    | '/app/claims/$id'
+    | '/admin/claims/'
+    | '/app/claims/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRouteWithChildren
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
+  OnboardingRoute: typeof OnboardingRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -169,10 +244,17 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app': {
-      id: '/_app'
-      path: ''
-      fullPath: '/'
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app': {
+      id: '/app'
+      path: '/app'
+      fullPath: '/app'
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
@@ -183,83 +265,134 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/approvals': {
-      id: '/_app/approvals'
+    '/onboarding': {
+      id: '/onboarding'
+      path: '/onboarding'
+      fullPath: '/onboarding'
+      preLoaderRoute: typeof OnboardingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/': {
+      id: '/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/approvals': {
+      id: '/admin/approvals'
       path: '/approvals'
-      fullPath: '/approvals'
-      preLoaderRoute: typeof AppApprovalsRouteImport
-      parentRoute: typeof AppRoute
+      fullPath: '/admin/approvals'
+      preLoaderRoute: typeof AdminApprovalsRouteImport
+      parentRoute: typeof AdminRoute
     }
-    '/_app/categories': {
-      id: '/_app/categories'
+    '/admin/categories': {
+      id: '/admin/categories'
       path: '/categories'
-      fullPath: '/categories'
-      preLoaderRoute: typeof AppCategoriesRouteImport
-      parentRoute: typeof AppRoute
+      fullPath: '/admin/categories'
+      preLoaderRoute: typeof AdminCategoriesRouteImport
+      parentRoute: typeof AdminRoute
     }
-    '/_app/home': {
-      id: '/_app/home'
-      path: '/home'
-      fullPath: '/home'
-      preLoaderRoute: typeof AppHomeRouteImport
-      parentRoute: typeof AppRoute
+    '/admin/employees': {
+      id: '/admin/employees'
+      path: '/employees'
+      fullPath: '/admin/employees'
+      preLoaderRoute: typeof AdminEmployeesRouteImport
+      parentRoute: typeof AdminRoute
     }
-    '/_app/payments': {
-      id: '/_app/payments'
+    '/admin/organisation': {
+      id: '/admin/organisation'
+      path: '/organisation'
+      fullPath: '/admin/organisation'
+      preLoaderRoute: typeof AdminOrganisationRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/payments': {
+      id: '/admin/payments'
       path: '/payments'
-      fullPath: '/payments'
-      preLoaderRoute: typeof AppPaymentsRouteImport
-      parentRoute: typeof AppRoute
+      fullPath: '/admin/payments'
+      preLoaderRoute: typeof AdminPaymentsRouteImport
+      parentRoute: typeof AdminRoute
     }
-    '/_app/reports': {
-      id: '/_app/reports'
+    '/admin/reports': {
+      id: '/admin/reports'
       path: '/reports'
-      fullPath: '/reports'
-      preLoaderRoute: typeof AppReportsRouteImport
+      fullPath: '/admin/reports'
+      preLoaderRoute: typeof AdminReportsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/app/': {
+      id: '/app/'
+      path: '/'
+      fullPath: '/app/'
+      preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/users': {
-      id: '/_app/users'
-      path: '/users'
-      fullPath: '/users'
-      preLoaderRoute: typeof AppUsersRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/claims/': {
-      id: '/_app/claims/'
+    '/admin/claims/': {
+      id: '/admin/claims/'
       path: '/claims'
-      fullPath: '/claims/'
+      fullPath: '/admin/claims/'
+      preLoaderRoute: typeof AdminClaimsIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/claims/$id': {
+      id: '/admin/claims/$id'
+      path: '/claims/$id'
+      fullPath: '/admin/claims/$id'
+      preLoaderRoute: typeof AdminClaimsIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/app/claims/': {
+      id: '/app/claims/'
+      path: '/claims'
+      fullPath: '/app/claims/'
       preLoaderRoute: typeof AppClaimsIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/claims/$id': {
-      id: '/_app/claims/$id'
+    '/app/claims/$id': {
+      id: '/app/claims/$id'
       path: '/claims/$id'
-      fullPath: '/claims/$id'
+      fullPath: '/app/claims/$id'
       preLoaderRoute: typeof AppClaimsIdRouteImport
       parentRoute: typeof AppRoute
     }
   }
 }
 
+interface AdminRouteChildren {
+  AdminApprovalsRoute: typeof AdminApprovalsRoute
+  AdminCategoriesRoute: typeof AdminCategoriesRoute
+  AdminEmployeesRoute: typeof AdminEmployeesRoute
+  AdminOrganisationRoute: typeof AdminOrganisationRoute
+  AdminPaymentsRoute: typeof AdminPaymentsRoute
+  AdminReportsRoute: typeof AdminReportsRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+  AdminClaimsIdRoute: typeof AdminClaimsIdRoute
+  AdminClaimsIndexRoute: typeof AdminClaimsIndexRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminApprovalsRoute: AdminApprovalsRoute,
+  AdminCategoriesRoute: AdminCategoriesRoute,
+  AdminEmployeesRoute: AdminEmployeesRoute,
+  AdminOrganisationRoute: AdminOrganisationRoute,
+  AdminPaymentsRoute: AdminPaymentsRoute,
+  AdminReportsRoute: AdminReportsRoute,
+  AdminIndexRoute: AdminIndexRoute,
+  AdminClaimsIdRoute: AdminClaimsIdRoute,
+  AdminClaimsIndexRoute: AdminClaimsIndexRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
+
 interface AppRouteChildren {
-  AppApprovalsRoute: typeof AppApprovalsRoute
-  AppCategoriesRoute: typeof AppCategoriesRoute
-  AppHomeRoute: typeof AppHomeRoute
-  AppPaymentsRoute: typeof AppPaymentsRoute
-  AppReportsRoute: typeof AppReportsRoute
-  AppUsersRoute: typeof AppUsersRoute
+  AppIndexRoute: typeof AppIndexRoute
   AppClaimsIdRoute: typeof AppClaimsIdRoute
   AppClaimsIndexRoute: typeof AppClaimsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppApprovalsRoute: AppApprovalsRoute,
-  AppCategoriesRoute: AppCategoriesRoute,
-  AppHomeRoute: AppHomeRoute,
-  AppPaymentsRoute: AppPaymentsRoute,
-  AppReportsRoute: AppReportsRoute,
-  AppUsersRoute: AppUsersRoute,
+  AppIndexRoute: AppIndexRoute,
   AppClaimsIdRoute: AppClaimsIdRoute,
   AppClaimsIndexRoute: AppClaimsIndexRoute,
 }
@@ -268,8 +401,10 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRouteWithChildren,
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
+  OnboardingRoute: OnboardingRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

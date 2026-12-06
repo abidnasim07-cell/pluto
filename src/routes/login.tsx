@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
-import { db } from "@/lib/reimbursement";
+import { db, homePathFor, normalizeJoinCode } from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
@@ -22,18 +22,23 @@ export const Route = createFileRoute("/login")({
   component: LoginPage,
 });
 
+type Mode = "signin" | "employee" | "organisation";
+
 function LoginPage() {
   const navigate = useNavigate();
-  const { session, loading } = useAuth();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const { session, loading, orgId, isApprover } = useAuth();
+  const [mode, setMode] = useState<Mode>("signin");
+  const [orgName, setOrgName] = useState("");
+  const [joinCode, setJoinCode] = useState("");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (session && !loading) void navigate({ to: "/home", replace: true });
-  }, [session, loading, navigate]);
+    if (session && !loading)
+      void navigate({ to: homePathFor({ hasOrg: !!orgId, isApprover }), replace: true });
+  }, [session, loading, orgId, isApprover, navigate]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -47,8 +52,13 @@ function LoginPage() {
           email,
           password,
           options: {
-            data: { full_name: fullName.trim() || email.split("@")[0] },
-            emailRedirectTo: `${window.location.origin}/home`,
+            data: {
+              full_name: fullName.trim() || email.split("@")[0],
+              signup_intent: mode,
+              org_name: mode === "organisation" ? orgName.trim() : "",
+              join_code: mode === "employee" ? normalizeJoinCode(joinCode) : "",
+            },
+            emailRedirectTo: `${window.location.origin}/onboarding`,
           },
         });
         if (error) throw error;
@@ -74,12 +84,24 @@ function LoginPage() {
       </div>
       <Card className="w-full max-w-sm rounded-sm border-t-4 border-t-bc-accent shadow-sm">
         <CardHeader>
-          <CardTitle>{mode === "signin" ? "Sign in" : "Create your account"}</CardTitle>
-          <CardDescription>Expense reimbursements</CardDescription>
+          <CardTitle>
+            {mode === "signin"
+              ? "Sign in"
+              : mode === "organisation"
+                ? "Register your organisation"
+                : "Join as an employee"}
+          </CardTitle>
+          <CardDescription>
+            {mode === "signin"
+              ? "Expense reimbursements"
+              : mode === "organisation"
+                ? "You become the admin and can invite employees with a company code."
+                : "Use the company code your organisation gave you."}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={onSubmit} className="space-y-4">
-            {mode === "signup" && (
+            {mode !== "signin" && (
               <div className="space-y-2">
                 <Label htmlFor="name">Full name</Label>
                 <Input
@@ -113,17 +135,73 @@ function LoginPage() {
                 required
               />
             </div>
+            {mode === "organisation" && (
+              <div className="space-y-2">
+                <Label htmlFor="org">Organisation name</Label>
+                <Input
+                  id="org"
+                  value={orgName}
+                  onChange={(e) => setOrgName(e.target.value)}
+                  minLength={2}
+                  required
+                />
+              </div>
+            )}
+            {mode === "employee" && (
+              <div className="space-y-2">
+                <Label htmlFor="code">Company code</Label>
+                <Input
+                  id="code"
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value)}
+                  className="uppercase tracking-widest"
+                  required
+                />
+              </div>
+            )}
             <Button type="submit" className="w-full" disabled={busy}>
               {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
             </Button>
           </form>
-          <button
-            type="button"
-            className="mt-4 w-full text-center text-sm text-muted-foreground underline-offset-4 hover:underline"
-            onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
-          >
-            {mode === "signin" ? "New here? Create an account" : "Already have an account? Sign in"}
-          </button>
+          <div className="mt-4 space-y-1 text-center text-sm text-muted-foreground">
+            {mode === "signin" ? (
+              <>
+                <button
+                  type="button"
+                  className="block w-full underline-offset-4 hover:underline"
+                  onClick={() => setMode("employee")}
+                >
+                  I am an employee — join my organisation
+                </button>
+                <button
+                  type="button"
+                  className="block w-full underline-offset-4 hover:underline"
+                  onClick={() => setMode("organisation")}
+                >
+                  Register a new organisation
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="block w-full underline-offset-4 hover:underline"
+                  onClick={() => setMode(mode === "employee" ? "organisation" : "employee")}
+                >
+                  {mode === "employee"
+                    ? "Register a new organisation instead"
+                    : "Join an existing organisation instead"}
+                </button>
+                <button
+                  type="button"
+                  className="block w-full underline-offset-4 hover:underline"
+                  onClick={() => setMode("signin")}
+                >
+                  Already have an account? Sign in
+                </button>
+              </>
+            )}
+          </div>
         </CardContent>
       </Card>
     </main>

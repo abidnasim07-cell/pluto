@@ -16,7 +16,7 @@ import { useAuth } from "@/lib/auth";
 import { useAllClaims } from "@/lib/queries";
 import { claimRef, db, errMsg, formatINR, sumAmounts, type Claim } from "@/lib/reimbursement";
 
-export const Route = createFileRoute("/_app/payments")({
+export const Route = createFileRoute("/admin/payments")({
   head: () => ({ meta: [{ title: "Payments — Pluto" }] }),
   component: Payments,
 });
@@ -72,7 +72,7 @@ function Payments() {
           icon={FileText}
           disabled={!current}
           onClick={() =>
-            current && void navigate({ to: "/claims/$id", params: { id: current.id } })
+            current && void navigate({ to: "/admin/claims/$id", params: { id: current.id } })
           }
         >
           Open claim
@@ -85,6 +85,7 @@ function Payments() {
           <EmptyState>No approved claims are waiting for payment.</EmptyState>
         ) : (
           <ClaimsTable
+            panel="admin"
             claims={due}
             showEmployee
             dateKey="reviewed_at"

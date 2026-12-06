@@ -23,7 +23,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { db, errMsg, type AppRole, type Profile } from "@/lib/reimbursement";
 
-export const Route = createFileRoute("/_app/users")({
+export const Route = createFileRoute("/admin/employees")({
   head: () => ({ meta: [{ title: "Users — Pluto" }] }),
   component: Users,
 });

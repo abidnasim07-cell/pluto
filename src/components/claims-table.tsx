@@ -16,6 +16,7 @@ import {
   personName,
   sumAmounts,
   type Claim,
+  type Panel,
 } from "@/lib/reimbursement";
 
 type DateKey = "created_at" | "submitted_at" | "reviewed_at" | "paid_at";
@@ -28,6 +29,7 @@ export function ClaimsTable({
   selectedId,
   onSelect,
   currentUserId,
+  panel = "employee",
 }: {
   claims: Claim[];
   showEmployee?: boolean;
@@ -36,8 +38,15 @@ export function ClaimsTable({
   selectedId?: string | null;
   onSelect?: (claim: Claim) => void;
   currentUserId?: string | null;
+  panel?: Panel;
 }) {
   const navigate = useNavigate();
+  const open = (id: string) =>
+    void navigate(
+      panel === "admin"
+        ? { to: "/admin/claims/$id", params: { id } }
+        : { to: "/app/claims/$id", params: { id } },
+    );
   const total = sumAmounts(claims.map((c) => ({ amount: c.total_amount })));
   return (
     <Table>
@@ -57,14 +66,12 @@ export function ClaimsTable({
             key={c.id}
             data-state={selectedId === c.id ? "selected" : undefined}
             className="cursor-pointer"
-            onClick={() =>
-              onSelect ? onSelect(c) : void navigate({ to: "/claims/$id", params: { id: c.id } })
-            }
-            onDoubleClick={() => void navigate({ to: "/claims/$id", params: { id: c.id } })}
+            onClick={() => (onSelect ? onSelect(c) : open(c.id))}
+            onDoubleClick={() => open(c.id)}
           >
             <TableCell>
               <Link
-                to="/claims/$id"
+                to={panel === "admin" ? "/admin/claims/$id" : "/app/claims/$id"}
                 params={{ id: c.id }}
                 onClick={(e) => e.stopPropagation()}
                 className="font-mono text-xs text-primary underline-offset-2 hover:underline"

@@ -160,3 +160,19 @@ export function errMsg(e: unknown): string {
 }
 
 export const APP_NAME = "Pluto";
+
+export type Panel = "employee" | "admin";
+
+/** Where a signed-in person lands: the organisation panel for admins and approvers, otherwise the employee panel. */
+export function homePathFor(opts: {
+  hasOrg: boolean;
+  isApprover: boolean;
+}): "/onboarding" | "/admin" | "/app" {
+  if (!opts.hasOrg) return "/onboarding";
+  return opts.isApprover ? "/admin" : "/app";
+}
+
+/** Normalise a company code typed by hand (spaces, lower case, dashes). */
+export function normalizeJoinCode(input: string): string {
+  return input.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+}

@@ -15,7 +15,7 @@ import { useAuth } from "@/lib/auth";
 import { useCreateClaim, useMyClaims } from "@/lib/queries";
 import { STATUS_LABEL, claimRef, type ClaimStatus } from "@/lib/reimbursement";
 
-export const Route = createFileRoute("/_app/claims/")({
+export const Route = createFileRoute("/app/claims/")({
   head: () => ({ meta: [{ title: "Claims — Pluto" }] }),
   component: MyClaims,
 });

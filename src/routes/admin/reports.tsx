@@ -23,7 +23,7 @@ import {
   type ClaimStatus,
 } from "@/lib/reimbursement";
 
-export const Route = createFileRoute("/_app/reports")({
+export const Route = createFileRoute("/admin/reports")({
   head: () => ({ meta: [{ title: "Reports — Pluto" }] }),
   component: Reports,
 });

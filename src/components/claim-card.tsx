@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Banknote, Check, Send, Trash2, Undo2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -53,17 +53,12 @@ import {
   type Claim,
   type ClaimEvent,
   type ClaimItem,
+  type Panel,
 } from "@/lib/reimbursement";
-
-export const Route = createFileRoute("/_app/claims/$id")({
-  head: () => ({ meta: [{ title: "Claim — Pluto" }] }),
-  component: ClaimPage,
-});
 
 type Dialogs = "approve" | "reject" | "pay" | null;
 
-function ClaimPage() {
-  const { id } = Route.useParams();
+export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { userId, isApprover, isAdmin } = useAuth();
@@ -142,7 +137,7 @@ function ClaimPage() {
     onSuccess: () => {
       toast.success("Draft deleted");
       void qc.invalidateQueries({ queryKey: ["claims"] });
-      void navigate({ to: "/claims" });
+      void navigate({ to: panel === "admin" ? "/admin/claims" : "/app/claims" });
     },
     onError: (e) => toast.error(errMsg(e)),
   });
@@ -152,9 +147,15 @@ function ClaimPage() {
     return (
       <div className="space-y-2 p-6 text-sm">
         <p>This claim does not exist or you do not have access to it.</p>
-        <Link to="/claims" className="text-primary underline">
-          Back to claims
-        </Link>
+        {panel === "admin" ? (
+          <Link to="/admin/claims" className="text-primary underline">
+            Back to claims
+          </Link>
+        ) : (
+          <Link to="/app/claims" className="text-primary underline">
+            Back to claims
+          </Link>
+        )}
       </div>
     );
   }

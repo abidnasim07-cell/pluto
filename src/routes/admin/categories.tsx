@@ -23,7 +23,7 @@ import { useAuth } from "@/lib/auth";
 import { useCategories } from "@/lib/queries";
 import { db, errMsg } from "@/lib/reimbursement";
 
-export const Route = createFileRoute("/_app/categories")({
+export const Route = createFileRoute("/admin/categories")({
   head: () => ({ meta: [{ title: "Categories — Pluto" }] }),
   component: Categories,
 });

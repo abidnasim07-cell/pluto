@@ -6,7 +6,7 @@ import { EmptyState, FilterTabs, ListSurface, PageHeader } from "@/components/bc
 import { useAuth } from "@/lib/auth";
 import { usePendingApprovals, useReviewedClaims } from "@/lib/queries";
 
-export const Route = createFileRoute("/_app/approvals")({
+export const Route = createFileRoute("/admin/approvals")({
   head: () => ({ meta: [{ title: "Approvals — Pluto" }] }),
   component: Approvals,
 });
@@ -47,6 +47,7 @@ function Approvals() {
             <EmptyState>Nothing is waiting. You are all caught up.</EmptyState>
           ) : (
             <ClaimsTable
+              panel="admin"
               claims={waiting}
               showEmployee
               dateKey="submitted_at"
@@ -58,6 +59,7 @@ function Approvals() {
           <EmptyState>No reviewed claims yet.</EmptyState>
         ) : (
           <ClaimsTable
+            panel="admin"
             claims={done}
             showEmployee
             dateKey="reviewed_at"
