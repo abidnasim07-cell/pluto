@@ -46,7 +46,7 @@ interface NavItem {
 const menuLink =
   "relative px-3.5 py-2.5 text-[13px] text-foreground/80 transition-colors hover:text-foreground hover:bg-accent/60";
 const menuActive =
-  "font-semibold text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-primary";
+  "font-semibold text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-full after:bg-bc-accent";
 
 function initials(name: string): string {
   const parts = name.split(/[\s@.]+/).filter(Boolean);
@@ -242,8 +242,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
     <div className="min-h-screen bg-bc-page">
       <header
         className={cn(
-          "text-bc-header-foreground",
-          isAdminPanel ? "bg-[oklch(0.27_0.06_262)]" : "bg-bc-header",
+          isAdminPanel ? "bg-neutral-950 text-white" : "bg-bc-header text-bc-header-foreground",
         )}
       >
         <div className="flex h-11 items-center gap-4 px-4">
@@ -251,15 +250,25 @@ export function PanelShell({ panel }: { panel: Panel }) {
             to={home}
             className="flex items-center gap-2 text-[15px] font-semibold tracking-tight"
           >
-            <span className="grid size-6 place-items-center rounded-sm bg-bc-accent text-[13px] font-bold text-bc-header">
+            <span
+              className={cn(
+                "grid size-7 place-items-center rounded-lg text-[14px] font-bold",
+                isAdminPanel ? "bg-bc-accent text-neutral-950" : "bg-neutral-950 text-bc-accent",
+              )}
+            >
               P
             </span>
             {APP_NAME}
           </Link>
           <div className="hidden items-center gap-2 text-[13px] sm:flex">
-            <span className="text-white/40">|</span>
+            <span className={isAdminPanel ? "text-white/40" : "text-black/30"}>|</span>
             <span className="max-w-48 truncate">{orgName}</span>
-            <span className="rounded-sm bg-white/15 px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide">
+            <span
+              className={cn(
+                "rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide",
+                isAdminPanel ? "bg-white/15" : "bg-black/10",
+              )}
+            >
               {isAdminPanel ? "Organisation" : "Employee"}
             </span>
           </div>
@@ -278,7 +287,12 @@ export function PanelShell({ panel }: { panel: Panel }) {
                 placeholder="Search for pages, reports or actions"
                 aria-label="Search"
                 autoComplete="off"
-                className="h-8 w-full rounded-sm border border-white/15 bg-white/10 pl-8 pr-3 text-[13px] text-bc-header-foreground placeholder:text-white/50 focus:border-bc-accent focus:bg-white/15 focus:outline-hidden"
+                className={cn(
+                  "h-9 w-full rounded-full border pl-9 pr-3 text-[13px] focus:outline-hidden",
+                  isAdminPanel
+                    ? "border-white/15 bg-white/10 text-white placeholder:text-white/50 focus:border-bc-accent focus:bg-white/15"
+                    : "border-black/10 bg-white/60 text-neutral-900 placeholder:text-black/50 focus:border-black/30 focus:bg-white",
+                )}
               />
             </label>
             {focused && (
@@ -311,7 +325,12 @@ export function PanelShell({ panel }: { panel: Panel }) {
           {isApprover && (
             <Link
               to={isAdminPanel ? "/app" : "/admin"}
-              className="hidden items-center gap-1.5 rounded-sm border border-white/20 px-2.5 py-1 text-[12px] hover:bg-white/10 md:flex"
+              className={cn(
+                "hidden items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium md:flex",
+                isAdminPanel
+                  ? "border-white/20 hover:bg-white/10"
+                  : "border-black/20 hover:bg-black/10",
+              )}
             >
               <ArrowLeftRight className="size-3.5" />
               {isAdminPanel ? "Employee panel" : "Organisation panel"}
@@ -320,7 +339,10 @@ export function PanelShell({ panel }: { panel: Panel }) {
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label="Account"
-              className="grid size-8 place-items-center rounded-full bg-bc-accent text-xs font-semibold text-bc-header outline-hidden focus-visible:ring-2 focus-visible:ring-white/60"
+              className={cn(
+                "grid size-8 place-items-center rounded-full text-xs font-semibold outline-hidden focus-visible:ring-2 focus-visible:ring-white/60",
+                isAdminPanel ? "bg-bc-accent text-neutral-950" : "bg-neutral-950 text-bc-accent",
+              )}
             >
               {initials(fullName || email)}
             </DropdownMenuTrigger>

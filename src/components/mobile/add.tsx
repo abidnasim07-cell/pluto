@@ -268,7 +268,7 @@ export function MobileAdd() {
                 className={cn(
                   "flex h-[72px] flex-col items-center justify-center gap-1 rounded-2xl text-[14px] font-semibold transition active:scale-[0.97]",
                   receiptNeeded
-                    ? "bg-[#1e5fa8] text-white"
+                    ? "bg-[#FDB813] text-neutral-950 font-semibold"
                     : "bg-slate-100 text-slate-700 active:bg-slate-200",
                 )}
               >
@@ -312,7 +312,7 @@ export function MobileAdd() {
                 className={cn(
                   "rounded-full px-4 py-2.5 text-[14px] font-medium transition active:scale-95",
                   c.id === categoryId
-                    ? "bg-[#1e5fa8] text-white shadow-sm"
+                    ? "bg-[#FDB813] text-neutral-950 font-semibold shadow-sm"
                     : "bg-slate-100 text-slate-700",
                 )}
               >
@@ -340,7 +340,9 @@ export function MobileAdd() {
                 onClick={() => setDay(id)}
                 className={cn(
                   "rounded-full px-4 py-2.5 text-[14px] font-medium transition active:scale-95",
-                  day === id ? "bg-[#1e5fa8] text-white" : "bg-slate-100 text-slate-700",
+                  day === id
+                    ? "bg-[#FDB813] text-neutral-950 font-semibold"
+                    : "bg-slate-100 text-slate-700",
                 )}
               >
                 {label}
@@ -363,7 +365,7 @@ export function MobileAdd() {
           onChange={(e) => setNote(e.target.value)}
           placeholder="Add a note (optional)"
           maxLength={200}
-          className="h-12 w-full rounded-xl bg-slate-50 px-4 text-[16px] text-slate-900 ring-1 ring-slate-200 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#1e5fa8]"
+          className="h-12 w-full rounded-xl bg-slate-50 px-4 text-[16px] text-slate-900 ring-1 ring-slate-200 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#FDB813]"
         />
       </div>
 
@@ -372,7 +374,7 @@ export function MobileAdd() {
           type="button"
           disabled={blocked || save.isPending}
           onClick={() => save.mutate()}
-          className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-[#2f7fd0] to-[#1e5fa8] text-[17px] font-bold text-white shadow-[0_6px_16px_rgba(30,95,168,0.35)] transition active:scale-[0.98] disabled:opacity-40 disabled:shadow-none"
+          className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-neutral-950 text-[17px] font-bold text-white shadow-[0_6px_16px_rgba(0,0,0,0.22)] transition active:scale-[0.98] disabled:opacity-40 disabled:shadow-none"
         >
           {save.isPending ? (
             <Loader2 className="size-5 animate-spin" />
@@ -415,7 +417,7 @@ function Done({
 
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-white px-6 text-center">
-      <span className="grid size-24 place-items-center rounded-full bg-emerald-100 text-emerald-600">
+      <span className="grid size-24 place-items-center rounded-full bg-[#FDB813] text-neutral-950">
         <Check className="size-12" strokeWidth={3} />
       </span>
       <h1 className="mt-6 text-[26px] font-bold text-slate-900">{formatINR(saved.amount)} added</h1>
@@ -429,7 +431,7 @@ function Done({
           type="button"
           disabled={actions.busy || items.isLoading}
           onClick={submit}
-          className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-[#2f7fd0] to-[#1e5fa8] text-[16px] font-bold text-white shadow-[0_6px_16px_rgba(30,95,168,0.35)] transition active:scale-[0.98] disabled:opacity-50"
+          className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-neutral-950 text-[16px] font-bold text-white shadow-[0_6px_16px_rgba(0,0,0,0.22)] transition active:scale-[0.98] disabled:opacity-50"
         >
           <Send className="size-5" /> Submit for approval
         </button>
@@ -443,7 +445,7 @@ function Done({
         <button
           type="button"
           onClick={onOpen}
-          className="h-10 w-full text-[14px] font-medium text-[#1e5fa8]"
+          className="h-10 w-full text-[14px] font-semibold text-neutral-950 underline decoration-[#FDB813] decoration-2 underline-offset-4"
         >
           Review claim
         </button>

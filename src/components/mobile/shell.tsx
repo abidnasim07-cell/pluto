@@ -5,35 +5,35 @@ import { haptic } from "@/lib/mobile";
 import { cn } from "@/lib/utils";
 
 const tab =
-  "flex flex-1 flex-col items-center gap-0.5 pt-2 text-[10.5px] font-medium text-slate-400 transition-colors";
-const tabOn = "text-[#1e5fa8]";
+  "group flex flex-1 flex-col items-center gap-0.5 pt-2 text-[10.5px] font-medium text-slate-400 transition-colors data-[status=active]:font-semibold data-[status=active]:text-neutral-950";
+const pill =
+  "grid h-8 w-14 place-items-center rounded-full transition-colors group-data-[status=active]:bg-[#FDB813]";
 
 /** App-style frame for phones: content area plus a bottom tab bar with a raised Add button. */
 export function MobileShell() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const immersive = path === "/app/new";
   return (
-    <div className="min-h-dvh bg-[#f5f7fa] text-slate-900 antialiased [-webkit-tap-highlight-color:transparent]">
+    <div className="min-h-dvh bg-[#FFF8E6] text-slate-900 antialiased [-webkit-tap-highlight-color:transparent]">
       <main className={cn(!immersive && "pb-[calc(env(safe-area-inset-bottom)+5.5rem)]")}>
         <Outlet />
       </main>
       {!immersive && (
         <nav
           aria-label="Main"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-amber-900/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl"
         >
           <div className="mx-auto flex max-w-md items-start">
-            <Link
-              to="/app"
-              activeOptions={{ exact: true }}
-              className={tab}
-              activeProps={{ className: tabOn }}
-            >
-              <Home className="size-[22px]" />
+            <Link to="/app" activeOptions={{ exact: true }} className={tab}>
+              <span className={pill}>
+                <Home className="size-[22px]" />
+              </span>
               Home
             </Link>
-            <Link to="/app/claims" className={tab} activeProps={{ className: tabOn }}>
-              <ListChecks className="size-[22px]" />
+            <Link to="/app/claims" className={tab}>
+              <span className={pill}>
+                <ListChecks className="size-[22px]" />
+              </span>
               Claims
             </Link>
             <Link
@@ -42,16 +42,20 @@ export function MobileShell() {
               onClick={() => haptic(12)}
               className="relative -mt-5 flex flex-1 justify-center"
             >
-              <span className="grid size-14 place-items-center rounded-full bg-gradient-to-br from-[#2f7fd0] to-[#1e5fa8] text-white shadow-[0_6px_16px_rgba(30,95,168,0.45)] ring-4 ring-white transition-transform active:scale-90">
+              <span className="grid size-14 place-items-center rounded-full bg-neutral-950 text-[#FDB813] shadow-[0_6px_16px_rgba(0,0,0,0.3)] ring-4 ring-[#FFF8E6] transition-transform active:scale-90">
                 <Plus className="size-7" strokeWidth={2.5} />
               </span>
             </Link>
-            <Link to="/app/payments" className={tab} activeProps={{ className: tabOn }}>
-              <Wallet className="size-[22px]" />
+            <Link to="/app/payments" className={tab}>
+              <span className={pill}>
+                <Wallet className="size-[22px]" />
+              </span>
               Payments
             </Link>
-            <Link to="/app/account" className={tab} activeProps={{ className: tabOn }}>
-              <User className="size-[22px]" />
+            <Link to="/app/account" className={tab}>
+              <span className={pill}>
+                <User className="size-[22px]" />
+              </span>
               Account
             </Link>
           </div>

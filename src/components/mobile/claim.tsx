@@ -150,7 +150,7 @@ export function MobileClaim({ id }: { id: string }) {
           </div>
         )}
         {claim.status === "paid" && (
-          <div className="rounded-2xl bg-sky-50 p-4 text-[14px] text-sky-800 ring-1 ring-sky-100">
+          <div className="rounded-2xl bg-white p-4 text-[14px] text-neutral-800 ring-1 ring-black/5">
             Paid on {formatDate(claim.paid_at)}
             {claim.payment_reference ? ` · Ref ${claim.payment_reference}` : ""}
           </div>
@@ -228,7 +228,7 @@ export function MobileClaim({ id }: { id: string }) {
                     haptic(12);
                     actions.submit();
                   }}
-                  className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#1e5fa8] text-[15px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                  className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-neutral-950 text-[15px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
                 >
                   <Send className="size-4" /> Submit {formatINR(claim.total_amount)}
                 </button>
@@ -249,7 +249,7 @@ export function MobileClaim({ id }: { id: string }) {
                 type="button"
                 disabled={actions.busy}
                 onClick={() => actions.reopen("Back in drafts. Fix it and submit again.")}
-                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#1e5fa8] text-[15px] font-semibold text-white active:scale-[0.98]"
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-neutral-950 text-[15px] font-semibold text-white active:scale-[0.98]"
               >
                 <Undo2 className="size-4" /> Edit and resubmit
               </button>

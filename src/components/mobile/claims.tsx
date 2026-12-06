@@ -37,7 +37,7 @@ export function MobileClaims() {
             className={cn(
               "shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-colors",
               view === v
-                ? "bg-[#1e5fa8] text-white"
+                ? "bg-[#FDB813] text-neutral-950 font-semibold"
                 : "bg-white text-slate-600 ring-1 ring-black/5",
             )}
           >

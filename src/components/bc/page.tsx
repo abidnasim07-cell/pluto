@@ -172,7 +172,7 @@ export function Cue({
       className={cn(
         "group flex min-h-24 min-w-44 flex-1 flex-col justify-between border border-l-4 bg-bc-tile px-4 py-3 text-left transition-shadow hover:shadow-md",
         tone === "default" && "border-l-bc-accent",
-        tone === "attention" && "border-l-amber-500",
+        tone === "attention" && "border-l-orange-600",
         tone === "good" && "border-l-emerald-600",
       )}
     >

@@ -18,8 +18,8 @@ export function MobileAccount() {
     <>
       <ScreenHeader title="Account" />
       <div className="space-y-4 px-4">
-        <div className="flex flex-col items-center gap-2 rounded-2xl bg-white py-7 shadow-[0_1px_2px_rgba(16,24,40,0.06)] ring-1 ring-black/5">
-          <span className="grid size-20 place-items-center rounded-full bg-gradient-to-br from-[#2f7fd0] to-[#1e5fa8] text-[28px] font-bold text-white">
+        <div className="flex flex-col items-center gap-2 rounded-3xl bg-white py-7 shadow-[0_2px_8px_rgba(120,80,0,0.06)] ring-1 ring-black/5">
+          <span className="grid size-20 place-items-center rounded-full bg-neutral-950 text-[28px] font-bold text-white">
             {initials(fullName || email)}
           </span>
           <p className="text-[20px] font-bold text-slate-900">{fullName || loginId}</p>

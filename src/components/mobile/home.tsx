@@ -22,7 +22,7 @@ function DraftBanner({ draft }: { draft: Claim }) {
   return (
     <div className={cn(card, "p-4")}>
       <div className="flex items-center gap-3">
-        <span className="grid size-11 place-items-center rounded-full bg-amber-100 text-amber-600">
+        <span className="grid size-11 place-items-center rounded-full bg-[#FDB813] text-neutral-950">
           <Receipt className="size-5" />
         </span>
         <Link to="/app/claims/$id" params={{ id: draft.id }} className="min-w-0 flex-1">
@@ -40,7 +40,7 @@ function DraftBanner({ draft }: { draft: Claim }) {
           haptic(12);
           actions.submit();
         }}
-        className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1e5fa8] text-[15px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+        className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-neutral-950 text-[15px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
       >
         <Send className="size-4" />
         Submit for approval
@@ -88,26 +88,26 @@ export function MobileHome() {
         </span>
       </div>
 
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1a4f8f] via-[#1e5fa8] to-[#3a8fd9] p-5 text-white shadow-[0_10px_30px_rgba(30,95,168,0.35)]">
-        <div className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-white/10" />
-        <div className="pointer-events-none absolute -bottom-14 right-8 size-32 rounded-full bg-white/10" />
-        <p className="text-[13px] font-medium text-white/80">You will receive</p>
+      <section className="relative overflow-hidden rounded-[2rem] bg-[#FDB813] p-5 text-neutral-950 shadow-[0_14px_30px_rgba(245,168,0,0.35)]">
+        <div className="pointer-events-none absolute -right-10 -top-10 size-44 rounded-full bg-white/35" />
+        <div className="pointer-events-none absolute -bottom-16 -left-8 size-36 rounded-full bg-[#F5A800]/60" />
+        <p className="text-[13px] font-semibold text-neutral-800">You will receive</p>
         {loading ? (
-          <Skeleton className="mt-2 h-10 w-44 bg-white/20" />
+          <Skeleton className="mt-2 h-10 w-44 bg-white/40" />
         ) : (
           <p className="mt-1 text-[38px] font-bold leading-none tracking-tight tabular-nums">
             {formatINR(stats.toReceive)}
           </p>
         )}
         <div className="mt-5 grid grid-cols-2 gap-3 text-[13px]">
-          <div className="rounded-2xl bg-white/15 px-3 py-2.5 backdrop-blur">
-            <p className="text-white/75">Awaiting approval</p>
+          <div className="relative rounded-2xl bg-white/80 px-3 py-2.5 shadow-sm">
+            <p className="text-neutral-500">Awaiting approval</p>
             <p className="mt-0.5 text-[17px] font-semibold tabular-nums">
               {formatINR(stats.pending)}
             </p>
           </div>
-          <div className="rounded-2xl bg-white/15 px-3 py-2.5 backdrop-blur">
-            <p className="text-white/75">Received so far</p>
+          <div className="relative rounded-2xl bg-white/80 px-3 py-2.5 shadow-sm">
+            <p className="text-neutral-500">Received so far</p>
             <p className="mt-0.5 text-[17px] font-semibold tabular-nums">
               {formatINR(stats.received)}
             </p>
@@ -122,7 +122,7 @@ export function MobileHome() {
           <h2 className="text-[17px] font-bold text-slate-900">Recent</h2>
           <Link
             to="/app/claims"
-            className="flex items-center gap-0.5 text-[13px] font-semibold text-[#1e5fa8]"
+            className="flex items-center gap-0.5 text-[13px] font-semibold text-neutral-950 underline decoration-[#FDB813] decoration-2 underline-offset-4"
           >
             See all <ArrowUpRight className="size-3.5" />
           </Link>

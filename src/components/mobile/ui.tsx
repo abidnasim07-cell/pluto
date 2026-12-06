@@ -22,7 +22,7 @@ import {
 import { cn } from "@/lib/utils";
 
 export const card =
-  "rounded-2xl bg-white shadow-[0_1px_2px_rgba(16,24,40,0.06)] ring-1 ring-black/5";
+  "rounded-3xl bg-white shadow-[0_2px_8px_rgba(120,80,0,0.06)] ring-1 ring-black/5";
 
 const ICON = {
   draft: FileText,
@@ -101,7 +101,7 @@ export function ScreenHeader({
   right?: ReactNode;
 }) {
   return (
-    <header className="sticky top-0 z-20 flex items-center gap-1 bg-[#f5f7fa]/90 px-3 pb-2 pt-[calc(env(safe-area-inset-top)+0.75rem)] backdrop-blur">
+    <header className="sticky top-0 z-20 flex items-center gap-1 bg-[#FFF8E6]/90 px-3 pb-2 pt-[calc(env(safe-area-inset-top)+0.75rem)] backdrop-blur">
       {back && (
         <Link
           to={back}

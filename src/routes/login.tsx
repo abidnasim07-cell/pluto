@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { AuthShell, authButton, authInput } from "@/components/auth-shell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
@@ -83,99 +83,93 @@ function LoginPage() {
   const register = mode === "register";
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-bc-page px-4">
-      <div className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight">
-        <span className="grid size-9 place-items-center rounded-sm bg-bc-header text-lg font-bold text-bc-accent">
-          P
-        </span>
-        Pluto
-      </div>
-      <Card className="w-full max-w-sm rounded-sm border-t-4 border-t-bc-accent shadow-sm">
-        <CardHeader>
-          <CardTitle>{register ? "Register your organisation" : "Sign in"}</CardTitle>
-          <CardDescription>
-            {register
-              ? "You become the admin and create the employee accounts."
-              : "Employees: use the login ID your admin gave you, like abid@dpsv."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
-            {register && (
-              <>
-                <div className="space-y-2">
-                  <Label htmlFor="name">Your full name</Label>
-                  <Input
-                    id="name"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="org">Organisation name</Label>
-                  <Input
-                    id="org"
-                    value={orgName}
-                    onChange={(e) => setOrgName(e.target.value)}
-                    minLength={2}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="code">Organisation code</Label>
-                  <Input
-                    id="code"
-                    value={orgCode}
-                    onChange={(e) => setOrgCode(e.target.value)}
-                    placeholder="dpsv"
-                    className="lowercase"
-                    required
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Employee logins become name@{normalizeOrgCode(orgCode) || "code"}. It cannot be
-                    changed later.
-                  </p>
-                </div>
-              </>
-            )}
+    <AuthShell
+      title={register ? "Register your organisation" : "Sign in"}
+      subtitle={
+        register
+          ? "You become the admin and create the employee accounts."
+          : "Employees: use the login ID your admin gave you, like abid@dpsv."
+      }
+      footer={
+        <button
+          type="button"
+          className="font-semibold underline underline-offset-4"
+          onClick={() => setMode(register ? "signin" : "register")}
+        >
+          {register ? "Already have an account? Sign in" : "Register a new organisation"}
+        </button>
+      }
+    >
+      <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
+        {register && (
+          <>
             <div className="space-y-2">
-              <Label htmlFor="login">{register ? "Your email" : "Email or login ID"}</Label>
+              <Label htmlFor="name">Your full name</Label>
               <Input
-                id="login"
-                type={register ? "email" : "text"}
-                autoComplete="username"
-                autoCapitalize="none"
-                value={login}
-                onChange={(e) => setLogin(e.target.value)}
+                id="name"
+                className={authInput}
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
                 required
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
+              <Label htmlFor="org">Organisation name</Label>
               <Input
-                id="password"
-                type="password"
-                autoComplete={register ? "new-password" : "current-password"}
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                id="org"
+                className={authInput}
+                value={orgName}
+                onChange={(e) => setOrgName(e.target.value)}
+                minLength={2}
                 required
               />
             </div>
-            <Button type="submit" className="w-full" disabled={busy}>
-              {busy ? "Please wait…" : register ? "Create organisation" : "Sign in"}
-            </Button>
-          </form>
-          <button
-            type="button"
-            className="mt-4 w-full text-center text-sm text-muted-foreground underline-offset-4 hover:underline"
-            onClick={() => setMode(register ? "signin" : "register")}
-          >
-            {register ? "Already have an account? Sign in" : "Register a new organisation"}
-          </button>
-        </CardContent>
-      </Card>
-    </main>
+            <div className="space-y-2">
+              <Label htmlFor="code">Organisation code</Label>
+              <Input
+                id="code"
+                value={orgCode}
+                onChange={(e) => setOrgCode(e.target.value)}
+                placeholder="dpsv"
+                className={`${authInput} lowercase`}
+                required
+              />
+              <p className="px-2 text-xs text-muted-foreground">
+                Employee logins become name@{normalizeOrgCode(orgCode) || "code"}.
+              </p>
+            </div>
+          </>
+        )}
+        <div className="space-y-2">
+          <Label htmlFor="login">{register ? "Your email" : "Email or login ID"}</Label>
+          <Input
+            id="login"
+            type={register ? "email" : "text"}
+            autoComplete="username"
+            autoCapitalize="none"
+            className={authInput}
+            value={login}
+            onChange={(e) => setLogin(e.target.value)}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="password">Password</Label>
+          <Input
+            id="password"
+            type="password"
+            autoComplete={register ? "new-password" : "current-password"}
+            minLength={6}
+            className={authInput}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </div>
+        <Button type="submit" className={authButton} disabled={busy}>
+          {busy ? "Please wait…" : register ? "Create organisation" : "Sign in"}
+        </Button>
+      </form>
+    </AuthShell>
   );
 }

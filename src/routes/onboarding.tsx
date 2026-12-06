@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { AuthShell, authButton, authInput } from "@/components/auth-shell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
@@ -72,54 +72,49 @@ function Onboarding() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-bc-page px-4 py-10">
-      <div className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight">
-        <span className="grid size-9 place-items-center rounded-sm bg-bc-header text-lg font-bold text-bc-accent">
-          P
-        </span>
-        Pluto
-      </div>
-      <Card className="w-full max-w-sm rounded-sm border-t-4 border-t-bc-accent shadow-sm">
-        <CardHeader>
-          <CardTitle>Set up your organisation</CardTitle>
-          <CardDescription>
-            You will be the admin. Employee accounts are created by you and sign in as name@code.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={onCreate} className="space-y-3">
-            <Label htmlFor="org">Organisation name</Label>
-            <Input
-              id="org"
-              value={orgName}
-              onChange={(e) => setOrgName(e.target.value)}
-              minLength={2}
-              required
-            />
-            <Label htmlFor="code">Organisation code</Label>
-            <Input
-              id="code"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder="dpsv"
-              required
-            />
-            <Button type="submit" className="w-full" disabled={busy}>
-              {busy ? "Setting things up…" : "Create organisation"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-      <p className="text-sm text-muted-foreground">
-        Employee? Your admin creates your account.{" "}
-        <button
-          type="button"
-          className="underline underline-offset-4"
-          onClick={() => void signOut()}
-        >
-          Sign out
-        </button>
-      </p>
-    </main>
+    <AuthShell
+      title="Set up your organisation"
+      subtitle="You will be the admin. Employee accounts are created by you and sign in as name@code."
+      footer={
+        <p>
+          Employee? Your admin creates your account.{" "}
+          <button
+            type="button"
+            className="font-semibold underline underline-offset-4"
+            onClick={() => void signOut()}
+          >
+            Sign out
+          </button>
+        </p>
+      }
+    >
+      <form onSubmit={onCreate} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="org">Organisation name</Label>
+          <Input
+            id="org"
+            className={authInput}
+            value={orgName}
+            onChange={(e) => setOrgName(e.target.value)}
+            minLength={2}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="code">Organisation code</Label>
+          <Input
+            id="code"
+            className={authInput}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="dpsv"
+            required
+          />
+        </div>
+        <Button type="submit" className={authButton} disabled={busy}>
+          {busy ? "Setting things up…" : "Create organisation"}
+        </Button>
+      </form>
+    </AuthShell>
   );
 }
