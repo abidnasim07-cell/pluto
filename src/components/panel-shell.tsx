@@ -1,7 +1,6 @@
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { ArrowLeftRight, ChevronDown, LogOut, Search } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import {
   DropdownMenu,
@@ -12,7 +11,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth";
-import { APP_NAME, db, type Panel } from "@/lib/reimbursement";
+import { useCreateClaim } from "@/lib/queries";
+import { APP_NAME, type Panel } from "@/lib/reimbursement";
 import { cn } from "@/lib/utils";
 
 type EmployeePath = "/app" | "/app/claims";
@@ -27,6 +27,13 @@ type AdminPath =
   | "/admin/categories"
   | "/admin/organisation";
 type PagePath = EmployeePath | AdminPath;
+
+interface Command {
+  label: string;
+  hint: string;
+  keywords: string;
+  run: () => void;
+}
 
 interface NavItem {
   path: PagePath;
@@ -72,7 +79,6 @@ export function PanelShell({ panel }: { panel: Panel }) {
     ];
     if (isAdmin) {
       list.push(
-        { path: "/admin/payments", label: "Payments" },
         { path: "/admin/ledger", label: "Ledger" },
         { path: "/admin/reports", label: "Reports" },
         { path: "/admin/employees", label: "Employees", setup: true },
@@ -83,36 +89,133 @@ export function PanelShell({ panel }: { panel: Panel }) {
     return list;
   }, [isAdminPanel, isAdmin]);
 
-  async function onSearch(e: FormEvent) {
-    e.preventDefault();
-    const text = query.trim();
-    if (!text) return;
-    const ref = /^rc-?(\d+)$/i.exec(text);
-    if (ref?.[1]) {
-      const { data } = await db
-        .from("claims")
-        .select("id")
-        .eq("claim_number", Number(ref[1]))
-        .maybeSingle();
-      const id = (data as { id: string } | null)?.id;
-      if (id) {
-        setQuery("");
-        void navigate(
-          isAdminPanel
-            ? { to: "/admin/claims/$id", params: { id } }
-            : { to: "/app/claims/$id", params: { id } },
-        );
-      } else {
-        toast.error(`No claim ${text.toUpperCase()} found`);
-      }
-      return;
+  const createClaim = useCreateClaim();
+  const [focused, setFocused] = useState(false);
+  const [active, setActive] = useState(0);
+
+  // "Tell me what you want to do": pages, reports and actions, found by typing a few words.
+  const commands = useMemo<Command[]>(() => {
+    if (!isAdminPanel) {
+      return [
+        {
+          label: "Home",
+          hint: "Page",
+          keywords: "home activities",
+          run: () => void navigate({ to: "/app" }),
+        },
+        {
+          label: "My claims",
+          hint: "Page",
+          keywords: "claims expenses list",
+          run: () => void navigate({ to: "/app/claims" }),
+        },
+        {
+          label: "New claim",
+          hint: "Action",
+          keywords: "create add submit expense",
+          run: () => createClaim.mutate(),
+        },
+      ];
     }
-    const hit = items.find((p) => p.label.toLowerCase().includes(text.toLowerCase()));
-    if (hit) {
-      setQuery("");
-      void navigate({ to: hit.path });
-    } else {
-      toast.error("Nothing matches that. Try a page name or a claim number like RC-0001.");
+    const list: Command[] = [
+      {
+        label: "Dashboard",
+        hint: "Page",
+        keywords: "home overview",
+        run: () => void navigate({ to: "/admin" }),
+      },
+      {
+        label: "All claims",
+        hint: "Page",
+        keywords: "claims list expenses",
+        run: () => void navigate({ to: "/admin/claims" }),
+      },
+      {
+        label: "Approvals",
+        hint: "Page",
+        keywords: "approve reject review claims",
+        run: () => void navigate({ to: "/admin/approvals" }),
+      },
+    ];
+    if (isAdmin) {
+      list.push(
+        {
+          label: "Payments",
+          hint: "Page",
+          keywords: "payment pay paid past history employee",
+          run: () => void navigate({ to: "/admin/payments" }),
+        },
+        {
+          label: "Record payment",
+          hint: "Action",
+          keywords: "new payment post pay employee",
+          run: () => void navigate({ to: "/admin/payments", search: { new: true } }),
+        },
+        {
+          label: "Ledger entries",
+          hint: "Report",
+          keywords: "ledger report gle general debit credit balance approved paid",
+          run: () => void navigate({ to: "/admin/ledger" }),
+        },
+        {
+          label: "Reports",
+          hint: "Report",
+          keywords: "report spend totals category",
+          run: () => void navigate({ to: "/admin/reports" }),
+        },
+        {
+          label: "Employees",
+          hint: "Setup",
+          keywords: "users people roles accounts login",
+          run: () => void navigate({ to: "/admin/employees" }),
+        },
+        {
+          label: "Categories",
+          hint: "Setup",
+          keywords: "expense categories setup",
+          run: () => void navigate({ to: "/admin/categories" }),
+        },
+        {
+          label: "Organisation",
+          hint: "Setup",
+          keywords: "company code name settings",
+          run: () => void navigate({ to: "/admin/organisation" }),
+        },
+      );
+    }
+    return list;
+  }, [isAdminPanel, isAdmin, navigate, createClaim]);
+
+  const matches = useMemo(() => {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const pool = commands.filter((c) => {
+      const hay = `${c.label} ${c.hint} ${c.keywords}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
+    return words.length === 0 ? commands : pool;
+  }, [commands, query]);
+
+  function runCommand(c: Command | undefined) {
+    if (!c) return;
+    setQuery("");
+    setFocused(false);
+    c.run();
+  }
+
+  function onSearch(e: FormEvent) {
+    e.preventDefault();
+    runCommand(matches[active] ?? matches[0]);
+  }
+
+  function onSearchKey(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((i) => Math.min(i + 1, matches.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((i) => Math.max(i - 1, 0));
+    } else if (e.key === "Escape") {
+      setFocused(false);
     }
   }
 
@@ -154,17 +257,50 @@ export function PanelShell({ panel }: { panel: Panel }) {
               {isAdminPanel ? "Organisation" : "Employee"}
             </span>
           </div>
-          <form onSubmit={(e) => void onSearch(e)} className="mx-auto w-full max-w-md">
+          <form onSubmit={onSearch} className="relative mx-auto w-full max-w-md">
             <label className="relative block">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 opacity-60" />
               <input
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search pages or a claim number (RC-0001)"
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setActive(0);
+                }}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                onKeyDown={onSearchKey}
+                placeholder="Search for pages, reports or actions"
                 aria-label="Search"
+                autoComplete="off"
                 className="h-8 w-full rounded-sm border border-white/15 bg-white/10 pl-8 pr-3 text-[13px] text-bc-header-foreground placeholder:text-white/50 focus:border-bc-accent focus:bg-white/15 focus:outline-hidden"
               />
             </label>
+            {focused && (
+              <ul className="absolute inset-x-0 top-full z-50 mt-1 max-h-80 overflow-auto rounded-sm border bg-popover py-1 text-[13px] text-popover-foreground shadow-md">
+                {matches.length === 0 && (
+                  <li className="px-3 py-2 text-muted-foreground">Nothing matches that.</li>
+                )}
+                {matches.slice(0, 8).map((c, i) => (
+                  <li key={c.label}>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        runCommand(c);
+                      }}
+                      onMouseEnter={() => setActive(i)}
+                      className={cn(
+                        "flex w-full items-center justify-between px-3 py-1.5 text-left",
+                        i === active && "bg-accent",
+                      )}
+                    >
+                      <span>{c.label}</span>
+                      <span className="text-xs text-muted-foreground">{c.hint}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </form>
           {isApprover && (
             <Link

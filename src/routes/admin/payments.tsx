@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Banknote, BookOpen } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { BookOpen, Plus } from "lucide-react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import {
@@ -36,6 +36,8 @@ import { useAllClaims, useEmployeePayments } from "@/lib/queries";
 import { db, errMsg, formatDate, formatINR, parseAmount, personName } from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/admin/payments")({
+  // /admin/payments?new=true opens the "new payment" flow straight away (used by the search bar).
+  validateSearch: (s: Record<string, unknown>): { new?: true } => (s["new"] ? { new: true } : {}),
   head: () => ({ meta: [{ title: "Payments — Pluto" }] }),
   component: Payments,
 });
@@ -52,6 +54,9 @@ function Payments() {
   const qc = useQueryClient();
   const claims = useAllClaims(isAdmin);
   const payments = useEmployeePayments(isAdmin);
+  const search = Route.useSearch();
+  const [picking, setPicking] = useState(false);
+  const [pickFilter, setPickFilter] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("");
@@ -71,6 +76,14 @@ function Payments() {
       .map(([id, b]) => ({ id, name: names.get(id) ?? "Unknown", ...b }))
       .sort((a, b) => b.outstanding - a.outstanding || a.name.localeCompare(b.name));
   }, [claims.data, payments.data]);
+
+  useEffect(() => {
+    if (search.new) {
+      setPickFilter("");
+      setPicking(true);
+      void navigate({ to: "/admin/payments", search: {}, replace: true });
+    }
+  }, [search.new, navigate]);
 
   const sel = rows.find((r) => r.id === selectedId);
   const totalDue = rows.reduce((s, r) => s + Math.max(r.outstanding, 0), 0);
@@ -102,9 +115,10 @@ function Payments() {
   if (loading) return null;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
 
-  function openDialog() {
-    if (!sel) return;
-    setAmount(sel.outstanding.toFixed(2));
+  function pick(id: string, outstanding: number) {
+    setSelectedId(id);
+    setPicking(false);
+    setAmount(outstanding.toFixed(2));
     setPaidOn(today());
     setReference("");
     setNote("");
@@ -112,67 +126,111 @@ function Payments() {
   }
 
   const history = [...(payments.data ?? [])].reverse();
+  const payable = rows
+    .filter((r) => r.outstanding > 0)
+    .filter((r) => r.name.toLowerCase().includes(pickFilter.trim().toLowerCase()));
 
   return (
     <>
       <PageHeader
         title="Payments"
-        subtitle={`Pay employees what they are owed · ${formatINR(totalDue)} outstanding`}
+        subtitle={`Payments made to employees · ${formatINR(totalDue)} outstanding`}
       >
         <RibbonAction
-          icon={Banknote}
+          icon={Plus}
           tone="primary"
-          disabled={!sel || sel.outstanding <= 0}
-          onClick={openDialog}
+          onClick={() => {
+            setPickFilter("");
+            setPicking(true);
+          }}
         >
-          Post payment
+          New
         </RibbonAction>
         <RibbonAction icon={BookOpen} onClick={() => void navigate({ to: "/admin/ledger" })}>
           Open ledger
         </RibbonAction>
       </PageHeader>
-      <div className="space-y-6 p-6">
-        <section className="space-y-2">
-          <SectionTitle>Employees</SectionTitle>
-          <ListSurface>
-            {claims.isLoading ? (
-              <EmptyState>Loading…</EmptyState>
-            ) : rows.length === 0 ? (
-              <EmptyState>Nothing approved yet. Approved claims show up here.</EmptyState>
+      <ListSurface>
+        {payments.isLoading ? (
+          <EmptyState>Loading…</EmptyState>
+        ) : history.length === 0 ? (
+          <EmptyState>No payments yet. Choose New to pay an employee.</EmptyState>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>No.</TableHead>
+                <TableHead>Date</TableHead>
+                <TableHead>Employee</TableHead>
+                <TableHead>Reference</TableHead>
+                <TableHead>Note</TableHead>
+                <TableHead>Posted by</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {history.map((p) => (
+                <TableRow key={p.id}>
+                  <TableCell className="font-mono text-xs">{payRef(p.payment_number)}</TableCell>
+                  <TableCell className="whitespace-nowrap">{formatDate(p.paid_on)}</TableCell>
+                  <TableCell>{p.employee}</TableCell>
+                  <TableCell>{p.reference ?? ""}</TableCell>
+                  <TableCell className="max-w-64 truncate">{p.note ?? ""}</TableCell>
+                  <TableCell>{p.actor}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatINR(p.amount)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+            <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
+              <tr>
+                <td className="px-3 py-1.5" colSpan={6}>
+                  Total · {history.length} {history.length === 1 ? "payment" : "payments"}
+                </td>
+                <td className="px-3 py-1.5 text-right tabular-nums">
+                  {formatINR(history.reduce((s, p) => s + p.amount, 0))}
+                </td>
+              </tr>
+            </tfoot>
+          </Table>
+        )}
+      </ListSurface>
+
+      <Dialog open={picking} onOpenChange={setPicking}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>New payment</DialogTitle>
+            <DialogDescription>Choose the employee you are paying.</DialogDescription>
+          </DialogHeader>
+          <Input
+            placeholder="Search employee"
+            value={pickFilter}
+            onChange={(e) => setPickFilter(e.target.value)}
+            autoFocus
+          />
+          <div className="max-h-72 overflow-auto border">
+            {payable.length === 0 ? (
+              <EmptyState>
+                {rows.some((r) => r.outstanding > 0)
+                  ? "No employee matches."
+                  : "No employee has an amount outstanding."}
+              </EmptyState>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Employee</TableHead>
-                    <TableHead className="text-right">Approved</TableHead>
-                    <TableHead className="text-right">Paid</TableHead>
                     <TableHead className="text-right">Outstanding</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {rows.map((r) => (
+                  {payable.map((r) => (
                     <TableRow
                       key={r.id}
                       className="cursor-pointer"
-                      data-state={r.id === selectedId ? "selected" : undefined}
-                      onClick={() => setSelectedId(r.id)}
-                      onDoubleClick={() => {
-                        setSelectedId(r.id);
-                        if (r.outstanding > 0) {
-                          setAmount(r.outstanding.toFixed(2));
-                          setPaidOn(today());
-                          setReference("");
-                          setNote("");
-                          setOpen(true);
-                        }
-                      }}
+                      onClick={() => pick(r.id, r.outstanding)}
                     >
                       <TableCell>{r.name}</TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {formatINR(r.approved)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{formatINR(r.paid)}</TableCell>
-                      <TableCell className="text-right font-semibold tabular-nums">
                         {formatINR(r.outstanding)}
                       </TableCell>
                     </TableRow>
@@ -180,47 +238,9 @@ function Payments() {
                 </TableBody>
               </Table>
             )}
-          </ListSurface>
-        </section>
-
-        <section className="space-y-2">
-          <SectionTitle>Payments posted</SectionTitle>
-          <ListSurface>
-            {history.length === 0 ? (
-              <EmptyState>No payments yet.</EmptyState>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>No.</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Employee</TableHead>
-                    <TableHead>Reference</TableHead>
-                    <TableHead>Note</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {history.map((p) => (
-                    <TableRow key={p.id}>
-                      <TableCell className="font-mono text-xs">
-                        {payRef(p.payment_number)}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">{formatDate(p.paid_on)}</TableCell>
-                      <TableCell>{p.employee}</TableCell>
-                      <TableCell>{p.reference ?? ""}</TableCell>
-                      <TableCell className="max-w-64 truncate">{p.note ?? ""}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatINR(p.amount)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </ListSurface>
-        </section>
-      </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={open && !!sel} onOpenChange={setOpen}>
         <DialogContent>
