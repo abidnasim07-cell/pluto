@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
-import { db, homePathFor, normalizeJoinCode } from "@/lib/reimbursement";
+import { db, errMsg, homePathFor, loginIdToEmail, normalizeOrgCode } from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
@@ -22,16 +22,14 @@ export const Route = createFileRoute("/login")({
   component: LoginPage,
 });
 
-type Mode = "signin" | "employee" | "organisation";
-
 function LoginPage() {
   const navigate = useNavigate();
   const { session, loading, orgId, isApprover } = useAuth();
-  const [mode, setMode] = useState<Mode>("signin");
-  const [orgName, setOrgName] = useState("");
-  const [joinCode, setJoinCode] = useState("");
+  const [mode, setMode] = useState<"signin" | "register">("signin");
   const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
+  const [orgName, setOrgName] = useState("");
+  const [orgCode, setOrgCode] = useState("");
+  const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -45,18 +43,23 @@ function LoginPage() {
     setBusy(true);
     try {
       if (mode === "signin") {
-        const { error } = await db.auth.signInWithPassword({ email, password });
+        const { error } = await db.auth.signInWithPassword({
+          email: loginIdToEmail(login),
+          password,
+        });
         if (error) throw error;
       } else {
+        const code = normalizeOrgCode(orgCode);
+        if (!/^[a-z0-9]{2,20}$/.test(code))
+          throw new Error("Organisation code needs 2 to 20 letters or digits");
         const { data, error } = await db.auth.signUp({
-          email,
+          email: login.trim(),
           password,
           options: {
             data: {
-              full_name: fullName.trim() || email.split("@")[0],
-              signup_intent: mode,
-              org_name: mode === "organisation" ? orgName.trim() : "",
-              join_code: mode === "employee" ? normalizeJoinCode(joinCode) : "",
+              full_name: fullName.trim() || login.split("@")[0],
+              org_name: orgName.trim(),
+              org_code: code,
             },
             emailRedirectTo: `${window.location.origin}/onboarding`,
           },
@@ -68,11 +71,13 @@ function LoginPage() {
         }
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Something went wrong");
+      toast.error(errMsg(err));
     } finally {
       setBusy(false);
     }
   }
+
+  const register = mode === "register";
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-bc-page px-4">
@@ -84,42 +89,62 @@ function LoginPage() {
       </div>
       <Card className="w-full max-w-sm rounded-sm border-t-4 border-t-bc-accent shadow-sm">
         <CardHeader>
-          <CardTitle>
-            {mode === "signin"
-              ? "Sign in"
-              : mode === "organisation"
-                ? "Register your organisation"
-                : "Join as an employee"}
-          </CardTitle>
+          <CardTitle>{register ? "Register your organisation" : "Sign in"}</CardTitle>
           <CardDescription>
-            {mode === "signin"
-              ? "Expense reimbursements"
-              : mode === "organisation"
-                ? "You become the admin and can invite employees with a company code."
-                : "Use the company code your organisation gave you."}
+            {register
+              ? "You become the admin and create the employee accounts."
+              : "Employees: use the login ID your admin gave you, like abid@dpsv."}
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={onSubmit} className="space-y-4">
-            {mode !== "signin" && (
-              <div className="space-y-2">
-                <Label htmlFor="name">Full name</Label>
-                <Input
-                  id="name"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  required
-                />
-              </div>
+          <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
+            {register && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="name">Your full name</Label>
+                  <Input
+                    id="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="org">Organisation name</Label>
+                  <Input
+                    id="org"
+                    value={orgName}
+                    onChange={(e) => setOrgName(e.target.value)}
+                    minLength={2}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="code">Organisation code</Label>
+                  <Input
+                    id="code"
+                    value={orgCode}
+                    onChange={(e) => setOrgCode(e.target.value)}
+                    placeholder="dpsv"
+                    className="lowercase"
+                    required
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Employee logins become name@{normalizeOrgCode(orgCode) || "code"}. It cannot be
+                    changed later.
+                  </p>
+                </div>
+              </>
             )}
             <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="login">{register ? "Your email" : "Email or login ID"}</Label>
               <Input
-                id="email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                id="login"
+                type={register ? "email" : "text"}
+                autoComplete="username"
+                autoCapitalize="none"
+                value={login}
+                onChange={(e) => setLogin(e.target.value)}
                 required
               />
             </div>
@@ -128,80 +153,24 @@ function LoginPage() {
               <Input
                 id="password"
                 type="password"
-                autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                minLength={8}
+                autoComplete={register ? "new-password" : "current-password"}
+                minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
             </div>
-            {mode === "organisation" && (
-              <div className="space-y-2">
-                <Label htmlFor="org">Organisation name</Label>
-                <Input
-                  id="org"
-                  value={orgName}
-                  onChange={(e) => setOrgName(e.target.value)}
-                  minLength={2}
-                  required
-                />
-              </div>
-            )}
-            {mode === "employee" && (
-              <div className="space-y-2">
-                <Label htmlFor="code">Company code</Label>
-                <Input
-                  id="code"
-                  value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value)}
-                  className="uppercase tracking-widest"
-                  required
-                />
-              </div>
-            )}
             <Button type="submit" className="w-full" disabled={busy}>
-              {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
+              {busy ? "Please wait…" : register ? "Create organisation" : "Sign in"}
             </Button>
           </form>
-          <div className="mt-4 space-y-1 text-center text-sm text-muted-foreground">
-            {mode === "signin" ? (
-              <>
-                <button
-                  type="button"
-                  className="block w-full underline-offset-4 hover:underline"
-                  onClick={() => setMode("employee")}
-                >
-                  I am an employee — join my organisation
-                </button>
-                <button
-                  type="button"
-                  className="block w-full underline-offset-4 hover:underline"
-                  onClick={() => setMode("organisation")}
-                >
-                  Register a new organisation
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="block w-full underline-offset-4 hover:underline"
-                  onClick={() => setMode(mode === "employee" ? "organisation" : "employee")}
-                >
-                  {mode === "employee"
-                    ? "Register a new organisation instead"
-                    : "Join an existing organisation instead"}
-                </button>
-                <button
-                  type="button"
-                  className="block w-full underline-offset-4 hover:underline"
-                  onClick={() => setMode("signin")}
-                >
-                  Already have an account? Sign in
-                </button>
-              </>
-            )}
-          </div>
+          <button
+            type="button"
+            className="mt-4 w-full text-center text-sm text-muted-foreground underline-offset-4 hover:underline"
+            onClick={() => setMode(register ? "signin" : "register")}
+          >
+            {register ? "Already have an account? Sign in" : "Register a new organisation"}
+          </button>
         </CardContent>
       </Card>
     </main>

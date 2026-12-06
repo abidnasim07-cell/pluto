@@ -15,6 +15,7 @@ export interface Profile {
   full_name: string | null;
   email: string | null;
   department: string | null;
+  username?: string | null;
 }
 
 export interface Category {
@@ -172,7 +173,23 @@ export function homePathFor(opts: {
   return opts.isApprover ? "/admin" : "/app";
 }
 
-/** Normalise a company code typed by hand (spaces, lower case, dashes). */
-export function normalizeJoinCode(input: string): string {
-  return input.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+/** Organisation codes are lower case letters and digits, for example "dpsv". */
+export function normalizeOrgCode(input: string): string {
+  return input.replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+}
+
+/** Domain used for the hidden sign-in email of employees whose accounts an admin creates. */
+export const LOGIN_DOMAIN = "pluto-login.app";
+
+/**
+ * Employees sign in with "name@orgcode" (for example abid@dpsv). Supabase needs an email, so that
+ * becomes "abid@dpsv.pluto-login.app". Anything that already looks like an email is left alone.
+ */
+export function loginIdToEmail(input: string): string {
+  const v = input.trim().toLowerCase();
+  const at = v.indexOf("@");
+  if (at < 1) return v;
+  const domain = v.slice(at + 1);
+  if (domain.includes(".")) return v;
+  return `${v.slice(0, at)}@${domain}.${LOGIN_DOMAIN}`;
 }

@@ -6,7 +6,8 @@ import {
   formatINR,
   homePathFor,
   needsReceipt,
-  normalizeJoinCode,
+  loginIdToEmail,
+  normalizeOrgCode,
   parseAmount,
   safeFileName,
   sumAmounts,
@@ -82,8 +83,14 @@ describe("reimbursement helpers", () => {
     expect(homePathFor({ hasOrg: true, isApprover: false })).toBe("/app");
   });
 
-  it("normalises company codes", () => {
-    expect(normalizeJoinCode(" ab12-cd34 ")).toBe("AB12CD34");
-    expect(normalizeJoinCode("")).toBe("");
+  it("normalises organisation codes", () => {
+    expect(normalizeOrgCode(" DP-SV ")).toBe("dpsv");
+    expect(normalizeOrgCode("")).toBe("");
+  });
+
+  it("maps employee login ids to sign-in emails", () => {
+    expect(loginIdToEmail("Abid@DPSV")).toBe("abid@dpsv.pluto-login.app");
+    expect(loginIdToEmail(" boss@example.com ")).toBe("boss@example.com");
+    expect(loginIdToEmail("abid")).toBe("abid");
   });
 });

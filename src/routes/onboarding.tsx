@@ -7,20 +7,21 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
-import { db, errMsg, homePathFor, normalizeJoinCode } from "@/lib/reimbursement";
+import { db, errMsg, homePathFor, normalizeOrgCode } from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/onboarding")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Get started — Pluto" }] }),
+  head: () => ({ meta: [{ title: "Set up your organisation — Pluto" }] }),
   component: Onboarding,
 });
 
 interface SignupMeta {
-  signup_intent?: string;
   org_name?: string;
-  join_code?: string;
+  org_code?: string;
 }
 
+// Only people who register an organisation land here. Employees never sign up: an admin creates
+// their account, which already belongs to the organisation.
 function Onboarding() {
   const navigate = useNavigate();
   const { session, loading, orgId, isApprover, refresh, signOut } = useAuth();
@@ -36,19 +37,14 @@ function Onboarding() {
     else if (orgId) void navigate({ to: homePathFor({ hasOrg: true, isApprover }), replace: true });
   }, [loading, session, orgId, isApprover, navigate]);
 
-  async function createOrg(name: string) {
-    const { error } = await db.rpc("create_organization", { p_name: name.trim() });
-    if (error) throw error;
-  }
-  async function joinOrg(raw: string) {
-    const { error } = await db.rpc("join_organization", { p_code: normalizeJoinCode(raw) });
-    if (error) throw error;
-  }
-
-  async function run(action: () => Promise<void>) {
+  async function create(name: string, orgCode: string) {
     setBusy(true);
     try {
-      await action();
+      const { error } = await db.rpc("create_organization", {
+        p_name: name.trim(),
+        p_code: normalizeOrgCode(orgCode),
+      });
+      if (error) throw error;
       await refresh();
     } catch (err) {
       toast.error(errMsg(err));
@@ -57,27 +53,22 @@ function Onboarding() {
     }
   }
 
-  // Finish what the person chose on the sign-up page (it was stored with the account, because
-  // with email confirmation there is no session at sign-up time).
+  // Finish what was entered on the register form (stored with the account because, with email
+  // confirmation, there is no session yet at that point).
   useEffect(() => {
     if (loading || !session || orgId || autoRan.current) return;
-    if (meta.signup_intent === "organisation" && meta.org_name?.trim()) {
+    if (meta.org_name?.trim() && meta.org_code) {
       autoRan.current = true;
-      void run(() => createOrg(meta.org_name ?? ""));
-    } else if (meta.signup_intent === "employee" && meta.join_code) {
-      autoRan.current = true;
-      void run(() => joinOrg(meta.join_code ?? ""));
+      setOrgName(meta.org_name);
+      setCode(meta.org_code);
+      void create(meta.org_name, meta.org_code);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, session, orgId]);
 
   function onCreate(e: FormEvent) {
     e.preventDefault();
-    void run(() => createOrg(orgName));
-  }
-  function onJoin(e: FormEvent) {
-    e.preventDefault();
-    void run(() => joinOrg(code));
+    void create(orgName, code);
   }
 
   return (
@@ -88,62 +79,47 @@ function Onboarding() {
         </span>
         Pluto
       </div>
+      <Card className="w-full max-w-sm rounded-sm border-t-4 border-t-bc-accent shadow-sm">
+        <CardHeader>
+          <CardTitle>Set up your organisation</CardTitle>
+          <CardDescription>
+            You will be the admin. Employee accounts are created by you and sign in as name@code.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={onCreate} className="space-y-3">
+            <Label htmlFor="org">Organisation name</Label>
+            <Input
+              id="org"
+              value={orgName}
+              onChange={(e) => setOrgName(e.target.value)}
+              minLength={2}
+              required
+            />
+            <Label htmlFor="code">Organisation code</Label>
+            <Input
+              id="code"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="dpsv"
+              required
+            />
+            <Button type="submit" className="w-full" disabled={busy}>
+              {busy ? "Setting things up…" : "Create organisation"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
       <p className="text-sm text-muted-foreground">
-        {busy ? "Setting things up…" : "One more step: choose how you will use Pluto."}
+        Employee? Your admin creates your account.{" "}
+        <button
+          type="button"
+          className="underline underline-offset-4"
+          onClick={() => void signOut()}
+        >
+          Sign out
+        </button>
       </p>
-      <div className="grid w-full max-w-3xl gap-4 md:grid-cols-2">
-        <Card className="rounded-sm border-t-4 border-t-bc-accent shadow-sm">
-          <CardHeader>
-            <CardTitle>Join as an employee</CardTitle>
-            <CardDescription>Submit expense claims to your company.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={onJoin} className="space-y-3">
-              <Label htmlFor="code">Company code</Label>
-              <Input
-                id="code"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                className="uppercase tracking-widest"
-                required
-              />
-              <Button type="submit" className="w-full" disabled={busy}>
-                Join organisation
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-        <Card className="rounded-sm border-t-4 border-t-primary shadow-sm">
-          <CardHeader>
-            <CardTitle>Register an organisation</CardTitle>
-            <CardDescription>
-              Be the admin: approve claims, manage people and payments.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={onCreate} className="space-y-3">
-              <Label htmlFor="org">Organisation name</Label>
-              <Input
-                id="org"
-                value={orgName}
-                onChange={(e) => setOrgName(e.target.value)}
-                minLength={2}
-                required
-              />
-              <Button type="submit" className="w-full" disabled={busy}>
-                Create organisation
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
-      <button
-        type="button"
-        className="text-sm text-muted-foreground underline-offset-4 hover:underline"
-        onClick={() => void signOut()}
-      >
-        Sign out
-      </button>
     </main>
   );
 }

@@ -17,6 +17,7 @@ interface AuthState {
   roles: AppRole[];
   orgId: string | null;
   orgName: string | null;
+  orgCode: string | null;
   fullName: string | null;
   loading: boolean;
   isApprover: boolean;
@@ -30,7 +31,7 @@ const AuthContext = createContext<AuthState | null>(null);
 interface ProfileRow {
   org_id: string | null;
   full_name: string | null;
-  organizations: { name: string } | null;
+  organizations: { name: string; org_code: string } | null;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -38,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [roles, setRoles] = useState<AppRole[]>([]);
   const [orgId, setOrgId] = useState<string | null>(null);
   const [orgName, setOrgName] = useState<string | null>(null);
+  const [orgCode, setOrgCode] = useState<string | null>(null);
   const [fullName, setFullName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -54,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setRoles([]);
         setOrgId(null);
         setOrgName(null);
+        setOrgCode(null);
         setFullName(null);
         setLoading(false);
       }
@@ -71,7 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       db.from("user_roles").select("role").eq("user_id", id),
       db
         .from("profiles")
-        .select("org_id, full_name, organizations(name)")
+        .select("org_id, full_name, organizations(name, org_code)")
         .eq("id", id)
         .maybeSingle(),
     ]);
@@ -79,6 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const profile = p.data as ProfileRow | null;
     setOrgId(profile?.org_id ?? null);
     setOrgName(profile?.organizations?.name ?? null);
+    setOrgCode(profile?.organizations?.org_code ?? null);
     setFullName(profile?.full_name ?? null);
   }, []);
 
@@ -105,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       roles,
       orgId,
       orgName,
+      orgCode,
       fullName,
       loading,
       isAdmin: roles.includes("admin"),
@@ -114,7 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await db.auth.signOut();
       },
     }),
-    [session, userId, roles, orgId, orgName, fullName, loading, refresh],
+    [session, userId, roles, orgId, orgName, orgCode, fullName, loading, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
