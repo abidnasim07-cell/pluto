@@ -1,0 +1,261 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { Download } from "lucide-react";
+import { useMemo, useState } from "react";
+
+import {
+  EmptyState,
+  FilterTabs,
+  ListSurface,
+  PageHeader,
+  RibbonAction,
+} from "@/components/bc/page";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { useAuth } from "@/lib/auth";
+import { cn } from "@/lib/utils";
+import { buildLedger, ledgerToCsv, type LedgerApproval, type LedgerType } from "@/lib/ledger";
+import { useEmployeePayments } from "@/lib/queries";
+import { db, formatDate, formatINR, personName, sumAmounts, type Claim } from "@/lib/reimbursement";
+
+export const Route = createFileRoute("/admin/ledger")({
+  head: () => ({ meta: [{ title: "Ledger — Pluto" }] }),
+  component: LedgerPage,
+});
+
+type View = "all" | LedgerType;
+interface ApprovalRow {
+  id: string;
+  claim_id: string;
+  created_at: string;
+  profiles: { full_name: string | null; email: string | null } | null;
+  claims: Claim | null;
+}
+
+function LedgerPage() {
+  const { isAdmin, loading } = useAuth();
+  const [view, setView] = useState<View>("all");
+  const [employee, setEmployee] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [filter, setFilter] = useState("");
+
+  const payments = useEmployeePayments(isAdmin);
+  const approvals = useQuery({
+    queryKey: ["admin", "ledger"],
+    enabled: isAdmin,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("claim_events")
+        .select(
+          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, title, total_amount, user_id, auto_approved, profiles!claims_user_id_fkey(full_name, email))",
+        )
+        .eq("to_status", "approved")
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return ((data ?? []) as unknown as ApprovalRow[])
+        .filter((r) => r.claims)
+        .map<LedgerApproval>((r) => ({
+          id: r.id,
+          created_at: r.created_at,
+          actor: personName(r.profiles),
+          claim_id: r.claim_id,
+          claim_number: r.claims!.claim_number,
+          title: r.claims!.title,
+          employee_id: r.claims!.user_id,
+          employee: personName(r.claims!.profiles),
+          amount: Number(r.claims!.total_amount),
+          auto_approved: !!r.claims!.auto_approved,
+        }));
+    },
+  });
+  const q = { isLoading: approvals.isLoading || payments.isLoading };
+
+  const people = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const a of approvals.data ?? []) m.set(a.employee_id, a.employee);
+    for (const p of payments.data ?? []) m.set(p.employee_id, p.employee);
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [approvals.data, payments.data]);
+
+  // Choosing an employee gives that employee's own ledger. Other filters only hide rows, so the
+  // balance column always stays a true running balance.
+  const ledger = useMemo(
+    () =>
+      buildLedger(
+        (approvals.data ?? []).filter((a) => !employee || a.employee_id === employee),
+        (payments.data ?? []).filter((p) => !employee || p.employee_id === employee),
+      ),
+    [approvals.data, payments.data, employee],
+  );
+  const shown = useMemo(() => {
+    const text = filter.trim().toLowerCase();
+    return ledger.filter((e) => {
+      const day = e.date.slice(0, 10);
+      if (view !== "all" && e.type !== view) return false;
+      if (from && day < from) return false;
+      if (to && day > to) return false;
+      return (
+        !text ||
+        e.description.toLowerCase().includes(text) ||
+        e.employee.toLowerCase().includes(text) ||
+        e.documentNo.toLowerCase().includes(text) ||
+        (e.reference ?? "").toLowerCase().includes(text)
+      );
+    });
+  }, [ledger, view, from, to, filter]);
+
+  if (loading) return null;
+  if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+
+  const net = sumAmounts(shown.map((e) => ({ amount: e.debit - e.credit })));
+  const closing = ledger.at(-1)?.balance ?? 0;
+  const count = (t: View) =>
+    t === "all" ? ledger.length : ledger.filter((e) => e.type === t).length;
+
+  function exportCsv() {
+    const blob = new Blob([ledgerToCsv(shown)], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `pluto-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Ledger entries"
+        subtitle={`Approved claims are positive, payments to employees are negative. Payable now: ${formatINR(closing)}`}
+      >
+        <RibbonAction icon={Download} disabled={shown.length === 0} onClick={exportCsv}>
+          Export to CSV
+        </RibbonAction>
+      </PageHeader>
+      <FilterTabs<View>
+        value={view}
+        onChange={setView}
+        tabs={[
+          { id: "all", label: "All", count: count("all") },
+          { id: "approved", label: "Approved (+)", count: count("approved") },
+          { id: "payment", label: "Payments (−)", count: count("payment") },
+        ]}
+      />
+      <ListSurface>
+        <div className="flex flex-wrap items-center gap-2 border-b p-2 text-[13px]">
+          <Input
+            className="h-8 w-56 text-[13px]"
+            placeholder="Filter by claim, payment or reference"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          <select
+            aria-label="Employee"
+            value={employee}
+            onChange={(e) => setEmployee(e.target.value)}
+            className="h-8 rounded-md border border-input bg-transparent px-2 text-[13px]"
+          >
+            <option value="">All employees</option>
+            {people.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <label className="flex items-center gap-1.5 text-muted-foreground">
+            From
+            <Input
+              type="date"
+              className="h-8 w-36 text-[13px]"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+            />
+          </label>
+          <label className="flex items-center gap-1.5 text-muted-foreground">
+            To
+            <Input
+              type="date"
+              className="h-8 w-36 text-[13px]"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+            />
+          </label>
+        </div>
+        {shown.length === 0 ? (
+          <EmptyState>
+            {q.isLoading
+              ? "Loading…"
+              : ledger.length === 0
+                ? "No entries yet. Entries appear when a claim is approved or paid."
+                : "No entries match."}
+          </EmptyState>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-16">Entry</TableHead>
+                <TableHead>Posting date</TableHead>
+                <TableHead>Document no.</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Description</TableHead>
+                <TableHead>Employee</TableHead>
+                <TableHead>Approved by</TableHead>
+                <TableHead>Reference</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+                <TableHead className="text-right">Balance</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((e) => (
+                <TableRow key={e.entryNo}>
+                  <TableCell className="tabular-nums text-muted-foreground">{e.entryNo}</TableCell>
+                  <TableCell className="whitespace-nowrap">{formatDate(e.date)}</TableCell>
+                  <TableCell>
+                    {e.claimId ? (
+                      <Link
+                        to="/admin/claims/$id"
+                        params={{ id: e.claimId }}
+                        className="font-mono text-xs text-primary underline-offset-2 hover:underline"
+                      >
+                        {e.documentNo}
+                      </Link>
+                    ) : (
+                      <span className="font-mono text-xs">{e.documentNo}</span>
+                    )}
+                  </TableCell>
+                  <TableCell>{e.type === "approved" ? "Approved" : "Payment"}</TableCell>
+                  <TableCell className="max-w-64 truncate">{e.description}</TableCell>
+                  <TableCell>{e.employee}</TableCell>
+                  <TableCell>{e.approvedBy}</TableCell>
+                  <TableCell>{e.reference ?? ""}</TableCell>
+                  <TableCell
+                    className={cn("text-right tabular-nums", e.credit > 0 && "text-destructive")}
+                  >
+                    {formatINR(e.debit - e.credit)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{formatINR(e.balance)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+            <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
+              <tr>
+                <td className="px-3 py-1.5" colSpan={8}>
+                  Total · {shown.length} {shown.length === 1 ? "entry" : "entries"}
+                </td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(net)}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(closing)}</td>
+              </tr>
+            </tfoot>
+          </Table>
+        )}
+      </ListSurface>
+    </>
+  );
+}
