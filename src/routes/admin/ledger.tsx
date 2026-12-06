@@ -55,7 +55,7 @@ function LedgerPage() {
       const { data, error } = await db
         .from("claim_events")
         .select(
-          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, title, total_amount, user_id, profiles!claims_user_id_fkey(full_name, email))",
+          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, title, total_amount, user_id, auto_approved, profiles!claims_user_id_fkey(full_name, email))",
         )
         .eq("to_status", "approved")
         .order("created_at", { ascending: true });
@@ -72,6 +72,7 @@ function LedgerPage() {
           employee_id: r.claims!.user_id,
           employee: personName(r.claims!.profiles),
           amount: Number(r.claims!.total_amount),
+          auto_approved: !!r.claims!.auto_approved,
         }));
     },
   });
@@ -205,6 +206,7 @@ function LedgerPage() {
                 <TableHead>Type</TableHead>
                 <TableHead>Description</TableHead>
                 <TableHead>Employee</TableHead>
+                <TableHead>Approved by</TableHead>
                 <TableHead>Reference</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
                 <TableHead className="text-right">Balance</TableHead>
@@ -231,6 +233,7 @@ function LedgerPage() {
                   <TableCell>{e.type === "approved" ? "Approved" : "Payment"}</TableCell>
                   <TableCell className="max-w-64 truncate">{e.description}</TableCell>
                   <TableCell>{e.employee}</TableCell>
+                  <TableCell>{e.approvedBy}</TableCell>
                   <TableCell>{e.reference ?? ""}</TableCell>
                   <TableCell
                     className={cn("text-right tabular-nums", e.credit > 0 && "text-destructive")}
@@ -243,7 +246,7 @@ function LedgerPage() {
             </TableBody>
             <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
               <tr>
-                <td className="px-3 py-1.5" colSpan={7}>
+                <td className="px-3 py-1.5" colSpan={8}>
                   Total · {shown.length} {shown.length === 1 ? "entry" : "entries"}
                 </td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(net)}</td>

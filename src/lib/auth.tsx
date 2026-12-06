@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { db, type AppRole } from "@/lib/reimbursement";
+import { RECEIPT_THRESHOLD, db, type AppRole } from "@/lib/reimbursement";
 
 interface AuthState {
   session: Session | null;
@@ -18,6 +18,10 @@ interface AuthState {
   orgId: string | null;
   orgName: string | null;
   orgCode: string | null;
+  /** Expenses at or above this amount need a receipt (organisation policy). */
+  receiptThreshold: number;
+  /** Claims up to this total are approved automatically on submit; 0 means off. */
+  autoApproveLimit: number;
   fullName: string | null;
   loading: boolean;
   isApprover: boolean;
@@ -31,7 +35,12 @@ const AuthContext = createContext<AuthState | null>(null);
 interface ProfileRow {
   org_id: string | null;
   full_name: string | null;
-  organizations: { name: string; org_code: string } | null;
+  organizations: {
+    name: string;
+    org_code: string;
+    receipt_threshold: number | string;
+    auto_approve_limit: number | string;
+  } | null;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -40,6 +49,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [orgId, setOrgId] = useState<string | null>(null);
   const [orgName, setOrgName] = useState<string | null>(null);
   const [orgCode, setOrgCode] = useState<string | null>(null);
+  const [receiptThreshold, setReceiptThreshold] = useState(RECEIPT_THRESHOLD);
+  const [autoApproveLimit, setAutoApproveLimit] = useState(0);
   const [fullName, setFullName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -57,6 +68,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setOrgId(null);
         setOrgName(null);
         setOrgCode(null);
+        setReceiptThreshold(RECEIPT_THRESHOLD);
+        setAutoApproveLimit(0);
         setFullName(null);
         setLoading(false);
       }
@@ -74,7 +87,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       db.from("user_roles").select("role").eq("user_id", id),
       db
         .from("profiles")
-        .select("org_id, full_name, organizations(name, org_code)")
+        .select(
+          "org_id, full_name, organizations(name, org_code, receipt_threshold, auto_approve_limit)",
+        )
         .eq("id", id)
         .maybeSingle(),
     ]);
@@ -83,6 +98,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setOrgId(profile?.org_id ?? null);
     setOrgName(profile?.organizations?.name ?? null);
     setOrgCode(profile?.organizations?.org_code ?? null);
+    setReceiptThreshold(Number(profile?.organizations?.receipt_threshold ?? RECEIPT_THRESHOLD));
+    setAutoApproveLimit(Number(profile?.organizations?.auto_approve_limit ?? 0));
     setFullName(profile?.full_name ?? null);
   }, []);
 
@@ -110,6 +127,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       orgId,
       orgName,
       orgCode,
+      receiptThreshold,
+      autoApproveLimit,
       fullName,
       loading,
       isAdmin: roles.includes("admin"),
@@ -119,7 +138,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await db.auth.signOut();
       },
     }),
-    [session, userId, roles, orgId, orgName, orgCode, fullName, loading, refresh],
+    [
+      session,
+      userId,
+      roles,
+      orgId,
+      orgName,
+      orgCode,
+      receiptThreshold,
+      autoApproveLimit,
+      fullName,
+      loading,
+      refresh,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

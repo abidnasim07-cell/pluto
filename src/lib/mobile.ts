@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { useAuth } from "@/lib/auth";
 import { db, errMsg, checkSubmittable, type ClaimItem } from "@/lib/reimbursement";
 
 const QUERY = "(max-width: 767px)";
@@ -95,6 +96,7 @@ export function useClaimItems(claimId: string | null | undefined) {
 
 /** Submit, withdraw or delete a claim, with the same checks the database enforces. */
 export function useClaimActions(claimId: string, items: ClaimItem[] | undefined) {
+  const { receiptThreshold } = useAuth();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const refresh = () => {
@@ -128,7 +130,7 @@ export function useClaimActions(claimId: string, items: ClaimItem[] | undefined)
     },
     onError: (e) => toast.error(errMsg(e)),
   });
-  const check = checkSubmittable(items ?? []);
+  const check = checkSubmittable(items ?? [], receiptThreshold);
   return {
     check,
     busy: rpc.isPending || remove.isPending,

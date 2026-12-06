@@ -4,20 +4,21 @@ import { useState } from "react";
 import { ClaimsTable } from "@/components/claims-table";
 import { EmptyState, FilterTabs, ListSurface, PageHeader } from "@/components/bc/page";
 import { useAuth } from "@/lib/auth";
-import { usePendingApprovals, useReviewedClaims } from "@/lib/queries";
+import { useAutoApprovedClaims, usePendingApprovals, useReviewedClaims } from "@/lib/queries";
 
 export const Route = createFileRoute("/admin/approvals")({
   head: () => ({ meta: [{ title: "Approvals — Pluto" }] }),
   component: Approvals,
 });
 
-type View = "pending" | "reviewed";
+type View = "pending" | "reviewed" | "auto";
 
 function Approvals() {
   const { isApprover, userId, loading } = useAuth();
   const [view, setView] = useState<View>("pending");
   const pending = usePendingApprovals(isApprover);
   const reviewed = useReviewedClaims(isApprover);
+  const auto = useAutoApprovedClaims(isApprover);
 
   if (loading) return null;
   if (!isApprover) {
@@ -26,6 +27,7 @@ function Approvals() {
 
   const waiting = pending.data ?? [];
   const done = reviewed.data ?? [];
+  const automatic = auto.data ?? [];
 
   return (
     <>
@@ -39,6 +41,7 @@ function Approvals() {
         tabs={[
           { id: "pending", label: "Waiting for review", count: waiting.length },
           { id: "reviewed", label: "Recently reviewed", count: done.length },
+          { id: "auto", label: "Auto approved", count: automatic.length },
         ]}
       />
       <ListSurface>
@@ -52,6 +55,21 @@ function Approvals() {
               showEmployee
               dateKey="submitted_at"
               dateLabel="Submitted"
+              currentUserId={userId}
+            />
+          )
+        ) : view === "auto" ? (
+          automatic.length === 0 ? (
+            <EmptyState>
+              No claims were approved automatically yet. Admins can turn this on under Organisation.
+            </EmptyState>
+          ) : (
+            <ClaimsTable
+              panel="admin"
+              claims={automatic}
+              showEmployee
+              dateKey="reviewed_at"
+              dateLabel="Auto approved"
               currentUserId={userId}
             />
           )

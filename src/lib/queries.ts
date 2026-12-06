@@ -63,6 +63,7 @@ export function useReviewedClaims(enabled: boolean) {
         .from("claims")
         .select(WITH_CLAIMANT)
         .in("status", ["approved", "rejected", "paid"])
+        .eq("auto_approved", false)
         .order("reviewed_at", { ascending: false })
         .limit(50);
       if (error) throw error;
@@ -143,6 +144,24 @@ export function useEmployeePayments(enabled: boolean) {
         reference: r.reference,
         note: r.note,
       }));
+    },
+  });
+}
+
+/** Claims the system approved on its own because they were within the organisation limit. */
+export function useAutoApprovedClaims(enabled: boolean) {
+  return useQuery({
+    queryKey: ["approvals", "auto"],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("claims")
+        .select(WITH_CLAIMANT)
+        .eq("auto_approved", true)
+        .order("reviewed_at", { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return (data ?? []) as Claim[];
     },
   });
 }

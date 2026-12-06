@@ -55,6 +55,13 @@ describe("reimbursement helpers", () => {
     expect(needsReceipt(500)).toBe(true);
   });
 
+  it("uses the organisation receipt threshold when given", () => {
+    expect(needsReceipt(1000, 2000)).toBe(false);
+    expect(needsReceipt(2000, 2000)).toBe(true);
+    expect(checkSubmittable([item({ amount: 800 })], 1000).ok).toBe(true);
+    expect(checkSubmittable([item({ amount: 800 })], 700).ok).toBe(false);
+  });
+
   it("blocks submission of empty claims and missing receipts", () => {
     expect(checkSubmittable([]).ok).toBe(false);
     const missing = checkSubmittable([item({ amount: 800 }), item({ amount: 20 })]);

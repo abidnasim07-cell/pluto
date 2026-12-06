@@ -61,7 +61,7 @@ type Dialogs = "approve" | "reject" | null;
 export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { userId, isApprover } = useAuth();
+  const { userId, isApprover, receiptThreshold } = useAuth();
   const [dialog, setDialog] = useState<Dialogs>(null);
 
   const claimQ = useQuery({
@@ -162,11 +162,13 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
 
   const isOwner = claim.user_id === userId;
   const editable = isOwner && claim.status === "draft";
-  const check = checkSubmittable(items);
+  const check = checkSubmittable(items, receiptThreshold);
   const canReview = isApprover && !isOwner && claim.status === "submitted";
-  const receiptsNeeded = items.filter((i) => needsReceipt(Number(i.amount))).length;
+  const receiptsNeeded = items.filter((i) =>
+    needsReceipt(Number(i.amount), receiptThreshold),
+  ).length;
   const receiptsAttached = items.filter(
-    (i) => needsReceipt(Number(i.amount)) && i.receipt_path,
+    (i) => needsReceipt(Number(i.amount), receiptThreshold) && i.receipt_path,
   ).length;
 
   return (
@@ -290,7 +292,13 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                   </TableHeader>
                   <TableBody>
                     {items.map((it) => (
-                      <ItemRow key={it.id} item={it} editable={editable} onChanged={refresh} />
+                      <ItemRow
+                        key={it.id}
+                        item={it}
+                        editable={editable}
+                        onChanged={refresh}
+                        threshold={receiptThreshold}
+                      />
                     ))}
                   </TableBody>
                   <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
@@ -313,6 +321,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                     userId={userId}
                     categories={catsQ.data ?? []}
                     onAdded={refresh}
+                    threshold={receiptThreshold}
                   />
                 </div>
               )}
@@ -332,7 +341,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                   <li key={ev.id} className="flex flex-wrap items-center gap-2">
                     <span className="w-28 text-muted-foreground">{formatDate(ev.created_at)}</span>
                     <StatusBadge status={ev.to_status} />
-                    <span>by {personName(ev.profiles)}</span>
+                    <span>by {ev.actor_id ? personName(ev.profiles) : "automatic approval"}</span>
                     {ev.comment && <span className="text-muted-foreground">— {ev.comment}</span>}
                   </li>
                 ))}
@@ -472,10 +481,12 @@ function ItemRow({
   item,
   editable,
   onChanged,
+  threshold,
 }: {
   item: ClaimItem;
   editable: boolean;
   onChanged: () => void;
+  threshold: number;
 }) {
   const remove = useMutation({
     mutationFn: async () => {
@@ -512,7 +523,7 @@ function ItemRow({
           >
             View
           </button>
-        ) : needsReceipt(Number(item.amount)) ? (
+        ) : needsReceipt(Number(item.amount), threshold) ? (
           <span className="text-amber-800">Missing</span>
         ) : (
           <span className="text-muted-foreground">Not needed</span>
@@ -541,11 +552,13 @@ function AddItemForm({
   userId,
   categories,
   onAdded,
+  threshold,
 }: {
   claimId: string;
   userId: string;
   categories: Category[];
   onAdded: () => void;
+  threshold: number;
 }) {
   const today = new Date().toISOString().slice(0, 10);
   const [date, setDate] = useState(today);
@@ -561,7 +574,7 @@ function AddItemForm({
       if (value === null) throw new Error("Enter a valid amount, for example 1250 or 1250.50");
       if (date > today) throw new Error("The expense date cannot be in the future");
       if (!description.trim()) throw new Error("Describe the expense");
-      if (needsReceipt(value) && !file) {
+      if (needsReceipt(value, threshold) && !file) {
         throw new Error("Attach a receipt: it is required for this amount");
       }
       let receiptPath: string | null = null;

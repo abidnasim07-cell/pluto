@@ -11,6 +11,8 @@ export interface LedgerApproval {
   employee_id: string;
   employee: string;
   amount: number;
+  /** True when the system approved the claim because it was within the organisation limit. */
+  auto_approved?: boolean;
 }
 
 /** A payment made to an employee (not to one claim): this is what credits the ledger. */
@@ -41,6 +43,8 @@ export interface LedgerEntry {
   employeeId: string;
   employee: string;
   postedBy: string;
+  /** "Auto approve" for automatically approved claims, otherwise the approver. Empty for payments. */
+  approvedBy: string;
   reference: string | null;
   debit: number;
   credit: number;
@@ -71,6 +75,7 @@ export function buildLedger(approvals: LedgerApproval[], payments: LedgerPayment
         employeeId: a.employee_id,
         employee: a.employee,
         postedBy: a.actor,
+        approvedBy: a.auto_approved ? "Auto approve" : a.actor,
         reference: null,
         debit: a.amount,
         credit: 0,
@@ -88,6 +93,7 @@ export function buildLedger(approvals: LedgerApproval[], payments: LedgerPayment
         employeeId: p.employee_id,
         employee: p.employee,
         postedBy: p.actor,
+        approvedBy: "",
         reference: p.reference,
         debit: 0,
         credit: p.amount,
@@ -151,6 +157,7 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
     "Type",
     "Description",
     "Employee",
+    "Approved By",
     "Reference",
     "Amount",
     "Balance",
@@ -164,6 +171,7 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
       e.type === "approved" ? "Approved" : "Payment",
       e.description,
       e.employee,
+      e.approvedBy,
       e.reference ?? "",
       (e.debit - e.credit).toFixed(2),
       e.balance.toFixed(2),

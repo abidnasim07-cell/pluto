@@ -37,6 +37,7 @@ export interface Claim {
   reviewed_by: string | null;
   reviewed_at: string | null;
   review_comment: string | null;
+  auto_approved?: boolean;
   paid_at: string | null;
   payment_reference: string | null;
   created_at: string;
@@ -106,8 +107,8 @@ export function sumAmounts(items: Array<{ amount: number | string }>): number {
   return paise / 100;
 }
 
-export function needsReceipt(amount: number): boolean {
-  return amount >= RECEIPT_THRESHOLD;
+export function needsReceipt(amount: number, threshold: number = RECEIPT_THRESHOLD): boolean {
+  return amount >= threshold;
 }
 
 export interface SubmitCheck {
@@ -116,13 +117,16 @@ export interface SubmitCheck {
 }
 
 /** Mirrors the checks in the submit_claim() database function so users see problems early. */
-export function checkSubmittable(items: ClaimItem[]): SubmitCheck {
+export function checkSubmittable(
+  items: ClaimItem[],
+  threshold: number = RECEIPT_THRESHOLD,
+): SubmitCheck {
   const problems: string[] = [];
   if (items.length === 0) problems.push("Add at least one expense.");
-  const missing = items.filter((i) => needsReceipt(Number(i.amount)) && !i.receipt_path);
+  const missing = items.filter((i) => needsReceipt(Number(i.amount), threshold) && !i.receipt_path);
   if (missing.length > 0) {
     problems.push(
-      `${missing.length} expense${missing.length === 1 ? "" : "s"} of ${formatINR(RECEIPT_THRESHOLD)} or more need a receipt.`,
+      `${missing.length} expense${missing.length === 1 ? "" : "s"} of ${formatINR(threshold)} or more need a receipt.`,
     );
   }
   return { ok: problems.length === 0, problems };

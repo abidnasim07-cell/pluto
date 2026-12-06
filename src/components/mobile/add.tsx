@@ -15,7 +15,6 @@ import {
 } from "@/lib/mobile";
 import { useCategories } from "@/lib/queries";
 import {
-  RECEIPT_THRESHOLD,
   db,
   errMsg,
   formatINR,
@@ -46,7 +45,7 @@ interface Saved {
  * date default to what they used last / today, and the receipt is shrunk while they type.
  */
 export function MobileAdd() {
-  const { userId } = useAuth();
+  const { userId, receiptThreshold } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const cats = useCategories();
@@ -105,7 +104,7 @@ export function MobileAdd() {
   }
 
   const value = parseAmount(amount);
-  const receiptNeeded = value !== null && needsReceipt(value);
+  const receiptNeeded = value !== null && needsReceipt(value, receiptThreshold);
   const date = day === "today" ? isoDay() : day === "yesterday" ? isoDay(-1) : otherDate;
   const categoryName = ordered.find((c) => c.id === categoryId)?.name;
   const blocked = value === null || compressing || (receiptNeeded && !file);
@@ -292,7 +291,7 @@ export function MobileAdd() {
           )}
           {receiptNeeded && !file && (
             <p className="mt-2 text-center text-[13px] font-medium text-amber-700">
-              A receipt is needed for {formatINR(RECEIPT_THRESHOLD)} and above.
+              A receipt is needed for {formatINR(receiptThreshold)} and above.
             </p>
           )}
         </div>

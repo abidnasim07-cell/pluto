@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { MessageSquareWarning, Paperclip, Plus, Send, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { useAuth } from "@/lib/auth";
 import { haptic, statusTone, useClaimActions, useClaimItems } from "@/lib/mobile";
 import {
   STATUS_LABEL,
@@ -34,8 +35,8 @@ async function openReceipt(path: string) {
   window.open(data.signedUrl, "_blank", "noopener,noreferrer");
 }
 
-function ItemRow({ item }: { item: ClaimItem }) {
-  const missing = needsReceipt(Number(item.amount)) && !item.receipt_path;
+function ItemRow({ item, threshold }: { item: ClaimItem; threshold: number }) {
+  const missing = needsReceipt(Number(item.amount), threshold) && !item.receipt_path;
   return (
     <div className="flex items-center gap-3 px-4 py-3">
       <span className="min-w-0 flex-1">
@@ -65,6 +66,7 @@ function ItemRow({ item }: { item: ClaimItem }) {
 }
 
 export function MobileClaim({ id }: { id: string }) {
+  const { receiptThreshold } = useAuth();
   const claimQ = useQuery({
     queryKey: ["claim", id],
     queryFn: async () => {
@@ -142,6 +144,11 @@ export function MobileClaim({ id }: { id: string }) {
             </div>
           </div>
         )}
+        {claim.auto_approved && (
+          <div className="rounded-2xl bg-emerald-50 p-4 text-[14px] text-emerald-800 ring-1 ring-emerald-100">
+            Approved automatically: within your organisation's limit.
+          </div>
+        )}
         {claim.status === "paid" && (
           <div className="rounded-2xl bg-sky-50 p-4 text-[14px] text-sky-800 ring-1 ring-sky-100">
             Paid on {formatDate(claim.paid_at)}
@@ -164,7 +171,7 @@ export function MobileClaim({ id }: { id: string }) {
           ) : (
             <ListCard>
               {items.map((it) => (
-                <ItemRow key={it.id} item={it} />
+                <ItemRow key={it.id} item={it} threshold={receiptThreshold} />
               ))}
             </ListCard>
           )}

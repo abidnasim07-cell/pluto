@@ -55,6 +55,13 @@ describe("ledger", () => {
       ["PAY-0001", 0, 600, 600.3],
     ]);
     expect(l[2]).toMatchObject({ type: "payment", claimId: null, reference: "UTR1" });
+    expect(l.map((e) => e.approvedBy)).toEqual(["Admin", "Admin", ""]);
+  });
+
+  it("writes Auto approve for automatically approved claims", () => {
+    const l = buildLedger([appr({ auto_approved: true, actor: "Unknown" })], []);
+    expect(l[0]?.approvedBy).toBe("Auto approve");
+    expect(ledgerToCsv(l).split("\n")[1]).toContain(",Auto approve,");
   });
 
   it("uses the payment note as description when there is one", () => {
