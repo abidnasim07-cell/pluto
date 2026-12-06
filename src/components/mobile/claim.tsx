@@ -1,0 +1,255 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { MessageSquareWarning, Paperclip, Plus, Send, Trash2, Undo2 } from "lucide-react";
+import { toast } from "sonner";
+
+import { haptic, statusTone, useClaimActions, useClaimItems } from "@/lib/mobile";
+import {
+  STATUS_LABEL,
+  claimRef,
+  db,
+  formatDate,
+  formatINR,
+  needsReceipt,
+  type Claim,
+  type ClaimEvent,
+  type ClaimItem,
+} from "@/lib/reimbursement";
+import {
+  EmptyNote,
+  ListCard,
+  ScreenHeader,
+  Skeleton,
+  StatusChip,
+  card,
+} from "@/components/mobile/ui";
+import { cn } from "@/lib/utils";
+
+async function openReceipt(path: string) {
+  const { data, error } = await db.storage.from("receipts").createSignedUrl(path, 300);
+  if (error || !data) {
+    toast.error("Could not open the receipt");
+    return;
+  }
+  window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+}
+
+function ItemRow({ item }: { item: ClaimItem }) {
+  const missing = needsReceipt(Number(item.amount)) && !item.receipt_path;
+  return (
+    <div className="flex items-center gap-3 px-4 py-3">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-semibold text-slate-900">
+          {item.description}
+        </span>
+        <span className="block truncate text-[13px] text-slate-500">
+          {item.expense_categories?.name ?? "Uncategorised"} · {formatDate(item.expense_date)}
+        </span>
+        {missing && <span className="text-[12px] font-medium text-red-600">Receipt needed</span>}
+      </span>
+      {item.receipt_path && (
+        <button
+          type="button"
+          aria-label="View receipt"
+          onClick={() => void openReceipt(item.receipt_path as string)}
+          className="grid size-9 place-items-center rounded-full bg-slate-100 text-slate-600 active:bg-slate-200"
+        >
+          <Paperclip className="size-4" />
+        </button>
+      )}
+      <span className="text-[15px] font-semibold tabular-nums text-slate-900">
+        {formatINR(item.amount)}
+      </span>
+    </div>
+  );
+}
+
+export function MobileClaim({ id }: { id: string }) {
+  const claimQ = useQuery({
+    queryKey: ["claim", id],
+    queryFn: async () => {
+      const { data, error } = await db.from("claims").select("*").eq("id", id).maybeSingle();
+      if (error) throw error;
+      return data as Claim | null;
+    },
+  });
+  const itemsQ = useClaimItems(id);
+  const eventsQ = useQuery({
+    queryKey: ["claim-events", id],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("claim_events")
+        .select("*, profiles!claim_events_actor_id_fkey(full_name, email)")
+        .eq("claim_id", id)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as ClaimEvent[];
+    },
+  });
+  const claim = claimQ.data;
+  const items = itemsQ.data ?? [];
+  const actions = useClaimActions(id, itemsQ.data);
+
+  if (claimQ.isLoading) {
+    return (
+      <>
+        <ScreenHeader title="Claim" back="/app/claims" />
+        <div className="space-y-3 px-4">
+          <Skeleton className="h-28" />
+          <Skeleton className="h-40" />
+        </div>
+      </>
+    );
+  }
+  if (!claim) {
+    return (
+      <>
+        <ScreenHeader title="Claim" back="/app/claims" />
+        <div className={cn(card, "mx-4")}>
+          <EmptyNote icon={<Trash2 className="size-6" />} title="Claim not found" />
+        </div>
+      </>
+    );
+  }
+
+  const isDraft = claim.status === "draft";
+  const events = [...(eventsQ.data ?? [])].reverse();
+
+  return (
+    <>
+      <ScreenHeader
+        title={claimRef(claim.claim_number)}
+        back="/app/claims"
+        right={<StatusChip status={claim.status} />}
+      />
+      <div className="space-y-4 px-4 pb-24">
+        <section className={cn(card, "p-5 text-center")}>
+          <p className="truncate text-[14px] text-slate-500">{claim.title}</p>
+          <p className="mt-1 text-[36px] font-bold leading-tight tracking-tight tabular-nums text-slate-900">
+            {formatINR(claim.total_amount)}
+          </p>
+          <p className="text-[13px] text-slate-500">
+            {items.length} {items.length === 1 ? "expense" : "expenses"}
+          </p>
+        </section>
+
+        {claim.status === "rejected" && claim.review_comment && (
+          <div className="flex gap-3 rounded-2xl bg-red-50 p-4 ring-1 ring-red-100">
+            <MessageSquareWarning className="mt-0.5 size-5 shrink-0 text-red-500" />
+            <div>
+              <p className="text-[14px] font-semibold text-red-800">Sent back</p>
+              <p className="text-[14px] text-red-700">{claim.review_comment}</p>
+            </div>
+          </div>
+        )}
+        {claim.status === "paid" && (
+          <div className="rounded-2xl bg-sky-50 p-4 text-[14px] text-sky-800 ring-1 ring-sky-100">
+            Paid on {formatDate(claim.paid_at)}
+            {claim.payment_reference ? ` · Ref ${claim.payment_reference}` : ""}
+          </div>
+        )}
+
+        <section>
+          <h2 className="mb-2 px-1 text-[15px] font-bold text-slate-900">Expenses</h2>
+          {itemsQ.isLoading ? (
+            <Skeleton className="h-20" />
+          ) : items.length === 0 ? (
+            <div className={card}>
+              <EmptyNote
+                icon={<Plus className="size-6" />}
+                title="No expenses yet"
+                hint={isDraft ? "Tap + to add your first one." : undefined}
+              />
+            </div>
+          ) : (
+            <ListCard>
+              {items.map((it) => (
+                <ItemRow key={it.id} item={it} />
+              ))}
+            </ListCard>
+          )}
+        </section>
+
+        {events.length > 0 && (
+          <section>
+            <h2 className="mb-2 px-1 text-[15px] font-bold text-slate-900">Activity</h2>
+            <div className={cn(card, "space-y-4 p-4")}>
+              {events.map((ev) => (
+                <div key={ev.id} className="flex gap-3">
+                  <span
+                    className={cn(
+                      "mt-1.5 size-2.5 shrink-0 rounded-full",
+                      statusTone[ev.to_status].dot,
+                    )}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[14px] font-medium text-slate-900">
+                      {STATUS_LABEL[ev.to_status]}
+                    </p>
+                    <p className="text-[12px] text-slate-500">{formatDate(ev.created_at)}</p>
+                    {ev.comment && (
+                      <p className="mt-0.5 text-[13px] text-slate-600">{ev.comment}</p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {isDraft && (
+          <button
+            type="button"
+            disabled={actions.busy}
+            onClick={() => actions.remove()}
+            className="mx-auto flex items-center gap-1.5 py-2 text-[13px] font-medium text-red-600"
+          >
+            <Trash2 className="size-4" /> Delete claim
+          </button>
+        )}
+      </div>
+
+      {(isDraft || claim.status === "submitted" || claim.status === "rejected") && (
+        <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+3.6rem)] z-20 border-t border-slate-200/80 bg-white/95 px-4 pb-3 pt-3 backdrop-blur-xl">
+          <div className="mx-auto flex max-w-md gap-3">
+            {isDraft && (
+              <>
+                <button
+                  type="button"
+                  disabled={actions.busy || items.length === 0}
+                  onClick={() => {
+                    haptic(12);
+                    actions.submit();
+                  }}
+                  className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#1e5fa8] text-[15px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                >
+                  <Send className="size-4" /> Submit {formatINR(claim.total_amount)}
+                </button>
+              </>
+            )}
+            {claim.status === "submitted" && (
+              <button
+                type="button"
+                disabled={actions.busy}
+                onClick={() => actions.reopen("Claim withdrawn. You can edit it now.")}
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-slate-100 text-[15px] font-semibold text-slate-800 active:bg-slate-200"
+              >
+                <Undo2 className="size-4" /> Withdraw
+              </button>
+            )}
+            {claim.status === "rejected" && (
+              <button
+                type="button"
+                disabled={actions.busy}
+                onClick={() => actions.reopen("Back in drafts. Fix it and submit again.")}
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#1e5fa8] text-[15px] font-semibold text-white active:scale-[0.98]"
+              >
+                <Undo2 className="size-4" /> Edit and resubmit
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

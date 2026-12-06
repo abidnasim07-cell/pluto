@@ -23,6 +23,9 @@ import { Route as AdminOrganisationRouteImport } from './routes/admin/organisati
 import { Route as AdminPaymentsRouteImport } from './routes/admin/payments'
 import { Route as AdminReportsRouteImport } from './routes/admin/reports'
 import { Route as AppIndexRouteImport } from './routes/app/index'
+import { Route as AppAccountRouteImport } from './routes/app/account'
+import { Route as AppNewRouteImport } from './routes/app/new'
+import { Route as AppPaymentsRouteImport } from './routes/app/payments'
 import { Route as AdminClaimsIndexRouteImport } from './routes/admin/claims/index'
 import { Route as AdminClaimsIdRouteImport } from './routes/admin/claims/$id'
 import { Route as AppClaimsIndexRouteImport } from './routes/app/claims/index'
@@ -98,6 +101,21 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAccountRoute = AppAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppNewRoute = AppNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPaymentsRoute = AppPaymentsRouteImport.update({
+  id: '/payments',
+  path: '/payments',
+  getParentRoute: () => AppRoute,
+} as any)
 const AdminClaimsIndexRoute = AdminClaimsIndexRouteImport.update({
   id: '/claims/',
   path: '/claims/',
@@ -132,6 +150,9 @@ export interface FileRoutesByFullPath {
   '/admin/organisation': typeof AdminOrganisationRoute
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reports': typeof AdminReportsRoute
+  '/app/account': typeof AppAccountRoute
+  '/app/new': typeof AppNewRoute
+  '/app/payments': typeof AppPaymentsRoute
   '/admin/': typeof AdminIndexRoute
   '/app/': typeof AppIndexRoute
   '/admin/claims/$id': typeof AdminClaimsIdRoute
@@ -150,6 +171,9 @@ export interface FileRoutesByTo {
   '/admin/organisation': typeof AdminOrganisationRoute
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reports': typeof AdminReportsRoute
+  '/app/account': typeof AppAccountRoute
+  '/app/new': typeof AppNewRoute
+  '/app/payments': typeof AppPaymentsRoute
   '/admin': typeof AdminIndexRoute
   '/app': typeof AppIndexRoute
   '/admin/claims/$id': typeof AdminClaimsIdRoute
@@ -171,6 +195,9 @@ export interface FileRoutesById {
   '/admin/organisation': typeof AdminOrganisationRoute
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reports': typeof AdminReportsRoute
+  '/app/account': typeof AppAccountRoute
+  '/app/new': typeof AppNewRoute
+  '/app/payments': typeof AppPaymentsRoute
   '/admin/': typeof AdminIndexRoute
   '/app/': typeof AppIndexRoute
   '/admin/claims/$id': typeof AdminClaimsIdRoute
@@ -193,6 +220,9 @@ export interface FileRouteTypes {
     | '/admin/organisation'
     | '/admin/payments'
     | '/admin/reports'
+    | '/app/account'
+    | '/app/new'
+    | '/app/payments'
     | '/admin/'
     | '/app/'
     | '/admin/claims/$id'
@@ -211,6 +241,9 @@ export interface FileRouteTypes {
     | '/admin/organisation'
     | '/admin/payments'
     | '/admin/reports'
+    | '/app/account'
+    | '/app/new'
+    | '/app/payments'
     | '/admin'
     | '/app'
     | '/admin/claims/$id'
@@ -231,6 +264,9 @@ export interface FileRouteTypes {
     | '/admin/organisation'
     | '/admin/payments'
     | '/admin/reports'
+    | '/app/account'
+    | '/app/new'
+    | '/app/payments'
     | '/admin/'
     | '/app/'
     | '/admin/claims/$id'
@@ -347,6 +383,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/account': {
+      id: '/app/account'
+      path: '/account'
+      fullPath: '/app/account'
+      preLoaderRoute: typeof AppAccountRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/new': {
+      id: '/app/new'
+      path: '/new'
+      fullPath: '/app/new'
+      preLoaderRoute: typeof AppNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/payments': {
+      id: '/app/payments'
+      path: '/payments'
+      fullPath: '/app/payments'
+      preLoaderRoute: typeof AppPaymentsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/admin/claims/': {
       id: '/admin/claims/'
       path: '/claims'
@@ -407,12 +464,18 @@ const AdminRouteChildren: AdminRouteChildren = {
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 interface AppRouteChildren {
+  AppAccountRoute: typeof AppAccountRoute
+  AppNewRoute: typeof AppNewRoute
+  AppPaymentsRoute: typeof AppPaymentsRoute
   AppIndexRoute: typeof AppIndexRoute
   AppClaimsIdRoute: typeof AppClaimsIdRoute
   AppClaimsIndexRoute: typeof AppClaimsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAccountRoute: AppAccountRoute,
+  AppNewRoute: AppNewRoute,
+  AppPaymentsRoute: AppPaymentsRoute,
   AppIndexRoute: AppIndexRoute,
   AppClaimsIdRoute: AppClaimsIdRoute,
   AppClaimsIndexRoute: AppClaimsIndexRoute,

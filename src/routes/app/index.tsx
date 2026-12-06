@@ -3,13 +3,15 @@ import { Plus } from "lucide-react";
 
 import { ClaimsTable } from "@/components/claims-table";
 import { Cue, EmptyState, PageHeader, RibbonAction, SectionTitle } from "@/components/bc/page";
+import { MobileHome } from "@/components/mobile/home";
 import { useAuth } from "@/lib/auth";
+import { useIsMobile } from "@/lib/mobile";
 import { useCreateClaim, useMyClaims } from "@/lib/queries";
 import { formatINR, sumAmounts, type Claim, type ClaimStatus } from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/app/")({
   head: () => ({ meta: [{ title: "Home — Pluto" }] }),
-  component: Home,
+  component: HomeRoute,
 });
 
 function totals(claims: Claim[], status: ClaimStatus) {
@@ -17,7 +19,11 @@ function totals(claims: Claim[], status: ClaimStatus) {
   return { count: rows.length, amount: sumAmounts(rows.map((c) => ({ amount: c.total_amount }))) };
 }
 
-function Home() {
+function HomeRoute() {
+  return useIsMobile() ? <MobileHome /> : <DesktopHome />;
+}
+
+function DesktopHome() {
   const navigate = useNavigate();
   const { userId, fullName, orgName } = useAuth();
   const mine = useMyClaims(userId);

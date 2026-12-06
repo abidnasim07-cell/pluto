@@ -172,3 +172,12 @@
     font-size: 14px;
   }
 }
+
+/* hide the scrollbar on horizontally scrolling chip rows (phone app) */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

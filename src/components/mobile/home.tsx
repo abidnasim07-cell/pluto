@@ -1,0 +1,154 @@
+import { Link } from "@tanstack/react-router";
+import { ArrowUpRight, Receipt, Send } from "lucide-react";
+import { useMemo } from "react";
+
+import { useAuth } from "@/lib/auth";
+import { employeeBalances } from "@/lib/ledger";
+import { haptic, useClaimActions, useClaimItems } from "@/lib/mobile";
+import { useEmployeePayments, useMyClaims } from "@/lib/queries";
+import { formatINR, sumAmounts, type Claim } from "@/lib/reimbursement";
+import { ClaimRow, EmptyNote, ListCard, Skeleton, card } from "@/components/mobile/ui";
+import { cn } from "@/lib/utils";
+
+function greeting(): string {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+function DraftBanner({ draft }: { draft: Claim }) {
+  const items = useClaimItems(draft.id);
+  const actions = useClaimActions(draft.id, items.data);
+  const count = items.data?.length ?? 0;
+  return (
+    <div className={cn(card, "p-4")}>
+      <div className="flex items-center gap-3">
+        <span className="grid size-11 place-items-center rounded-full bg-amber-100 text-amber-600">
+          <Receipt className="size-5" />
+        </span>
+        <Link to="/app/claims/$id" params={{ id: draft.id }} className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold text-slate-900">Ready to send?</span>
+          <span className="block truncate text-[13px] text-slate-500">
+            {count} {count === 1 ? "expense" : "expenses"} · {formatINR(draft.total_amount)} in your
+            draft
+          </span>
+        </Link>
+      </div>
+      <button
+        type="button"
+        disabled={actions.busy || count === 0}
+        onClick={() => {
+          haptic(12);
+          actions.submit();
+        }}
+        className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1e5fa8] text-[15px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+      >
+        <Send className="size-4" />
+        Submit for approval
+      </button>
+    </div>
+  );
+}
+
+export function MobileHome() {
+  const { userId, fullName, orgName } = useAuth();
+  const claimsQ = useMyClaims(userId);
+  const paymentsQ = useEmployeePayments(true);
+  const claims = useMemo(() => claimsQ.data ?? [], [claimsQ.data]);
+
+  const stats = useMemo(() => {
+    const owed = employeeBalances(
+      claims.filter((c) => c.status === "approved" || c.status === "paid"),
+      paymentsQ.data ?? [],
+    ).get(userId ?? "");
+    const sum = (s: Claim["status"]) =>
+      sumAmounts(claims.filter((c) => c.status === s).map((c) => ({ amount: c.total_amount })));
+    return {
+      toReceive: owed?.outstanding ?? 0,
+      pending: sum("submitted"),
+      pendingCount: claims.filter((c) => c.status === "submitted").length,
+      received: owed?.paid ?? 0,
+    };
+  }, [claims, paymentsQ.data, userId]);
+
+  const draft = claims.find((c) => c.status === "draft" && Number(c.total_amount) > 0);
+  const first = (fullName ?? "").split(" ")[0];
+  const loading = claimsQ.isLoading;
+
+  return (
+    <div className="space-y-4 px-4 pb-4 pt-[calc(env(safe-area-inset-top)+1rem)]">
+      <div className="flex items-center justify-between px-1">
+        <div>
+          <p className="text-[13px] text-slate-500">{greeting()}</p>
+          <h1 className="text-[26px] font-bold leading-tight tracking-tight text-slate-900">
+            {first || "Welcome"}
+          </h1>
+        </div>
+        <span className="max-w-[40%] truncate rounded-full bg-white px-3 py-1 text-[12px] font-medium text-slate-600 ring-1 ring-black/5">
+          {orgName}
+        </span>
+      </div>
+
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1a4f8f] via-[#1e5fa8] to-[#3a8fd9] p-5 text-white shadow-[0_10px_30px_rgba(30,95,168,0.35)]">
+        <div className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-white/10" />
+        <div className="pointer-events-none absolute -bottom-14 right-8 size-32 rounded-full bg-white/10" />
+        <p className="text-[13px] font-medium text-white/80">You will receive</p>
+        {loading ? (
+          <Skeleton className="mt-2 h-10 w-44 bg-white/20" />
+        ) : (
+          <p className="mt-1 text-[38px] font-bold leading-none tracking-tight tabular-nums">
+            {formatINR(stats.toReceive)}
+          </p>
+        )}
+        <div className="mt-5 grid grid-cols-2 gap-3 text-[13px]">
+          <div className="rounded-2xl bg-white/15 px-3 py-2.5 backdrop-blur">
+            <p className="text-white/75">Awaiting approval</p>
+            <p className="mt-0.5 text-[17px] font-semibold tabular-nums">
+              {formatINR(stats.pending)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-white/15 px-3 py-2.5 backdrop-blur">
+            <p className="text-white/75">Received so far</p>
+            <p className="mt-0.5 text-[17px] font-semibold tabular-nums">
+              {formatINR(stats.received)}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {draft && <DraftBanner draft={draft} />}
+
+      <section>
+        <div className="mb-2 flex items-center justify-between px-1">
+          <h2 className="text-[17px] font-bold text-slate-900">Recent</h2>
+          <Link
+            to="/app/claims"
+            className="flex items-center gap-0.5 text-[13px] font-semibold text-[#1e5fa8]"
+          >
+            See all <ArrowUpRight className="size-3.5" />
+          </Link>
+        </div>
+        {loading ? (
+          <div className="space-y-2">
+            <Skeleton className="h-[68px]" />
+            <Skeleton className="h-[68px]" />
+            <Skeleton className="h-[68px]" />
+          </div>
+        ) : claims.length === 0 ? (
+          <div className={card}>
+            <EmptyNote
+              icon={<Receipt className="size-6" />}
+              title="No expenses yet"
+              hint="Tap the + button, snap a receipt and you are done."
+            />
+          </div>
+        ) : (
+          <ListCard>
+            {claims.slice(0, 6).map((c) => (
+              <ClaimRow key={c.id} claim={c} />
+            ))}
+          </ListCard>
+        )}
+      </section>
+    </div>
+  );
+}

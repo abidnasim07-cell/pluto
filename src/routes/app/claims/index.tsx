@@ -11,18 +11,24 @@ import {
   RibbonAction,
 } from "@/components/bc/page";
 import { Input } from "@/components/ui/input";
+import { MobileClaims } from "@/components/mobile/claims";
 import { useAuth } from "@/lib/auth";
+import { useIsMobile } from "@/lib/mobile";
 import { useCreateClaim, useMyClaims } from "@/lib/queries";
 import { STATUS_LABEL, claimRef, type ClaimStatus } from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/app/claims/")({
   head: () => ({ meta: [{ title: "Claims — Pluto" }] }),
-  component: MyClaims,
+  component: ClaimsRoute,
 });
 
 type View = "all" | ClaimStatus;
 
-function MyClaims() {
+function ClaimsRoute() {
+  return useIsMobile() ? <MobileClaims /> : <DesktopClaims />;
+}
+
+function DesktopClaims() {
   const { userId } = useAuth();
   const claims = useMyClaims(userId);
   const create = useCreateClaim();

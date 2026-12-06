@@ -11,6 +11,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth";
+import { MobileShell } from "@/components/mobile/shell";
+import { useIsMobile } from "@/lib/mobile";
 import { useCreateClaim } from "@/lib/queries";
 import { APP_NAME, type Panel } from "@/lib/reimbursement";
 import { cn } from "@/lib/utils";
@@ -57,6 +59,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
   const { session, loading, orgId, orgName, fullName, isApprover, isAdmin, signOut } = useAuth();
   const [query, setQuery] = useState("");
   const isAdminPanel = panel === "admin";
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     if (loading) return;
@@ -226,6 +229,9 @@ export function PanelShell({ panel }: { panel: Panel }) {
       </div>
     );
   }
+
+  // Phones get an app-style shell for employees; the desktop layout below is unchanged.
+  if (!isAdminPanel && isMobile) return <MobileShell />;
 
   const email = session.user.email ?? "";
   const mainItems = items.filter((p) => !p.setup);
