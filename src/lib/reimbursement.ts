@@ -178,18 +178,9 @@ export function normalizeOrgCode(input: string): string {
   return input.replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
 }
 
-/** Domain used for the hidden sign-in email of employees whose accounts an admin creates. */
-export const LOGIN_DOMAIN = "pluto-login.app";
-
-/**
- * Employees sign in with "name@orgcode" (for example abid@dpsv). Supabase needs an email, so that
- * becomes "abid@dpsv.pluto-login.app". Anything that already looks like an email is left alone.
- */
-export function loginIdToEmail(input: string): string {
-  const v = input.trim().toLowerCase();
+/** True for an employee login id like "abid@dpsv": an @ with no dot in the part after it. */
+export function isLoginId(input: string): boolean {
+  const v = input.trim();
   const at = v.indexOf("@");
-  if (at < 1) return v;
-  const domain = v.slice(at + 1);
-  if (domain.includes(".")) return v;
-  return `${v.slice(0, at)}@${domain}.${LOGIN_DOMAIN}`;
+  return at > 0 && at < v.length - 1 && !v.slice(at + 1).includes(".");
 }

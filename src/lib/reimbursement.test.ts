@@ -6,7 +6,7 @@ import {
   formatINR,
   homePathFor,
   needsReceipt,
-  loginIdToEmail,
+  isLoginId,
   normalizeOrgCode,
   parseAmount,
   safeFileName,
@@ -88,9 +88,10 @@ describe("reimbursement helpers", () => {
     expect(normalizeOrgCode("")).toBe("");
   });
 
-  it("maps employee login ids to sign-in emails", () => {
-    expect(loginIdToEmail("Abid@DPSV")).toBe("abid@dpsv.pluto-login.app");
-    expect(loginIdToEmail(" boss@example.com ")).toBe("boss@example.com");
-    expect(loginIdToEmail("abid")).toBe("abid");
+  it("tells employee login ids from emails", () => {
+    expect(isLoginId("abid@dpsv")).toBe(true);
+    expect(isLoginId(" boss@example.com ")).toBe(false);
+    expect(isLoginId("abid")).toBe(false);
+    expect(isLoginId("abid@")).toBe(false);
   });
 });

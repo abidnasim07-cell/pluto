@@ -47,3 +47,37 @@ begin
 end $$;
 revoke all on function public.create_organization(text, text) from public, anon;
 grant execute on function public.create_organization(text, text) to authenticated;
+
+-- ───────────── editable organisation code (applied as migration `editable_org_code`) ─────────────
+-- Login ids (name@orgcode) are resolved to the stored auth email at sign-in, so the organisation
+-- code can change without touching any account.
+create function public.resolve_login(p_login text)
+returns text language sql stable security definer set search_path = ''
+as $$
+  select p.email
+    from public.profiles p
+    join public.organizations o on o.id = p.org_id
+   where p.username = lower(btrim(split_part(p_login, '@', 1)))
+     and o.org_code = lower(btrim(split_part(p_login, '@', 2)))
+   limit 1
+$$;
+revoke all on function public.resolve_login(text) from public;
+grant execute on function public.resolve_login(text) to anon, authenticated;
+
+create function public.change_org_code(p_code text)
+returns text language plpgsql security definer set search_path = ''
+as $$
+declare code text := lower(btrim(coalesce(p_code, '')));
+begin
+  if not public.has_role(auth.uid(), 'admin') then raise exception 'Not allowed'; end if;
+  if code !~ '^[a-z0-9]{2,20}$' then
+    raise exception 'Organisation code must be 2 to 20 letters or digits, for example dpsv';
+  end if;
+  if exists (select 1 from public.organizations where org_code = code and id <> public.current_org_id()) then
+    raise exception 'That organisation code is already taken';
+  end if;
+  update public.organizations set org_code = code where id = public.current_org_id();
+  return code;
+end $$;
+revoke all on function public.change_org_code(text) from public, anon;
+grant execute on function public.change_org_code(text) to authenticated;

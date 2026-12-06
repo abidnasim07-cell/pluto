@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
-import { db, errMsg, homePathFor, loginIdToEmail, normalizeOrgCode } from "@/lib/reimbursement";
+import { db, errMsg, homePathFor, isLoginId, normalizeOrgCode } from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
@@ -43,10 +43,13 @@ function LoginPage() {
     setBusy(true);
     try {
       if (mode === "signin") {
-        const { error } = await db.auth.signInWithPassword({
-          email: loginIdToEmail(login),
-          password,
-        });
+        let email = login.trim();
+        if (isLoginId(email)) {
+          const { data: resolved } = await db.rpc("resolve_login", { p_login: email });
+          // An unknown id still goes through sign-in so the error is the same as a wrong password.
+          email = (resolved as string | null) ?? "unknown@pluto-login.app";
+        }
+        const { error } = await db.auth.signInWithPassword({ email, password });
         if (error) throw error;
       } else {
         const code = normalizeOrgCode(orgCode);
