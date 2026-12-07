@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { haptic, statusTone, useClaimActions, useClaimItems } from "@/lib/mobile";
 import { useCategories } from "@/lib/queries";
+import { openReceipt as openReceiptFile } from "@/lib/receipts";
 import {
   STATUS_LABEL,
   claimRef,
@@ -29,13 +30,12 @@ import {
 } from "@/components/mobile/ui";
 import { cn } from "@/lib/utils";
 
-async function openReceipt(path: string) {
-  const { data, error } = await db.storage.from("receipts").createSignedUrl(path, 300);
-  if (error || !data) {
+async function openReceipt(claimId: string, path: string) {
+  try {
+    await openReceiptFile(claimId, path);
+  } catch {
     toast.error("Could not open the receipt");
-    return;
   }
-  window.open(data.signedUrl, "_blank", "noopener,noreferrer");
 }
 
 function ItemRow({
@@ -67,7 +67,7 @@ function ItemRow({
         <button
           type="button"
           aria-label="View receipt"
-          onClick={() => void openReceipt(item.receipt_path as string)}
+          onClick={() => void openReceipt(item.claim_id, item.receipt_path as string)}
           className="grid size-9 place-items-center rounded-full bg-muted text-muted-foreground active:bg-border"
         >
           <Paperclip className="size-4" />

@@ -2,7 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { db, safeFileName } from "@/lib/reimbursement";
+import { uploadReceipt, deleteReceipts } from "@/lib/receipts";
+import { db } from "@/lib/reimbursement";
 
 /** An expense captured on a phone. `id` doubles as the claim item id so a retry can never duplicate it. */
 export interface ExpenseInput {
@@ -100,7 +101,7 @@ export function isNetworkError(e: unknown): boolean {
 export async function postExpense(
   input: ExpenseInput,
   file: Blob | null,
-  fileName = "receipt",
+  _fileName = "receipt",
 ): Promise<{ claimId: string }> {
   const existing = await db
     .from("claims")
@@ -121,11 +122,7 @@ export async function postExpense(
 
   let receiptPath: string | null = null;
   if (file) {
-    receiptPath = `${input.userId}/${claimId}/${input.id}-${safeFileName(fileName)}`;
-    const up = await db.storage
-      .from("receipts")
-      .upload(receiptPath, file, { contentType: file.type, upsert: true });
-    if (up.error) throw up.error;
+    receiptPath = await uploadReceipt(claimId, input.id, file);
   }
   const ins = await db.from("claim_items").insert({
     id: input.id,
@@ -138,7 +135,7 @@ export async function postExpense(
   });
   // 23505 = this expense was already saved by an earlier attempt
   if (ins.error && ins.error.code !== "23505") {
-    if (receiptPath) await db.storage.from("receipts").remove([receiptPath]);
+    if (receiptPath) await deleteReceipts(claimId, [receiptPath]);
     throw ins.error;
   }
   return { claimId };
