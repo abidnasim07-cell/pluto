@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  categoryCap,
   checkSubmittable,
+  effectiveThreshold,
   claimRef,
   formatINR,
   homePathFor,
@@ -70,6 +72,32 @@ describe("reimbursement helpers", () => {
     expect(
       checkSubmittable([item({ amount: 800, receipt_path: "u/c/r.pdf" }), item({ amount: 20 })]).ok,
     ).toBe(true);
+  });
+
+  it("applies per-category receipt thresholds and caps", () => {
+    const cats = [
+      { id: "food", name: "Food", is_active: true, receipt_threshold: 100, max_amount: 500 },
+      { id: "misc", name: "Misc", is_active: true },
+    ];
+    expect(effectiveThreshold("food", cats, 1000)).toBe(100);
+    expect(effectiveThreshold("misc", cats, 1000)).toBe(1000);
+    expect(effectiveThreshold(null, cats, 1000)).toBe(1000);
+    expect(categoryCap("food", cats)).toBe(500);
+    expect(categoryCap("misc", cats)).toBeNull();
+    // 150 in Food needs a receipt even though the organisation threshold is 1000
+    expect(checkSubmittable([item({ amount: 150, category_id: "food" })], 1000, cats).ok).toBe(
+      false,
+    );
+    expect(checkSubmittable([item({ amount: 150, category_id: "misc" })], 1000, cats).ok).toBe(
+      true,
+    );
+    const capped = checkSubmittable(
+      [item({ amount: 600, category_id: "food", receipt_path: "u/c/r.pdf" })],
+      1000,
+      cats,
+    );
+    expect(capped.ok).toBe(false);
+    expect(capped.problems[0]).toContain("Food");
   });
 
   it("validates receipt files", () => {

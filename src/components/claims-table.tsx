@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { StatusBadge } from "@/components/status-badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
   TableBody,
@@ -30,6 +31,10 @@ export function ClaimsTable({
   onSelect,
   currentUserId,
   panel = "employee",
+  checkedIds,
+  onToggle,
+  onToggleAll,
+  canCheck,
 }: {
   claims: Claim[];
   showEmployee?: boolean;
@@ -39,6 +44,11 @@ export function ClaimsTable({
   onSelect?: (claim: Claim) => void;
   currentUserId?: string | null;
   panel?: Panel;
+  /** Turns on the checkbox column used for bulk actions. */
+  checkedIds?: ReadonlySet<string>;
+  onToggle?: (id: string) => void;
+  onToggleAll?: (ids: string[], checked: boolean) => void;
+  canCheck?: (claim: Claim) => boolean;
 }) {
   const navigate = useNavigate();
   const open = (id: string) =>
@@ -47,11 +57,30 @@ export function ClaimsTable({
         ? { to: "/admin/claims/$id", params: { id } }
         : { to: "/app/claims/$id", params: { id } },
     );
+  const selectable = !!onToggle && !!checkedIds;
+  const checkable = claims.filter((c) => (canCheck ? canCheck(c) : true));
+  const allChecked = checkable.length > 0 && checkable.every((c) => checkedIds?.has(c.id));
+  const someChecked = checkable.some((c) => checkedIds?.has(c.id));
   const total = sumAmounts(claims.map((c) => ({ amount: c.total_amount })));
   return (
     <Table>
       <TableHeader>
         <TableRow>
+          {selectable && (
+            <TableHead className="w-10">
+              <Checkbox
+                aria-label="Select all"
+                checked={allChecked ? true : someChecked ? "indeterminate" : false}
+                disabled={checkable.length === 0}
+                onCheckedChange={(v) =>
+                  onToggleAll?.(
+                    checkable.map((c) => c.id),
+                    v === true,
+                  )
+                }
+              />
+            </TableHead>
+          )}
           <TableHead className="w-28">No.</TableHead>
           {showEmployee && <TableHead>Employee</TableHead>}
           <TableHead>Description</TableHead>
@@ -69,6 +98,16 @@ export function ClaimsTable({
             onClick={() => (onSelect ? onSelect(c) : open(c.id))}
             onDoubleClick={() => open(c.id)}
           >
+            {selectable && (
+              <TableCell onClick={(e) => e.stopPropagation()}>
+                <Checkbox
+                  aria-label={`Select ${claimRef(c.claim_number)}`}
+                  checked={checkedIds?.has(c.id) ?? false}
+                  disabled={canCheck ? !canCheck(c) : false}
+                  onCheckedChange={() => onToggle?.(c.id)}
+                />
+              </TableCell>
+            )}
             <TableCell>
               <Link
                 to={panel === "admin" ? "/admin/claims/$id" : "/app/claims/$id"}
@@ -99,7 +138,7 @@ export function ClaimsTable({
       {claims.length > 0 && (
         <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
           <tr>
-            <td className="px-3 py-1.5" colSpan={showEmployee ? 4 : 3}>
+            <td className="px-3 py-1.5" colSpan={(showEmployee ? 4 : 3) + (selectable ? 1 : 0)}>
               Total · {claims.length} {claims.length === 1 ? "claim" : "claims"}
             </td>
             <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(total)}</td>

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { Download } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import {
@@ -20,6 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAuth } from "@/lib/auth";
+import { downloadText, printPage } from "@/lib/export";
 import { cn } from "@/lib/utils";
 import { buildLedger, ledgerToCsv, type LedgerApproval, type LedgerType } from "@/lib/ledger";
 import { useEmployeePayments } from "@/lib/queries";
@@ -121,12 +122,7 @@ function LedgerPage() {
     t === "all" ? ledger.length : ledger.filter((e) => e.type === t).length;
 
   function exportCsv() {
-    const blob = new Blob([ledgerToCsv(shown)], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `pluto-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    downloadText(`pluto-ledger-${new Date().toISOString().slice(0, 10)}.csv`, ledgerToCsv(shown));
   }
 
   return (
@@ -136,7 +132,10 @@ function LedgerPage() {
         subtitle={`Approved claims are positive, payments to employees are negative. Payable now: ${formatINR(closing)}`}
       >
         <RibbonAction icon={Download} disabled={shown.length === 0} onClick={exportCsv}>
-          Export to CSV
+          Export to Excel (CSV)
+        </RibbonAction>
+        <RibbonAction icon={Printer} disabled={shown.length === 0} onClick={printPage}>
+          Print / Save as PDF
         </RibbonAction>
       </PageHeader>
       <FilterTabs<View>

@@ -21,8 +21,7 @@ import {
 } from "@/lib/reimbursement";
 import { cn } from "@/lib/utils";
 
-export const card =
-  "rounded-3xl bg-white shadow-[0_2px_8px_rgba(120,80,0,0.06)] ring-1 ring-black/5";
+export const card = "rounded-3xl bg-card shadow-[0_2px_8px_rgba(120,80,0,0.06)] ring-1 ring-border";
 
 const ICON = {
   draft: FileText,
@@ -65,30 +64,30 @@ export function ClaimRow({ claim }: { claim: Claim }) {
     <Link
       to="/app/claims/$id"
       params={{ id: claim.id }}
-      className="flex items-center gap-3 px-4 py-3 active:bg-slate-50"
+      className="flex items-center gap-3 px-4 py-3 active:bg-muted"
     >
       <StatusIcon status={claim.status} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-semibold text-slate-900">
+        <span className="block truncate text-[15px] font-semibold text-foreground">
           {claim.title}
         </span>
-        <span className="block truncate text-[13px] text-slate-500">
+        <span className="block truncate text-[13px] text-muted-foreground">
           {claimRef(claim.claim_number)} · {formatDate(claim.submitted_at ?? claim.created_at)}
         </span>
       </span>
       <span className="flex flex-col items-end gap-1">
-        <span className="text-[15px] font-semibold tabular-nums text-slate-900">
+        <span className="text-[15px] font-semibold tabular-nums text-foreground">
           {formatINR(claim.total_amount)}
         </span>
         <StatusChip status={claim.status} />
       </span>
-      <ChevronRight className="size-4 shrink-0 text-slate-300" />
+      <ChevronRight className="size-4 shrink-0 text-foreground/80" />
     </Link>
   );
 }
 
 export function ListCard({ children }: { children: ReactNode }) {
-  return <div className={cn(card, "divide-y divide-slate-100 overflow-hidden")}>{children}</div>;
+  return <div className={cn(card, "divide-y divide-border overflow-hidden")}>{children}</div>;
 }
 
 export function ScreenHeader({
@@ -101,19 +100,19 @@ export function ScreenHeader({
   right?: ReactNode;
 }) {
   return (
-    <header className="sticky top-0 z-20 flex items-center gap-1 bg-[#FFF8E6]/90 px-3 pb-2 pt-[calc(env(safe-area-inset-top)+0.75rem)] backdrop-blur">
+    <header className="sticky top-0 z-20 flex items-center gap-1 bg-bc-page/90 px-3 pb-2 pt-[calc(env(safe-area-inset-top)+0.75rem)] backdrop-blur">
       {back && (
         <Link
           to={back}
           aria-label="Back"
-          className="-ml-1 grid size-10 place-items-center rounded-full text-slate-700 active:bg-slate-200/70"
+          className="-ml-1 grid size-10 place-items-center rounded-full text-foreground/80 active:bg-muted"
         >
           <ChevronLeft className="size-6" />
         </Link>
       )}
       <h1
         className={cn(
-          "flex-1 truncate text-[22px] font-bold tracking-tight text-slate-900",
+          "flex-1 truncate text-[22px] font-bold tracking-tight text-foreground",
           !back && "pl-1",
         )}
       >
@@ -125,7 +124,7 @@ export function ScreenHeader({
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-xl bg-slate-200/70", className)} />;
+  return <div className={cn("animate-pulse rounded-xl bg-muted", className)} />;
 }
 
 export function EmptyNote({
@@ -139,11 +138,11 @@ export function EmptyNote({
 }) {
   return (
     <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-      <span className="grid size-14 place-items-center rounded-full bg-slate-100 text-slate-400">
+      <span className="grid size-14 place-items-center rounded-full bg-muted text-muted-foreground">
         {icon}
       </span>
-      <p className="text-[15px] font-semibold text-slate-800">{title}</p>
-      {hint && <p className="text-[13px] text-slate-500">{hint}</p>}
+      <p className="text-[15px] font-semibold text-foreground/80">{title}</p>
+      {hint && <p className="text-[13px] text-muted-foreground">{hint}</p>}
     </div>
   );
 }

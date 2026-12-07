@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { BookOpen, Plus } from "lucide-react";
+import { BookOpen, Download, Plus } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -31,6 +31,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAuth } from "@/lib/auth";
+import { downloadCsv } from "@/lib/export";
 import { employeeBalances, payRef } from "@/lib/ledger";
 import { useAllClaims, useEmployeePayments } from "@/lib/queries";
 import { db, errMsg, formatDate, formatINR, parseAmount, personName } from "@/lib/reimbursement";
@@ -148,6 +149,26 @@ function Payments() {
         </RibbonAction>
         <RibbonAction icon={BookOpen} onClick={() => void navigate({ to: "/admin/ledger" })}>
           Open ledger
+        </RibbonAction>
+        <RibbonAction
+          icon={Download}
+          disabled={history.length === 0}
+          onClick={() =>
+            downloadCsv("payments", [
+              ["No.", "Date", "Employee", "Amount (INR)", "Reference", "Note", "Posted by"],
+              ...history.map((p) => [
+                payRef(p.payment_number),
+                p.paid_on,
+                p.employee,
+                p.amount.toFixed(2),
+                p.reference ?? "",
+                p.note ?? "",
+                p.actor,
+              ]),
+            ])
+          }
+        >
+          Export to Excel (CSV)
         </RibbonAction>
       </PageHeader>
       <ListSurface>

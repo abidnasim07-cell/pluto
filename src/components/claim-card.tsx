@@ -38,7 +38,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth";
 import { useCategories } from "@/lib/queries";
 import {
+  categoryCap,
   checkSubmittable,
+  effectiveThreshold,
   claimRef,
   db,
   errMsg,
@@ -162,14 +164,12 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
 
   const isOwner = claim.user_id === userId;
   const editable = isOwner && claim.status === "draft";
-  const check = checkSubmittable(items, receiptThreshold);
+  const check = checkSubmittable(items, receiptThreshold, catsQ.data);
   const canReview = isApprover && !isOwner && claim.status === "submitted";
-  const receiptsNeeded = items.filter((i) =>
-    needsReceipt(Number(i.amount), receiptThreshold),
-  ).length;
-  const receiptsAttached = items.filter(
-    (i) => needsReceipt(Number(i.amount), receiptThreshold) && i.receipt_path,
-  ).length;
+  const needsOne = (i: ClaimItem) =>
+    needsReceipt(Number(i.amount), effectiveThreshold(i.category_id, catsQ.data, receiptThreshold));
+  const receiptsNeeded = items.filter(needsOne).length;
+  const receiptsAttached = items.filter((i) => needsOne(i) && i.receipt_path).length;
 
   return (
     <>
@@ -298,6 +298,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                         editable={editable}
                         onChanged={refresh}
                         threshold={receiptThreshold}
+                        categories={catsQ.data ?? []}
                       />
                     ))}
                   </TableBody>
@@ -482,11 +483,13 @@ function ItemRow({
   editable,
   onChanged,
   threshold,
+  categories,
 }: {
   item: ClaimItem;
   editable: boolean;
   onChanged: () => void;
   threshold: number;
+  categories: Category[];
 }) {
   const remove = useMutation({
     mutationFn: async () => {
@@ -523,7 +526,10 @@ function ItemRow({
           >
             View
           </button>
-        ) : needsReceipt(Number(item.amount), threshold) ? (
+        ) : needsReceipt(
+            Number(item.amount),
+            effectiveThreshold(item.category_id, categories, threshold),
+          ) ? (
           <span className="text-amber-800">Missing</span>
         ) : (
           <span className="text-muted-foreground">Not needed</span>
@@ -574,7 +580,11 @@ function AddItemForm({
       if (value === null) throw new Error("Enter a valid amount, for example 1250 or 1250.50");
       if (date > today) throw new Error("The expense date cannot be in the future");
       if (!description.trim()) throw new Error("Describe the expense");
-      if (needsReceipt(value, threshold) && !file) {
+      const cap = categoryCap(categoryId, categories);
+      if (cap !== null && value > cap) {
+        throw new Error(`This category allows at most ${formatINR(cap)} per expense`);
+      }
+      if (needsReceipt(value, effectiveThreshold(categoryId, categories, threshold)) && !file) {
         throw new Error("Attach a receipt: it is required for this amount");
       }
       let receiptPath: string | null = null;

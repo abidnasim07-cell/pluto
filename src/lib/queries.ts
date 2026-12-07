@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 
 import type { LedgerPayment } from "@/lib/ledger";
+import type { ReportItem } from "@/lib/report";
 import { db, errMsg, personName, type Category, type Claim } from "@/lib/reimbursement";
 
 const WITH_CLAIMANT = "*, profiles!claims_user_id_fkey(full_name, email)";
@@ -162,6 +163,63 @@ export function useAutoApprovedClaims(enabled: boolean) {
         .limit(100);
       if (error) throw error;
       return (data ?? []) as Claim[];
+    },
+  });
+}
+
+interface ReportRow {
+  amount: number;
+  expense_date: string;
+  category_id: string | null;
+  expense_categories: { name: string } | null;
+  claims: {
+    id: string;
+    status: Claim["status"];
+    user_id: string;
+    auto_approved: boolean | null;
+    submitted_at: string | null;
+    reviewed_at: string | null;
+    profiles: { full_name: string | null; email: string | null } | null;
+  };
+}
+
+/** Every expense line of every non-draft claim in the organisation, for the reports dashboard. */
+export function useReportItems(enabled: boolean) {
+  return useQuery({
+    queryKey: ["report", "items"],
+    enabled,
+    queryFn: async () => {
+      const page = 1000;
+      const out: ReportItem[] = [];
+      for (let from = 0; from < 50_000; from += page) {
+        const { data, error } = await db
+          .from("claim_items")
+          .select(
+            "amount, expense_date, category_id, expense_categories(name), claims!inner(id, status, user_id, auto_approved, submitted_at, reviewed_at, profiles!claims_user_id_fkey(full_name, email))",
+          )
+          .neq("claims.status", "draft")
+          .order("expense_date", { ascending: true })
+          .range(from, from + page - 1);
+        if (error) throw error;
+        const rows = (data ?? []) as unknown as ReportRow[];
+        for (const r of rows) {
+          out.push({
+            amount: Number(r.amount),
+            date: r.expense_date,
+            categoryId: r.category_id,
+            category: r.expense_categories?.name ?? "Uncategorised",
+            status: r.claims.status,
+            employeeId: r.claims.user_id,
+            employee: personName(r.claims.profiles),
+            claimId: r.claims.id,
+            autoApproved: !!r.claims.auto_approved,
+            submittedAt: r.claims.submitted_at,
+            reviewedAt: r.claims.reviewed_at,
+          });
+        }
+        if (rows.length < page) break;
+      }
+      return out;
     },
   });
 }

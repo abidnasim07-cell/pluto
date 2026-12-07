@@ -1,171 +1,390 @@
-import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Download } from "lucide-react";
-import { useMemo } from "react";
+import { Download, FilterX, Printer } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 
-import { Cue, EmptyState, PageHeader, RibbonAction, SectionTitle } from "@/components/bc/page";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Cue, EmptyState, PageHeader, RibbonAction } from "@/components/bc/page";
+import { downloadCsv, printPage } from "@/lib/export";
 import { useAuth } from "@/lib/auth";
-import { useAllClaims } from "@/lib/queries";
+import { useReportItems } from "@/lib/queries";
+import { STATUS_LABEL, formatINR, type ClaimStatus } from "@/lib/reimbursement";
 import {
-  STATUS_LABEL,
-  claimRef,
-  db,
-  formatINR,
-  personName,
-  type ClaimStatus,
-} from "@/lib/reimbursement";
+  buildReport,
+  type Basis,
+  type RangeKey,
+  type ReportFilters,
+  type Slice,
+} from "@/lib/report";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/reports")({
   head: () => ({ meta: [{ title: "Reports — Pluto" }] }),
   component: Reports,
 });
 
-const STATUSES: ClaimStatus[] = ["draft", "submitted", "approved", "rejected", "paid"];
+const RANGES: Array<[RangeKey, string]> = [
+  ["30d", "Last 30 days"],
+  ["90d", "Last 90 days"],
+  ["fy", "This financial year"],
+  ["all", "All time"],
+];
+
+const STATUS_COLOR: Record<ClaimStatus, string> = {
+  draft: "var(--muted-foreground)",
+  submitted: "var(--chart-1)",
+  approved: "var(--chart-3)",
+  paid: "var(--chart-2)",
+  rejected: "var(--chart-5)",
+};
+
+/** ₹12.5k / ₹3.2L style labels so axis ticks stay short. */
+function compact(n: number): string {
+  const a = Math.abs(n);
+  if (a >= 1e7) return `₹${(n / 1e7).toFixed(1)}Cr`;
+  if (a >= 1e5) return `₹${(n / 1e5).toFixed(1)}L`;
+  if (a >= 1e3) return `₹${(n / 1e3).toFixed(1)}k`;
+  return `₹${Math.round(n)}`;
+}
+
+function Panel({
+  title,
+  hint,
+  children,
+  className,
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={cn("rounded-md border bg-bc-tile p-4 print:break-inside-avoid", className)}>
+      <div className="mb-3 flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        {hint && <span className="text-xs text-muted-foreground print:hidden">{hint}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const AXIS_TICK = { fill: "var(--muted-foreground)", fontSize: 11 };
+const AXIS_LINE = { stroke: "var(--border)" };
+
+const tooltipStyle = {
+  background: "var(--popover)",
+  border: "1px solid var(--border)",
+  borderRadius: 6,
+  fontSize: 12,
+  color: "var(--popover-foreground)",
+};
+
+/** A bar chart whose bars act as slicers: click one to filter the whole dashboard. */
+function SliceBars({
+  data,
+  selected,
+  onPick,
+  horizontal,
+}: {
+  data: Slice[];
+  selected: string | undefined;
+  onPick: (key: string) => void;
+  horizontal?: boolean;
+}) {
+  if (data.length === 0) return <EmptyState>No spend in this view.</EmptyState>;
+  const height = horizontal ? Math.max(180, data.length * 34 + 30) : 240;
+  return (
+    <div style={{ height }} className="w-full">
+      <ResponsiveContainer>
+        <BarChart
+          data={data}
+          layout={horizontal ? "vertical" : "horizontal"}
+          margin={{ left: horizontal ? 8 : -8, right: 12, top: 4, bottom: 0 }}
+        >
+          <CartesianGrid
+            strokeDasharray="3 3"
+            stroke="var(--border)"
+            vertical={!horizontal}
+            horizontal={!horizontal}
+          />
+          {/* axes must be direct children: recharts does not look inside fragments */}
+          <XAxis
+            tick={AXIS_TICK}
+            axisLine={AXIS_LINE}
+            tickLine={false}
+            {...(horizontal
+              ? { type: "number" as const, tickFormatter: compact }
+              : { type: "category" as const, dataKey: "label" })}
+          />
+          <YAxis
+            tick={AXIS_TICK}
+            axisLine={AXIS_LINE}
+            tickLine={false}
+            {...(horizontal
+              ? { type: "category" as const, dataKey: "label", width: 92 }
+              : { type: "number" as const, tickFormatter: compact, width: 52 })}
+          />
+          <Tooltip
+            cursor={{ fill: "var(--muted)", opacity: 0.5 }}
+            contentStyle={tooltipStyle}
+            formatter={(v) => [formatINR(Number(v)), "Spend"]}
+          />
+          <Bar
+            dataKey="amount"
+            radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]}
+            cursor="pointer"
+            onClick={(d: unknown) => onPick((d as Slice).key)}
+          >
+            {data.map((s) => (
+              <Cell
+                key={s.key}
+                fill="var(--chart-1)"
+                fillOpacity={selected && selected !== s.key ? 0.3 : 1}
+              />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
 
 function Reports() {
   const { isAdmin, loading } = useAuth();
-  const all = useAllClaims(isAdmin);
-  const byCategory = useQuery({
-    queryKey: ["report", "by-category"],
-    enabled: isAdmin,
-    queryFn: async () => {
-      const { data, error } = await db
-        .from("claim_items")
-        .select("amount, expense_categories(name), claims!inner(status)")
-        .in("claims.status", ["approved", "paid"]);
-      if (error) throw error;
-      return (data ?? []) as unknown as Array<{
-        amount: number;
-        expense_categories: { name: string } | null;
-      }>;
-    },
-  });
+  const q = useReportItems(isAdmin);
+  const [f, setF] = useState<ReportFilters>({ basis: "approved", range: "90d" });
 
-  const statusTotals = useMemo(() => {
-    const out = new Map<ClaimStatus, { count: number; paise: number }>();
-    for (const c of all.data ?? []) {
-      const cur = out.get(c.status) ?? { count: 0, paise: 0 };
-      out.set(c.status, {
-        count: cur.count + 1,
-        paise: cur.paise + Math.round(Number(c.total_amount) * 100),
-      });
-    }
-    return out;
-  }, [all.data]);
-
-  const categoryTotals = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const it of byCategory.data ?? []) {
-      const k = it.expense_categories?.name ?? "Uncategorised";
-      m.set(k, (m.get(k) ?? 0) + Math.round(Number(it.amount) * 100));
-    }
-    return [...m.entries()]
-      .map(([name, paise]) => ({ name, amount: paise / 100 }))
-      .sort((a, b) => b.amount - a.amount);
-  }, [byCategory.data]);
+  const report = useMemo(() => buildReport(q.data ?? [], f), [q.data, f]);
 
   if (loading) return null;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
 
-  function exportCsv() {
-    const rows = [
-      [
-        "No.",
-        "Employee",
-        "Description",
-        "Status",
-        "Submitted",
-        "Amount (INR)",
-        "Paid on",
-        "Payment reference",
-      ],
-    ];
-    for (const c of all.data ?? []) {
-      rows.push([
-        claimRef(c.claim_number),
-        personName(c.profiles),
-        c.title,
-        STATUS_LABEL[c.status],
-        c.submitted_at?.slice(0, 10) ?? "",
-        String(c.total_amount),
-        c.paid_at?.slice(0, 10) ?? "",
-        c.payment_reference ?? "",
-      ]);
-    }
-    // Prefix cells that start with a formula character so spreadsheets do not execute them.
-    const esc = (v: string) => {
-      const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
-      return `"${safe.replace(/"/g, '""')}"`;
-    };
-    const csv = rows.map((r) => r.map(esc).join(",")).join("\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `pluto-claims-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const pick = (dim: "category" | "employee" | "month") => (key: string) =>
+    setF((cur) => ({ ...cur, [dim]: cur[dim] === key ? undefined : key }));
+  const slicers = [
+    f.category && {
+      dim: "category" as const,
+      label: report.byCategory.find((s) => s.key === f.category)?.label ?? "Category",
+    },
+    f.employee && {
+      dim: "employee" as const,
+      label: report.byEmployee.find((s) => s.key === f.employee)?.label ?? "Employee",
+    },
+    f.month && {
+      dim: "month" as const,
+      label: report.byMonth.find((s) => s.key === f.month)?.label ?? f.month,
+    },
+  ].filter((x): x is { dim: "category" | "employee" | "month"; label: string } => !!x);
+
+  function exportRows() {
+    downloadCsv("report", [
+      ["Date", "Employee", "Category", "Status", "Claim", "Amount (INR)", "Auto approved"],
+      ...report.rows.map((r) => [
+        r.date,
+        r.employee,
+        r.category,
+        STATUS_LABEL[r.status],
+        r.claimId,
+        r.amount.toFixed(2),
+        r.autoApproved ? "Yes" : "No",
+      ]),
+    ]);
   }
+
+  const pct = report.autoApprovedShare;
+  const hrs = report.avgReviewHours;
+  const empty = !q.isLoading && report.rows.length === 0;
 
   return (
     <>
-      <PageHeader title="Reports" subtitle="Claim totals across the company">
-        <RibbonAction icon={Download} disabled={(all.data ?? []).length === 0} onClick={exportCsv}>
-          Export claims to CSV
+      <PageHeader
+        title="Reports"
+        subtitle="Click a bar to filter everything on this page. Click it again to clear."
+      >
+        <RibbonAction icon={Download} disabled={report.rows.length === 0} onClick={exportRows}>
+          Export to Excel (CSV)
+        </RibbonAction>
+        <RibbonAction icon={Printer} disabled={report.rows.length === 0} onClick={printPage}>
+          Print / Save as PDF
+        </RibbonAction>
+        <RibbonAction
+          icon={FilterX}
+          disabled={slicers.length === 0}
+          onClick={() => setF((c) => ({ basis: c.basis, range: c.range }))}
+        >
+          Clear filters
         </RibbonAction>
       </PageHeader>
-      <div className="space-y-8 p-6">
-        <section className="space-y-3">
-          <SectionTitle>Claims by status</SectionTitle>
-          <div className="flex flex-wrap gap-3">
-            {STATUSES.map((s) => {
-              const t = statusTotals.get(s);
-              return (
-                <Cue
-                  key={s}
-                  label={STATUS_LABEL[s]}
-                  value={formatINR((t?.paise ?? 0) / 100)}
-                  caption={`${t?.count ?? 0} ${(t?.count ?? 0) === 1 ? "claim" : "claims"}`}
-                  tone={s === "paid" ? "good" : s === "submitted" ? "attention" : "default"}
+
+      <div className="space-y-4 p-4 sm:p-6">
+        <div className="flex flex-wrap items-center gap-2 text-[13px] print:hidden">
+          <select
+            aria-label="Period"
+            value={f.range}
+            onChange={(e) => setF((c) => ({ ...c, range: e.target.value as RangeKey }))}
+            className="h-8 rounded-md border border-input bg-background px-2"
+          >
+            {RANGES.map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <div
+            className="flex overflow-hidden rounded-md border border-input"
+            role="group"
+            aria-label="Charts show"
+          >
+            {(
+              [
+                ["approved", "Approved and paid"],
+                ["all", "All submitted"],
+              ] as Array<[Basis, string]>
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={f.basis === k}
+                onClick={() => setF((c) => ({ ...c, basis: k }))}
+                className={cn(
+                  "h-8 px-3 transition-colors",
+                  f.basis === k
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-background hover:bg-muted",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {slicers.map((s) => (
+            <button
+              key={s.dim}
+              type="button"
+              onClick={() => setF((c) => ({ ...c, [s.dim]: undefined }))}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-accent px-3 font-medium text-accent-foreground hover:bg-accent/70"
+            >
+              {s.label} <span aria-hidden>×</span>
+              <span className="sr-only">Remove filter</span>
+            </button>
+          ))}
+        </div>
+
+        {q.isLoading ? (
+          <EmptyState>Loading…</EmptyState>
+        ) : empty ? (
+          <EmptyState>No claims match this view yet.</EmptyState>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-3">
+              <Cue
+                label="Claimed"
+                value={formatINR(report.claimed)}
+                caption={`${report.claimCount} claims`}
+              />
+              <Cue label="Approved" value={formatINR(report.approved)} tone="good" />
+              <Cue label="Paid out" value={formatINR(report.paid)} tone="good" />
+              <Cue label="Waiting for review" value={formatINR(report.waiting)} tone="attention" />
+              <Cue
+                label="Auto approved"
+                value={pct === null ? "—" : `${Math.round(pct * 100)}%`}
+                caption="of approved claims"
+              />
+              <Cue
+                label="Average review time"
+                value={
+                  hrs === null
+                    ? "—"
+                    : hrs < 48
+                      ? `${hrs.toFixed(1)} h`
+                      : `${(hrs / 24).toFixed(1)} d`
+                }
+                caption="by a person"
+              />
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Panel title="Spend by month" hint="Click a month">
+                <SliceBars data={report.byMonth} selected={f.month} onPick={pick("month")} />
+              </Panel>
+              <Panel title="Spend by category" hint="Click a category">
+                <SliceBars
+                  data={report.byCategory}
+                  selected={f.category}
+                  onPick={pick("category")}
+                  horizontal
                 />
-              );
-            })}
-          </div>
-        </section>
-        <section className="space-y-2">
-          <SectionTitle>Approved and paid spend by category</SectionTitle>
-          <div className="max-w-xl border bg-background">
-            {categoryTotals.length === 0 ? (
-              <EmptyState>No approved spend yet.</EmptyState>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Category</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {categoryTotals.map((r) => (
-                    <TableRow key={r.name}>
-                      <TableCell>{r.name}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatINR(r.amount)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </div>
-        </section>
+              </Panel>
+              <Panel title="Top employees" hint="Click an employee">
+                <SliceBars
+                  data={report.byEmployee}
+                  selected={f.employee}
+                  onPick={pick("employee")}
+                  horizontal
+                />
+              </Panel>
+              <Panel title="Claims by status" hint="Amount in each status">
+                {report.byStatus.length === 0 ? (
+                  <EmptyState>Nothing here.</EmptyState>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-4">
+                    <div className="h-[220px] w-[220px]">
+                      <ResponsiveContainer>
+                        <PieChart>
+                          <Pie
+                            data={report.byStatus}
+                            dataKey="amount"
+                            nameKey="label"
+                            innerRadius={58}
+                            outerRadius={92}
+                            paddingAngle={2}
+                            stroke="var(--card)"
+                          >
+                            {report.byStatus.map((s) => (
+                              <Cell key={s.key} fill={STATUS_COLOR[s.key as ClaimStatus]} />
+                            ))}
+                          </Pie>
+                          <Tooltip
+                            contentStyle={tooltipStyle}
+                            formatter={(v, n) => [
+                              formatINR(Number(v)),
+                              STATUS_LABEL[n as ClaimStatus] ?? n,
+                            ]}
+                          />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <ul className="space-y-1.5 text-[13px]">
+                      {report.byStatus.map((s) => (
+                        <li key={s.key} className="flex items-center gap-2">
+                          <span
+                            className="size-2.5 rounded-full"
+                            style={{ background: STATUS_COLOR[s.key as ClaimStatus] }}
+                          />
+                          <span className="w-20">{STATUS_LABEL[s.key as ClaimStatus]}</span>
+                          <span className="tabular-nums text-muted-foreground">
+                            {formatINR(s.amount)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </Panel>
+            </div>
+          </>
+        )}
       </div>
     </>
   );
