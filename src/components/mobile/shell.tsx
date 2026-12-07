@@ -50,7 +50,7 @@ export function MobileShell() {
               onClick={() => haptic(12)}
               className="relative -mt-5 flex flex-1 justify-center"
             >
-              <span className="grid size-14 place-items-center rounded-full bg-neutral-950 text-[#FDB813] shadow-[0_6px_16px_rgba(0,0,0,0.3)] ring-4 ring-bc-page dark:bg-[#FDB813] dark:text-neutral-950 transition-transform active:scale-90">
+              <span className="grid size-14 place-items-center rounded-full bg-neutral-950 text-[#FDB813] shadow-[0_6px_16px_rgba(0,0,0,0.3)] ring-4 ring-bc-page transition-transform active:scale-90">
                 <Plus className="size-7" strokeWidth={2.5} />
               </span>
             </Link>

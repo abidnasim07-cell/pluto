@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { Building2, ChevronRight, LogOut, Monitor, Moon, Repeat, Sun } from "lucide-react";
 
 import { useAuth } from "@/lib/auth";
-import { useTheme, type ThemeChoice } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { ListCard, ScreenHeader } from "@/components/mobile/ui";
 
@@ -13,7 +12,6 @@ function initials(name: string): string {
 
 export function MobileAccount() {
   const { session, fullName, orgName, orgCode, isApprover, signOut } = useAuth();
-  const { choice, setTheme } = useTheme();
   const email = session?.user.email ?? "";
   const loginId = email.endsWith(".pluto-login.app") ? `${email.split("@")[0]}@${orgCode}` : email;
 
@@ -31,35 +29,6 @@ export function MobileAccount() {
             <Building2 className="size-3.5" />
             {orgName}
           </p>
-        </div>
-        <div className="rounded-3xl bg-card p-4 ring-1 ring-border">
-          <p className="mb-2.5 text-[13px] font-semibold text-muted-foreground">Appearance</p>
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Appearance">
-            {(
-              [
-                ["light", "Light", Sun],
-                ["dark", "Dark", Moon],
-                ["system", "Auto", Monitor],
-              ] as const satisfies ReadonlyArray<readonly [ThemeChoice, string, typeof Sun]>
-            ).map(([value, label, Icon]) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={choice === value}
-                onClick={() => setTheme(value)}
-                className={cn(
-                  "flex h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[12px] font-semibold transition active:scale-95",
-                  choice === value
-                    ? "bg-[#FDB813] text-neutral-950"
-                    : "bg-muted text-muted-foreground",
-                )}
-              >
-                <Icon className="size-5" />
-                {label}
-              </button>
-            ))}
-          </div>
         </div>
         <ListCard>
           {isApprover && (
