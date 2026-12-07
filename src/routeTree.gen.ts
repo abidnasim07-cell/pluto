@@ -15,6 +15,7 @@ import { Route as AppRouteImport } from './routes/app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as AdminAdminsRouteImport } from './routes/admin/admins'
 import { Route as AdminApprovalsRouteImport } from './routes/admin/approvals'
 import { Route as AdminCategoriesRouteImport } from './routes/admin/categories'
 import { Route as AdminEmployeesRouteImport } from './routes/admin/employees'
@@ -59,6 +60,11 @@ const OnboardingRoute = OnboardingRouteImport.update({
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAdminsRoute = AdminAdminsRouteImport.update({
+  id: '/admins',
+  path: '/admins',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminApprovalsRoute = AdminApprovalsRouteImport.update({
@@ -143,6 +149,7 @@ export interface FileRoutesByFullPath {
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
+  '/admin/admins': typeof AdminAdminsRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/categories': typeof AdminCategoriesRoute
   '/admin/employees': typeof AdminEmployeesRoute
@@ -164,6 +171,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
+  '/admin/admins': typeof AdminAdminsRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/categories': typeof AdminCategoriesRoute
   '/admin/employees': typeof AdminEmployeesRoute
@@ -188,6 +196,7 @@ export interface FileRoutesById {
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
+  '/admin/admins': typeof AdminAdminsRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/categories': typeof AdminCategoriesRoute
   '/admin/employees': typeof AdminEmployeesRoute
@@ -213,6 +222,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/login'
     | '/onboarding'
+    | '/admin/admins'
     | '/admin/approvals'
     | '/admin/categories'
     | '/admin/employees'
@@ -234,6 +244,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/onboarding'
+    | '/admin/admins'
     | '/admin/approvals'
     | '/admin/categories'
     | '/admin/employees'
@@ -257,6 +268,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/login'
     | '/onboarding'
+    | '/admin/admins'
     | '/admin/approvals'
     | '/admin/categories'
     | '/admin/employees'
@@ -325,6 +337,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/admins': {
+      id: '/admin/admins'
+      path: '/admins'
+      fullPath: '/admin/admins'
+      preLoaderRoute: typeof AdminAdminsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/approvals': {
@@ -436,6 +455,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AdminRouteChildren {
+  AdminAdminsRoute: typeof AdminAdminsRoute
   AdminApprovalsRoute: typeof AdminApprovalsRoute
   AdminCategoriesRoute: typeof AdminCategoriesRoute
   AdminEmployeesRoute: typeof AdminEmployeesRoute
@@ -449,6 +469,7 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminAdminsRoute: AdminAdminsRoute,
   AdminApprovalsRoute: AdminApprovalsRoute,
   AdminCategoriesRoute: AdminCategoriesRoute,
   AdminEmployeesRoute: AdminEmployeesRoute,

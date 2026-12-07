@@ -24,8 +24,11 @@ interface AuthState {
   autoApproveLimit: number;
   fullName: string | null;
   loading: boolean;
+  /** Admin side account (approver, admin or super admin). Never true for an employee. */
   isApprover: boolean;
   isAdmin: boolean;
+  /** The organisation owner: the only one who can create and remove admins. */
+  isSuperAdmin: boolean;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -131,8 +134,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       autoApproveLimit,
       fullName,
       loading,
-      isAdmin: roles.includes("admin"),
-      isApprover: roles.includes("approver") || roles.includes("admin"),
+      isAdmin: roles.includes("admin") || roles.includes("super_admin"),
+      isSuperAdmin: roles.includes("super_admin"),
+      isApprover:
+        roles.includes("approver") || roles.includes("admin") || roles.includes("super_admin"),
       refresh,
       signOut: async () => {
         await db.auth.signOut();

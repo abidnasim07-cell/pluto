@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
-import { ArrowLeftRight, ChevronDown, LogOut, Search } from "lucide-react";
+import { ChevronDown, LogOut, Search } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import {
@@ -16,7 +16,6 @@ import { useIsMobile } from "@/lib/mobile";
 import { useCreateClaim } from "@/lib/queries";
 import { APP_NAME, type Panel } from "@/lib/reimbursement";
 import { NotificationBell, NotificationLive } from "@/components/notification-bell";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
 
 type EmployeePath = "/app" | "/app/claims";
@@ -28,6 +27,7 @@ type AdminPath =
   | "/admin/ledger"
   | "/admin/reports"
   | "/admin/employees"
+  | "/admin/admins"
   | "/admin/categories"
   | "/admin/organisation";
 type PagePath = EmployeePath | AdminPath;
@@ -58,7 +58,8 @@ function initials(name: string): string {
 /** Shared Business Central style frame for both panels. Guards access and builds the menu per panel. */
 export function PanelShell({ panel }: { panel: Panel }) {
   const navigate = useNavigate();
-  const { session, loading, orgId, orgName, fullName, isApprover, isAdmin, signOut } = useAuth();
+  const { session, loading, orgId, orgName, fullName, isApprover, isAdmin, isSuperAdmin, signOut } =
+    useAuth();
   const [query, setQuery] = useState("");
   const isAdminPanel = panel === "admin";
   const isMobile = useIsMobile();
@@ -67,7 +68,10 @@ export function PanelShell({ panel }: { panel: Panel }) {
     if (loading) return;
     if (!session) void navigate({ to: "/login", replace: true });
     else if (!orgId) void navigate({ to: "/onboarding", replace: true });
+    // The two panels are separate worlds: employees never see the organisation panel, and admin
+    // side accounts never see the employee panel.
     else if (isAdminPanel && !isApprover) void navigate({ to: "/app", replace: true });
+    else if (!isAdminPanel && isApprover) void navigate({ to: "/admin", replace: true });
   }, [loading, session, orgId, isAdminPanel, isApprover, navigate]);
 
   const items = useMemo<NavItem[]>(() => {
@@ -87,12 +91,15 @@ export function PanelShell({ panel }: { panel: Panel }) {
         { path: "/admin/ledger", label: "Ledger" },
         { path: "/admin/reports", label: "Reports" },
         { path: "/admin/employees", label: "Employees", setup: true },
+        ...(isSuperAdmin
+          ? [{ path: "/admin/admins", label: "Admins", setup: true } satisfies NavItem]
+          : []),
         { path: "/admin/categories", label: "Categories", setup: true },
         { path: "/admin/organisation", label: "Organisation", setup: true },
       );
     }
     return list;
-  }, [isAdminPanel, isAdmin]);
+  }, [isAdminPanel, isAdmin, isSuperAdmin]);
 
   const createClaim = useCreateClaim();
   const [focused, setFocused] = useState(false);
@@ -174,6 +181,16 @@ export function PanelShell({ panel }: { panel: Panel }) {
           keywords: "users people roles accounts login",
           run: () => void navigate({ to: "/admin/employees" }),
         },
+        ...(isSuperAdmin
+          ? [
+              {
+                label: "Admins",
+                hint: "Setup",
+                keywords: "admin users add remove delete super roles",
+                run: () => void navigate({ to: "/admin/admins" }),
+              },
+            ]
+          : []),
         {
           label: "Categories",
           hint: "Setup",
@@ -189,7 +206,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
       );
     }
     return list;
-  }, [isAdminPanel, isAdmin, navigate, createClaim]);
+  }, [isAdminPanel, isAdmin, isSuperAdmin, navigate, createClaim]);
 
   const matches = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -224,7 +241,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
     }
   }
 
-  if (loading || !session || !orgId || (isAdminPanel && !isApprover)) {
+  if (loading || !session || !orgId || isAdminPanel !== isApprover) {
     return (
       <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
         Loading…
@@ -325,23 +342,8 @@ export function PanelShell({ panel }: { panel: Panel }) {
               </ul>
             )}
           </form>
-          {isApprover && (
-            <Link
-              to={isAdminPanel ? "/app" : "/admin"}
-              className={cn(
-                "hidden items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium md:flex",
-                isAdminPanel
-                  ? "border-white/20 hover:bg-white/10"
-                  : "border-black/20 hover:bg-black/10",
-              )}
-            >
-              <ArrowLeftRight className="size-3.5" />
-              {isAdminPanel ? "Employee panel" : "Organisation panel"}
-            </Link>
-          )}
           <NotificationLive />
           <NotificationBell className={isAdminPanel ? "hover:bg-white/10" : "hover:bg-black/10"} />
-          <ThemeToggle className={isAdminPanel ? "hover:bg-white/10" : ""} />
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label="Account"
@@ -359,14 +361,6 @@ export function PanelShell({ panel }: { panel: Panel }) {
                 <div className="text-xs font-normal text-muted-foreground">{orgName}</div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              {isApprover && (
-                <DropdownMenuItem
-                  onSelect={() => void navigate({ to: isAdminPanel ? "/app" : "/admin" })}
-                >
-                  <ArrowLeftRight className="mr-2 size-4" />
-                  Switch to {isAdminPanel ? "employee" : "organisation"} panel
-                </DropdownMenuItem>
-              )}
               <DropdownMenuItem onSelect={() => void signOut()}>
                 <LogOut className="mr-2 size-4" />
                 Sign out

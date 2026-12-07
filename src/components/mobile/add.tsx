@@ -24,7 +24,6 @@ import {
 } from "@/lib/mobile";
 import { useCategories } from "@/lib/queries";
 import { isNetworkError, postExpense, queueExpense } from "@/lib/expense-queue";
-import { readReceipt } from "@/lib/receipt-ocr";
 import {
   categoryCap,
   db,
@@ -76,10 +75,6 @@ export function MobileAdd() {
   const [preview, setPreview] = useState<string | null>(null);
   const [compressing, setCompressing] = useState(false);
   const [saved, setSaved] = useState<Saved | null>(null);
-  const [reading, setReading] = useState(false);
-  const [autoFilled, setAutoFilled] = useState(false);
-  // what the user has typed themselves: OCR never overwrites it
-  const touched = useRef({ amount: false, note: false, day: false });
 
   const ordered = useMemo(() => {
     const list = cats.data ?? [];
@@ -120,41 +115,6 @@ export function MobileAdd() {
       return;
     }
     setFile(small);
-    if (small.type.startsWith("image/")) void readIn(small);
-  }
-
-  /** Reads the receipt in the background and fills only the fields the user has not touched. */
-  async function readIn(image: File) {
-    setReading(true);
-    try {
-      const guess = await readReceipt(image);
-      let filled = false;
-      if (guess.amount !== null && !touched.current.amount) {
-        setAmount(String(guess.amount));
-        filled = true;
-      }
-      if (guess.vendor && !touched.current.note) {
-        setNote(guess.vendor);
-        filled = true;
-      }
-      if (guess.date && !touched.current.day) {
-        if (guess.date === isoDay()) setDay("today");
-        else if (guess.date === isoDay(-1)) setDay("yesterday");
-        else {
-          setDay("other");
-          setOtherDate(guess.date);
-        }
-        filled = true;
-      }
-      if (filled) {
-        setAutoFilled(true);
-        haptic(10);
-      }
-    } catch {
-      // OCR is a convenience: if it cannot run (offline, old browser) the form still works by hand
-    } finally {
-      setReading(false);
-    }
   }
 
   const value = parseAmount(amount);
@@ -209,9 +169,6 @@ export function MobileAdd() {
     setFile(null);
     setDay("today");
     setSaved(null);
-    setAutoFilled(false);
-    setReading(false);
-    touched.current = { amount: false, note: false, day: false };
   }
 
   if (saved?.queued) {
@@ -255,7 +212,6 @@ export function MobileAdd() {
           <input
             value={amount}
             onChange={(e) => {
-              touched.current.amount = true;
               setAmount(e.target.value.replace(/[^\d.,]/g, ""));
             }}
             inputMode="decimal"
@@ -305,24 +261,11 @@ export function MobileAdd() {
                 <span className="block truncate text-[12px] text-muted-foreground">
                   {file.name} · {(file.size / 1024).toFixed(0)} KB
                 </span>
-                {reading && (
-                  <span className="mt-0.5 flex items-center gap-1 text-[12px] font-medium text-muted-foreground">
-                    <Loader2 className="size-3 animate-spin" /> Reading receipt…
-                  </span>
-                )}
-                {!reading && autoFilled && (
-                  <span className="mt-0.5 flex items-center gap-1 text-[12px] font-medium text-amber-700 dark:text-amber-300">
-                    <Sparkles className="size-3" /> Filled from receipt. Please check.
-                  </span>
-                )}
               </span>
               <button
                 type="button"
                 aria-label="Remove receipt"
-                onClick={() => {
-                  setFile(null);
-                  setAutoFilled(false);
-                }}
+                onClick={() => setFile(null)}
                 className="grid size-9 place-items-center rounded-full text-muted-foreground active:bg-border"
               >
                 <X className="size-5" />
@@ -411,7 +354,6 @@ export function MobileAdd() {
                 key={id}
                 type="button"
                 onClick={() => {
-                  touched.current.day = true;
                   setDay(id);
                 }}
                 className={cn(
@@ -430,7 +372,6 @@ export function MobileAdd() {
                 max={isoDay()}
                 value={otherDate}
                 onChange={(e) => {
-                  touched.current.day = true;
                   setOtherDate(e.target.value);
                 }}
                 className="h-10 rounded-xl border border-border bg-card px-3 text-[16px]"
@@ -442,7 +383,6 @@ export function MobileAdd() {
         <input
           value={note}
           onChange={(e) => {
-            touched.current.note = true;
             setNote(e.target.value);
           }}
           placeholder="Add a note (optional)"

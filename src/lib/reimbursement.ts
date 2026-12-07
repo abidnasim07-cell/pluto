@@ -7,7 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const db = supabase as unknown as SupabaseClient<any>;
 
-export type AppRole = "employee" | "approver" | "admin";
+/** One role per account. Employees are only employees; the rest are admin side accounts. */
+export type AppRole = "employee" | "approver" | "admin" | "super_admin";
 export type ClaimStatus = "draft" | "submitted" | "approved" | "rejected" | "paid";
 
 export interface Profile {
