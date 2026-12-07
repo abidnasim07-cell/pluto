@@ -22,6 +22,12 @@ export interface Category {
   id: string;
   name: string;
   is_active: boolean;
+  /** Overrides the organisation receipt threshold for this category. */
+  receipt_threshold?: number | null;
+  /** Cap for one expense line in this category. */
+  max_amount?: number | null;
+  /** Claims with this category are never auto approved. */
+  manual_approval?: boolean;
 }
 
 export interface Claim {
@@ -116,18 +122,49 @@ export interface SubmitCheck {
   problems: string[];
 }
 
+/** Receipt threshold that applies to a category: its own value, else the organisation's. */
+export function effectiveThreshold(
+  categoryId: string | null | undefined,
+  categories: Category[] | undefined,
+  orgThreshold: number = RECEIPT_THRESHOLD,
+): number {
+  const own = categories?.find((c) => c.id === categoryId)?.receipt_threshold;
+  return own === null || own === undefined ? orgThreshold : Number(own);
+}
+
+/** Cap for one expense in a category, or null when there is none. */
+export function categoryCap(
+  categoryId: string | null | undefined,
+  categories: Category[] | undefined,
+): number | null {
+  const cap = categories?.find((c) => c.id === categoryId)?.max_amount;
+  return cap === null || cap === undefined ? null : Number(cap);
+}
+
 /** Mirrors the checks in the submit_claim() database function so users see problems early. */
 export function checkSubmittable(
   items: ClaimItem[],
   threshold: number = RECEIPT_THRESHOLD,
+  categories?: Category[],
 ): SubmitCheck {
   const problems: string[] = [];
   if (items.length === 0) problems.push("Add at least one expense.");
-  const missing = items.filter((i) => needsReceipt(Number(i.amount), threshold) && !i.receipt_path);
+  const missing = items.filter(
+    (i) =>
+      needsReceipt(Number(i.amount), effectiveThreshold(i.category_id, categories, threshold)) &&
+      !i.receipt_path,
+  );
   if (missing.length > 0) {
     problems.push(
-      `${missing.length} expense${missing.length === 1 ? "" : "s"} of ${formatINR(threshold)} or more need a receipt.`,
+      `${missing.length} expense${missing.length === 1 ? "" : "s"} need${missing.length === 1 ? "s" : ""} a receipt.`,
     );
+  }
+  for (const i of items) {
+    const cap = categoryCap(i.category_id, categories);
+    if (cap !== null && Number(i.amount) > cap) {
+      const name = categories?.find((c) => c.id === i.category_id)?.name ?? "This";
+      problems.push(`A ${name} expense cannot be more than ${formatINR(cap)}.`);
+    }
   }
   return { ok: problems.length === 0, problems };
 }

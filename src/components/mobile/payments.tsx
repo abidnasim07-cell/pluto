@@ -21,8 +21,8 @@ export function MobilePayments() {
       <ScreenHeader title="Payments" />
       <div className="space-y-4 px-4">
         <div className={`${card} p-4`}>
-          <p className="text-[13px] text-slate-500">Received in total</p>
-          <p className="mt-1 text-[30px] font-bold tabular-nums text-slate-900">
+          <p className="text-[13px] text-muted-foreground">Received in total</p>
+          <p className="mt-1 text-[30px] font-bold tabular-nums text-foreground">
             {formatINR(total)}
           </p>
         </div>
@@ -44,10 +44,10 @@ export function MobilePayments() {
                   <Wallet className="size-5" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-semibold text-slate-900">
+                  <span className="block truncate text-[15px] font-semibold text-foreground">
                     {p.note || "Reimbursement"}
                   </span>
-                  <span className="block truncate text-[13px] text-slate-500">
+                  <span className="block truncate text-[13px] text-muted-foreground">
                     {payRef(p.payment_number)} · {formatDate(p.paid_on)}
                     {p.reference ? ` · ${p.reference}` : ""}
                   </span>

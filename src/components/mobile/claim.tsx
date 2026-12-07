@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
 import { haptic, statusTone, useClaimActions, useClaimItems } from "@/lib/mobile";
+import { useCategories } from "@/lib/queries";
 import {
   STATUS_LABEL,
   claimRef,
@@ -15,6 +16,8 @@ import {
   type Claim,
   type ClaimEvent,
   type ClaimItem,
+  effectiveThreshold,
+  type Category,
 } from "@/lib/reimbursement";
 import {
   EmptyNote,
@@ -35,15 +38,27 @@ async function openReceipt(path: string) {
   window.open(data.signedUrl, "_blank", "noopener,noreferrer");
 }
 
-function ItemRow({ item, threshold }: { item: ClaimItem; threshold: number }) {
-  const missing = needsReceipt(Number(item.amount), threshold) && !item.receipt_path;
+function ItemRow({
+  item,
+  threshold,
+  categories,
+}: {
+  item: ClaimItem;
+  threshold: number;
+  categories: Category[] | undefined;
+}) {
+  const missing =
+    needsReceipt(
+      Number(item.amount),
+      effectiveThreshold(item.category_id, categories, threshold),
+    ) && !item.receipt_path;
   return (
     <div className="flex items-center gap-3 px-4 py-3">
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-semibold text-slate-900">
+        <span className="block truncate text-[15px] font-semibold text-foreground">
           {item.description}
         </span>
-        <span className="block truncate text-[13px] text-slate-500">
+        <span className="block truncate text-[13px] text-muted-foreground">
           {item.expense_categories?.name ?? "Uncategorised"} · {formatDate(item.expense_date)}
         </span>
         {missing && <span className="text-[12px] font-medium text-red-600">Receipt needed</span>}
@@ -53,12 +68,12 @@ function ItemRow({ item, threshold }: { item: ClaimItem; threshold: number }) {
           type="button"
           aria-label="View receipt"
           onClick={() => void openReceipt(item.receipt_path as string)}
-          className="grid size-9 place-items-center rounded-full bg-slate-100 text-slate-600 active:bg-slate-200"
+          className="grid size-9 place-items-center rounded-full bg-muted text-muted-foreground active:bg-border"
         >
           <Paperclip className="size-4" />
         </button>
       )}
-      <span className="text-[15px] font-semibold tabular-nums text-slate-900">
+      <span className="text-[15px] font-semibold tabular-nums text-foreground">
         {formatINR(item.amount)}
       </span>
     </div>
@@ -76,6 +91,7 @@ export function MobileClaim({ id }: { id: string }) {
     },
   });
   const itemsQ = useClaimItems(id);
+  const cats = useCategories();
   const eventsQ = useQuery({
     queryKey: ["claim-events", id],
     queryFn: async () => {
@@ -126,11 +142,11 @@ export function MobileClaim({ id }: { id: string }) {
       />
       <div className="space-y-4 px-4 pb-24">
         <section className={cn(card, "p-5 text-center")}>
-          <p className="truncate text-[14px] text-slate-500">{claim.title}</p>
-          <p className="mt-1 text-[36px] font-bold leading-tight tracking-tight tabular-nums text-slate-900">
+          <p className="truncate text-[14px] text-muted-foreground">{claim.title}</p>
+          <p className="mt-1 text-[36px] font-bold leading-tight tracking-tight tabular-nums text-foreground">
             {formatINR(claim.total_amount)}
           </p>
-          <p className="text-[13px] text-slate-500">
+          <p className="text-[13px] text-muted-foreground">
             {items.length} {items.length === 1 ? "expense" : "expenses"}
           </p>
         </section>
@@ -150,14 +166,14 @@ export function MobileClaim({ id }: { id: string }) {
           </div>
         )}
         {claim.status === "paid" && (
-          <div className="rounded-2xl bg-white p-4 text-[14px] text-neutral-800 ring-1 ring-black/5">
+          <div className="rounded-2xl bg-card p-4 text-[14px] text-neutral-800 ring-1 ring-border">
             Paid on {formatDate(claim.paid_at)}
             {claim.payment_reference ? ` · Ref ${claim.payment_reference}` : ""}
           </div>
         )}
 
         <section>
-          <h2 className="mb-2 px-1 text-[15px] font-bold text-slate-900">Expenses</h2>
+          <h2 className="mb-2 px-1 text-[15px] font-bold text-foreground">Expenses</h2>
           {itemsQ.isLoading ? (
             <Skeleton className="h-20" />
           ) : items.length === 0 ? (
@@ -171,7 +187,12 @@ export function MobileClaim({ id }: { id: string }) {
           ) : (
             <ListCard>
               {items.map((it) => (
-                <ItemRow key={it.id} item={it} threshold={receiptThreshold} />
+                <ItemRow
+                  key={it.id}
+                  item={it}
+                  threshold={receiptThreshold}
+                  categories={cats.data}
+                />
               ))}
             </ListCard>
           )}
@@ -179,7 +200,7 @@ export function MobileClaim({ id }: { id: string }) {
 
         {events.length > 0 && (
           <section>
-            <h2 className="mb-2 px-1 text-[15px] font-bold text-slate-900">Activity</h2>
+            <h2 className="mb-2 px-1 text-[15px] font-bold text-foreground">Activity</h2>
             <div className={cn(card, "space-y-4 p-4")}>
               {events.map((ev) => (
                 <div key={ev.id} className="flex gap-3">
@@ -190,12 +211,12 @@ export function MobileClaim({ id }: { id: string }) {
                     )}
                   />
                   <div className="min-w-0">
-                    <p className="text-[14px] font-medium text-slate-900">
+                    <p className="text-[14px] font-medium text-foreground">
                       {STATUS_LABEL[ev.to_status]}
                     </p>
-                    <p className="text-[12px] text-slate-500">{formatDate(ev.created_at)}</p>
+                    <p className="text-[12px] text-muted-foreground">{formatDate(ev.created_at)}</p>
                     {ev.comment && (
-                      <p className="mt-0.5 text-[13px] text-slate-600">{ev.comment}</p>
+                      <p className="mt-0.5 text-[13px] text-muted-foreground">{ev.comment}</p>
                     )}
                   </div>
                 </div>
@@ -217,7 +238,7 @@ export function MobileClaim({ id }: { id: string }) {
       </div>
 
       {(isDraft || claim.status === "submitted" || claim.status === "rejected") && (
-        <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+3.6rem)] z-20 border-t border-slate-200/80 bg-white/95 px-4 pb-3 pt-3 backdrop-blur-xl">
+        <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+3.6rem)] z-20 border-t border-border bg-card/95 px-4 pb-3 pt-3 backdrop-blur-xl">
           <div className="mx-auto flex max-w-md gap-3">
             {isDraft && (
               <>
@@ -228,7 +249,7 @@ export function MobileClaim({ id }: { id: string }) {
                     haptic(12);
                     actions.submit();
                   }}
-                  className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-neutral-950 text-[15px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                  className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-semibold text-primary-foreground transition active:scale-[0.98] disabled:opacity-50"
                 >
                   <Send className="size-4" /> Submit {formatINR(claim.total_amount)}
                 </button>
@@ -239,7 +260,7 @@ export function MobileClaim({ id }: { id: string }) {
                 type="button"
                 disabled={actions.busy}
                 onClick={() => actions.reopen("Claim withdrawn. You can edit it now.")}
-                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-slate-100 text-[15px] font-semibold text-slate-800 active:bg-slate-200"
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-muted text-[15px] font-semibold text-foreground/80 active:bg-border"
               >
                 <Undo2 className="size-4" /> Withdraw
               </button>
@@ -249,7 +270,7 @@ export function MobileClaim({ id }: { id: string }) {
                 type="button"
                 disabled={actions.busy}
                 onClick={() => actions.reopen("Back in drafts. Fix it and submit again.")}
-                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-neutral-950 text-[15px] font-semibold text-white active:scale-[0.98]"
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-semibold text-primary-foreground active:scale-[0.98]"
               >
                 <Undo2 className="size-4" /> Edit and resubmit
               </button>

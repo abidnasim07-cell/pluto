@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
+import { useCategories } from "@/lib/queries";
 import { db, errMsg, checkSubmittable, type ClaimItem } from "@/lib/reimbursement";
 
 const QUERY = "(max-width: 767px)";
@@ -130,7 +131,8 @@ export function useClaimActions(claimId: string, items: ClaimItem[] | undefined)
     },
     onError: (e) => toast.error(errMsg(e)),
   });
-  const check = checkSubmittable(items ?? [], receiptThreshold);
+  const cats = useCategories();
+  const check = checkSubmittable(items ?? [], receiptThreshold, cats.data);
   return {
     check,
     busy: rpc.isPending || remove.isPending,

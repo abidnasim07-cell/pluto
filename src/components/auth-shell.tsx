@@ -35,7 +35,7 @@ export function AuthShell({
         </h1>
         {subtitle && <p className="mt-1.5 px-2 text-[14px] text-neutral-800">{subtitle}</p>}
 
-        <div className="mt-6 rounded-[2rem] bg-white p-6 shadow-[0_20px_50px_rgba(0,0,0,0.12)] sm:p-8">
+        <div className="mt-6 rounded-[2rem] bg-card p-6 shadow-[0_20px_50px_rgba(0,0,0,0.12)] sm:p-8">
           {children}
         </div>
         {footer && (

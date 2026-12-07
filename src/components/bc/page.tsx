@@ -34,7 +34,9 @@ export function PageHeader({
         </div>
         {right}
       </div>
-      {children && <div className="flex flex-wrap items-center gap-0.5 px-4 pb-1">{children}</div>}
+      {children && (
+        <div className="flex flex-wrap items-center gap-0.5 px-4 pb-1 print:hidden">{children}</div>
+      )}
     </div>
   );
 }

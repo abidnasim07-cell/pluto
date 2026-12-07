@@ -1,6 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Camera, Check, Image as ImageIcon, Loader2, Send, X } from "lucide-react";
+import {
+  Camera,
+  Check,
+  CloudOff,
+  Image as ImageIcon,
+  Loader2,
+  Send,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -14,8 +23,12 @@ import {
   useClaimItems,
 } from "@/lib/mobile";
 import { useCategories } from "@/lib/queries";
+import { isNetworkError, postExpense, queueExpense } from "@/lib/expense-queue";
+import { readReceipt } from "@/lib/receipt-ocr";
 import {
+  categoryCap,
   db,
+  effectiveThreshold,
   errMsg,
   formatINR,
   needsReceipt,
@@ -35,6 +48,8 @@ function isoDay(offset = 0): string {
 type DayChoice = "today" | "yesterday" | "other";
 
 interface Saved {
+  /** True when the phone had no connection and the expense is waiting to upload. */
+  queued?: boolean;
   claimId: string;
   amount: number;
 }
@@ -61,6 +76,10 @@ export function MobileAdd() {
   const [preview, setPreview] = useState<string | null>(null);
   const [compressing, setCompressing] = useState(false);
   const [saved, setSaved] = useState<Saved | null>(null);
+  const [reading, setReading] = useState(false);
+  const [autoFilled, setAutoFilled] = useState(false);
+  // what the user has typed themselves: OCR never overwrites it
+  const touched = useRef({ amount: false, note: false, day: false });
 
   const ordered = useMemo(() => {
     const list = cats.data ?? [];
@@ -101,57 +120,77 @@ export function MobileAdd() {
       return;
     }
     setFile(small);
+    if (small.type.startsWith("image/")) void readIn(small);
+  }
+
+  /** Reads the receipt in the background and fills only the fields the user has not touched. */
+  async function readIn(image: File) {
+    setReading(true);
+    try {
+      const guess = await readReceipt(image);
+      let filled = false;
+      if (guess.amount !== null && !touched.current.amount) {
+        setAmount(String(guess.amount));
+        filled = true;
+      }
+      if (guess.vendor && !touched.current.note) {
+        setNote(guess.vendor);
+        filled = true;
+      }
+      if (guess.date && !touched.current.day) {
+        if (guess.date === isoDay()) setDay("today");
+        else if (guess.date === isoDay(-1)) setDay("yesterday");
+        else {
+          setDay("other");
+          setOtherDate(guess.date);
+        }
+        filled = true;
+      }
+      if (filled) {
+        setAutoFilled(true);
+        haptic(10);
+      }
+    } catch {
+      // OCR is a convenience: if it cannot run (offline, old browser) the form still works by hand
+    } finally {
+      setReading(false);
+    }
   }
 
   const value = parseAmount(amount);
-  const receiptNeeded = value !== null && needsReceipt(value, receiptThreshold);
+  const threshold = effectiveThreshold(categoryId, cats.data, receiptThreshold);
+  const cap = categoryCap(categoryId, cats.data);
+  const overCap = value !== null && cap !== null && value > cap;
+  const receiptNeeded = value !== null && needsReceipt(value, threshold);
   const date = day === "today" ? isoDay() : day === "yesterday" ? isoDay(-1) : otherDate;
   const categoryName = ordered.find((c) => c.id === categoryId)?.name;
-  const blocked = value === null || compressing || (receiptNeeded && !file);
+  const blocked = value === null || compressing || overCap || (receiptNeeded && !file);
 
   const save = useMutation({
     mutationFn: async (): Promise<Saved> => {
       if (!userId || value === null) throw new Error("Enter an amount");
       if (date > isoDay()) throw new Error("The expense date cannot be in the future");
-
-      const existing = await db
-        .from("claims")
-        .select("id")
-        .eq("user_id", userId)
-        .eq("status", "draft")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (existing.error) throw existing.error;
-      let claimId = (existing.data as { id: string } | null)?.id;
-      if (!claimId) {
-        const title = `Expenses – ${new Date().toLocaleDateString("en-IN", { month: "short", year: "numeric" })}`;
-        const created = await db.from("claims").insert({ title }).select("id").single();
-        if (created.error) throw created.error;
-        claimId = (created.data as { id: string }).id;
-      }
-
-      let receiptPath: string | null = null;
-      if (file) {
-        receiptPath = `${userId}/${claimId}/${crypto.randomUUID()}-${safeFileName(file.name)}`;
-        const up = await db.storage
-          .from("receipts")
-          .upload(receiptPath, file, { contentType: file.type });
-        if (up.error) throw up.error;
-      }
-      const ins = await db.from("claim_items").insert({
-        claim_id: claimId,
-        expense_date: date,
-        category_id: categoryId || null,
-        description: note.trim() || categoryName || "Expense",
+      const input = {
+        id: crypto.randomUUID(),
+        userId,
         amount: value,
-        receipt_path: receiptPath,
-      });
-      if (ins.error) {
-        if (receiptPath) await db.storage.from("receipts").remove([receiptPath]);
-        throw ins.error;
+        date,
+        categoryId: categoryId || null,
+        description: note.trim() || categoryName || "Expense",
+      };
+      const keepOnPhone = async (): Promise<Saved> => {
+        await queueExpense(input, file, file?.name);
+        return { claimId: "", amount: value, queued: true };
+      };
+      if (!navigator.onLine) return keepOnPhone();
+      try {
+        const { claimId } = await postExpense(input, file, file?.name);
+        return { claimId, amount: value };
+      } catch (e) {
+        // a dropped connection must never lose an expense: keep it here and upload it later
+        if (isNetworkError(e)) return keepOnPhone();
+        throw e;
       }
-      return { claimId, amount: value };
     },
     onSuccess: (res) => {
       haptic(20);
@@ -170,6 +209,19 @@ export function MobileAdd() {
     setFile(null);
     setDay("today");
     setSaved(null);
+    setAutoFilled(false);
+    setReading(false);
+    touched.current = { amount: false, note: false, day: false };
+  }
+
+  if (saved?.queued) {
+    return (
+      <QueuedDone
+        amount={saved.amount}
+        onAnother={reset}
+        onHome={() => void navigate({ to: "/app" })}
+      />
+    );
   }
 
   if (saved) {
@@ -184,31 +236,34 @@ export function MobileAdd() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-white">
+    <div className="flex min-h-dvh flex-col bg-card">
       <header className="flex items-center justify-between px-3 pb-1 pt-[calc(env(safe-area-inset-top)+0.75rem)]">
         <Link
           to="/app"
           aria-label="Close"
-          className="grid size-10 place-items-center rounded-full text-slate-700 active:bg-slate-100"
+          className="grid size-10 place-items-center rounded-full text-foreground/80 active:bg-muted"
         >
           <X className="size-6" />
         </Link>
-        <h1 className="text-[17px] font-bold text-slate-900">New expense</h1>
+        <h1 className="text-[17px] font-bold text-foreground">New expense</h1>
         <span className="size-10" />
       </header>
 
       <div className="flex-1 space-y-6 overflow-y-auto px-5 pb-6 pt-2">
         <div className="flex items-baseline justify-center gap-1 pt-3">
-          <span className="text-[34px] font-semibold text-slate-400">₹</span>
+          <span className="text-[34px] font-semibold text-muted-foreground">₹</span>
           <input
             value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ""))}
+            onChange={(e) => {
+              touched.current.amount = true;
+              setAmount(e.target.value.replace(/[^\d.,]/g, ""));
+            }}
             inputMode="decimal"
             autoFocus
             placeholder="0"
             aria-label="Amount"
             style={{ width: `${Math.min(Math.max(amount.length, 1), 11) + 0.4}ch` }}
-            className="bg-transparent text-center text-[56px] font-bold leading-none tracking-tight text-slate-900 tabular-nums placeholder:text-slate-300 focus:outline-hidden"
+            className="bg-transparent text-center text-[56px] font-bold leading-none tracking-tight text-foreground tabular-nums placeholder:text-foreground/80 focus:outline-hidden"
           />
         </div>
 
@@ -235,11 +290,11 @@ export function MobileAdd() {
             }}
           />
           {file ? (
-            <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200">
+            <div className="flex items-center gap-3 rounded-2xl bg-muted p-3 ring-1 ring-border">
               {preview ? (
                 <img src={preview} alt="Receipt" className="size-16 rounded-xl object-cover" />
               ) : (
-                <span className="grid size-16 place-items-center rounded-xl bg-slate-200 text-[11px] font-bold text-slate-600">
+                <span className="grid size-16 place-items-center rounded-xl bg-border text-[11px] font-bold text-muted-foreground">
                   PDF
                 </span>
               )}
@@ -247,15 +302,28 @@ export function MobileAdd() {
                 <span className="flex items-center gap-1 text-[14px] font-semibold text-emerald-700">
                   <Check className="size-4" /> Receipt attached
                 </span>
-                <span className="block truncate text-[12px] text-slate-500">
+                <span className="block truncate text-[12px] text-muted-foreground">
                   {file.name} · {(file.size / 1024).toFixed(0)} KB
                 </span>
+                {reading && (
+                  <span className="mt-0.5 flex items-center gap-1 text-[12px] font-medium text-muted-foreground">
+                    <Loader2 className="size-3 animate-spin" /> Reading receipt…
+                  </span>
+                )}
+                {!reading && autoFilled && (
+                  <span className="mt-0.5 flex items-center gap-1 text-[12px] font-medium text-amber-700 dark:text-amber-300">
+                    <Sparkles className="size-3" /> Filled from receipt. Please check.
+                  </span>
+                )}
               </span>
               <button
                 type="button"
                 aria-label="Remove receipt"
-                onClick={() => setFile(null)}
-                className="grid size-9 place-items-center rounded-full text-slate-500 active:bg-slate-200"
+                onClick={() => {
+                  setFile(null);
+                  setAutoFilled(false);
+                }}
+                className="grid size-9 place-items-center rounded-full text-muted-foreground active:bg-border"
               >
                 <X className="size-5" />
               </button>
@@ -269,7 +337,7 @@ export function MobileAdd() {
                   "flex h-[72px] flex-col items-center justify-center gap-1 rounded-2xl text-[14px] font-semibold transition active:scale-[0.97]",
                   receiptNeeded
                     ? "bg-[#FDB813] text-neutral-950 font-semibold"
-                    : "bg-slate-100 text-slate-700 active:bg-slate-200",
+                    : "bg-muted text-foreground/80 active:bg-border",
                 )}
               >
                 {compressing ? (
@@ -282,22 +350,27 @@ export function MobileAdd() {
               <button
                 type="button"
                 onClick={() => gallery.current?.click()}
-                className="flex h-[72px] flex-col items-center justify-center gap-1 rounded-2xl bg-slate-100 text-[14px] font-semibold text-slate-700 transition active:scale-[0.97] active:bg-slate-200"
+                className="flex h-[72px] flex-col items-center justify-center gap-1 rounded-2xl bg-muted text-[14px] font-semibold text-foreground/80 transition active:scale-[0.97] active:bg-border"
               >
                 <ImageIcon className="size-6" />
                 Photo or PDF
               </button>
             </div>
           )}
+          {overCap && cap !== null && (
+            <p className="mt-2 text-center text-[13px] font-medium text-red-600">
+              {categoryName ?? "This category"} allows at most {formatINR(cap)} per expense.
+            </p>
+          )}
           {receiptNeeded && !file && (
             <p className="mt-2 text-center text-[13px] font-medium text-amber-700">
-              A receipt is needed for {formatINR(receiptThreshold)} and above.
+              A receipt is needed for {formatINR(threshold)} and above.
             </p>
           )}
         </div>
 
         <div>
-          <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-slate-400">
+          <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">
             Category
           </p>
           <div className="flex flex-wrap gap-2">
@@ -313,7 +386,7 @@ export function MobileAdd() {
                   "rounded-full px-4 py-2.5 text-[14px] font-medium transition active:scale-95",
                   c.id === categoryId
                     ? "bg-[#FDB813] text-neutral-950 font-semibold shadow-sm"
-                    : "bg-slate-100 text-slate-700",
+                    : "bg-muted text-foreground/80",
                 )}
               >
                 {c.name}
@@ -323,7 +396,7 @@ export function MobileAdd() {
         </div>
 
         <div>
-          <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-slate-400">
+          <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">
             Date
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -337,12 +410,15 @@ export function MobileAdd() {
               <button
                 key={id}
                 type="button"
-                onClick={() => setDay(id)}
+                onClick={() => {
+                  touched.current.day = true;
+                  setDay(id);
+                }}
                 className={cn(
                   "rounded-full px-4 py-2.5 text-[14px] font-medium transition active:scale-95",
                   day === id
                     ? "bg-[#FDB813] text-neutral-950 font-semibold"
-                    : "bg-slate-100 text-slate-700",
+                    : "bg-muted text-foreground/80",
                 )}
               >
                 {label}
@@ -353,8 +429,11 @@ export function MobileAdd() {
                 type="date"
                 max={isoDay()}
                 value={otherDate}
-                onChange={(e) => setOtherDate(e.target.value)}
-                className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-[16px]"
+                onChange={(e) => {
+                  touched.current.day = true;
+                  setOtherDate(e.target.value);
+                }}
+                className="h-10 rounded-xl border border-border bg-card px-3 text-[16px]"
               />
             )}
           </div>
@@ -362,19 +441,22 @@ export function MobileAdd() {
 
         <input
           value={note}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={(e) => {
+            touched.current.note = true;
+            setNote(e.target.value);
+          }}
           placeholder="Add a note (optional)"
           maxLength={200}
-          className="h-12 w-full rounded-xl bg-slate-50 px-4 text-[16px] text-slate-900 ring-1 ring-slate-200 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#FDB813]"
+          className="h-12 w-full rounded-xl bg-muted px-4 text-[16px] text-foreground ring-1 ring-border placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-[#FDB813]"
         />
       </div>
 
-      <div className="sticky bottom-0 border-t border-slate-100 bg-white/95 px-5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 backdrop-blur">
+      <div className="sticky bottom-0 border-t border-border bg-card/95 px-5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 backdrop-blur">
         <button
           type="button"
           disabled={blocked || save.isPending}
           onClick={() => save.mutate()}
-          className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-neutral-950 text-[17px] font-bold text-white shadow-[0_6px_16px_rgba(0,0,0,0.22)] transition active:scale-[0.98] disabled:opacity-40 disabled:shadow-none"
+          className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-primary text-[17px] font-bold text-primary-foreground shadow-[0_6px_16px_rgba(0,0,0,0.22)] transition active:scale-[0.98] disabled:opacity-40 disabled:shadow-none"
         >
           {save.isPending ? (
             <Loader2 className="size-5 animate-spin" />
@@ -385,6 +467,45 @@ export function MobileAdd() {
           ) : (
             `Save ${formatINR(value)}`
           )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function QueuedDone({
+  amount,
+  onAnother,
+  onHome,
+}: {
+  amount: number;
+  onAnother: () => void;
+  onHome: () => void;
+}) {
+  return (
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-card px-6 text-center">
+      <span className="grid size-24 place-items-center rounded-full bg-[#FDB813] text-neutral-950">
+        <CloudOff className="size-11" strokeWidth={2.5} />
+      </span>
+      <h1 className="mt-6 text-[26px] font-bold text-foreground">{formatINR(amount)} saved</h1>
+      <p className="mt-1 max-w-xs text-[15px] text-muted-foreground">
+        No connection right now. It is safe on this phone and uploads by itself when you are back
+        online.
+      </p>
+      <div className="mt-10 w-full max-w-sm space-y-3">
+        <button
+          type="button"
+          onClick={onAnother}
+          className="flex h-14 w-full items-center justify-center rounded-full bg-primary text-[16px] font-bold text-primary-foreground transition active:scale-[0.98]"
+        >
+          Add another
+        </button>
+        <button
+          type="button"
+          onClick={onHome}
+          className="h-12 w-full rounded-full text-[15px] font-semibold text-muted-foreground active:bg-muted"
+        >
+          Done
         </button>
       </div>
     </div>
@@ -416,12 +537,14 @@ function Done({
   };
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-white px-6 text-center">
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-card px-6 text-center">
       <span className="grid size-24 place-items-center rounded-full bg-[#FDB813] text-neutral-950">
         <Check className="size-12" strokeWidth={3} />
       </span>
-      <h1 className="mt-6 text-[26px] font-bold text-slate-900">{formatINR(saved.amount)} added</h1>
-      <p className="mt-1 text-[15px] text-slate-500">
+      <h1 className="mt-6 text-[26px] font-bold text-foreground">
+        {formatINR(saved.amount)} added
+      </h1>
+      <p className="mt-1 text-[15px] text-muted-foreground">
         {items.isLoading
           ? "Updating your claim…"
           : `Your draft has ${count} ${count === 1 ? "expense" : "expenses"} · ${formatINR(total)}`}
@@ -431,21 +554,21 @@ function Done({
           type="button"
           disabled={actions.busy || items.isLoading}
           onClick={submit}
-          className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-neutral-950 text-[16px] font-bold text-white shadow-[0_6px_16px_rgba(0,0,0,0.22)] transition active:scale-[0.98] disabled:opacity-50"
+          className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-primary text-[16px] font-bold text-primary-foreground shadow-[0_6px_16px_rgba(0,0,0,0.22)] transition active:scale-[0.98] disabled:opacity-50"
         >
           <Send className="size-5" /> Submit for approval
         </button>
         <button
           type="button"
           onClick={onAnother}
-          className="h-14 w-full rounded-2xl bg-slate-100 text-[16px] font-semibold text-slate-800 active:bg-slate-200"
+          className="h-14 w-full rounded-2xl bg-muted text-[16px] font-semibold text-foreground/80 active:bg-border"
         >
           Add another expense
         </button>
         <button
           type="button"
           onClick={onOpen}
-          className="h-10 w-full text-[14px] font-semibold text-neutral-950 underline decoration-[#FDB813] decoration-2 underline-offset-4"
+          className="h-10 w-full text-[14px] font-semibold text-foreground underline decoration-[#FDB813] decoration-2 underline-offset-4"
         >
           Review claim
         </button>

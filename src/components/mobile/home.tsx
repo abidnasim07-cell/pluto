@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Receipt, Send } from "lucide-react";
 import { useMemo } from "react";
 
+import { MobileNotificationBell } from "@/components/notification-bell";
 import { useAuth } from "@/lib/auth";
 import { employeeBalances } from "@/lib/ledger";
 import { haptic, useClaimActions, useClaimItems } from "@/lib/mobile";
@@ -26,8 +27,8 @@ function DraftBanner({ draft }: { draft: Claim }) {
           <Receipt className="size-5" />
         </span>
         <Link to="/app/claims/$id" params={{ id: draft.id }} className="min-w-0 flex-1">
-          <span className="block text-[15px] font-semibold text-slate-900">Ready to send?</span>
-          <span className="block truncate text-[13px] text-slate-500">
+          <span className="block text-[15px] font-semibold text-foreground">Ready to send?</span>
+          <span className="block truncate text-[13px] text-muted-foreground">
             {count} {count === 1 ? "expense" : "expenses"} · {formatINR(draft.total_amount)} in your
             draft
           </span>
@@ -40,7 +41,7 @@ function DraftBanner({ draft }: { draft: Claim }) {
           haptic(12);
           actions.submit();
         }}
-        className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-neutral-950 text-[15px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+        className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-semibold text-primary-foreground transition active:scale-[0.98] disabled:opacity-50"
       >
         <Send className="size-4" />
         Submit for approval
@@ -78,14 +79,17 @@ export function MobileHome() {
     <div className="space-y-4 px-4 pb-4 pt-[calc(env(safe-area-inset-top)+1rem)]">
       <div className="flex items-center justify-between px-1">
         <div>
-          <p className="text-[13px] text-slate-500">{greeting()}</p>
-          <h1 className="text-[26px] font-bold leading-tight tracking-tight text-slate-900">
+          <p className="text-[13px] text-muted-foreground">{greeting()}</p>
+          <h1 className="text-[26px] font-bold leading-tight tracking-tight text-foreground">
             {first || "Welcome"}
           </h1>
         </div>
-        <span className="max-w-[40%] truncate rounded-full bg-white px-3 py-1 text-[12px] font-medium text-slate-600 ring-1 ring-black/5">
-          {orgName}
-        </span>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="max-w-[9rem] truncate rounded-full bg-card px-3 py-1 text-[12px] font-medium text-muted-foreground ring-1 ring-border">
+            {orgName}
+          </span>
+          <MobileNotificationBell />
+        </div>
       </div>
 
       <section className="relative overflow-hidden rounded-[2rem] bg-[#FDB813] p-5 text-neutral-950 shadow-[0_14px_30px_rgba(245,168,0,0.35)]">
@@ -119,10 +123,10 @@ export function MobileHome() {
 
       <section>
         <div className="mb-2 flex items-center justify-between px-1">
-          <h2 className="text-[17px] font-bold text-slate-900">Recent</h2>
+          <h2 className="text-[17px] font-bold text-foreground">Recent</h2>
           <Link
             to="/app/claims"
-            className="flex items-center gap-0.5 text-[13px] font-semibold text-neutral-950 underline decoration-[#FDB813] decoration-2 underline-offset-4"
+            className="flex items-center gap-0.5 text-[13px] font-semibold text-foreground underline decoration-[#FDB813] decoration-2 underline-offset-4"
           >
             See all <ArrowUpRight className="size-3.5" />
           </Link>

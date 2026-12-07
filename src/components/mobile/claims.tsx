@@ -38,12 +38,15 @@ export function MobileClaims() {
               "shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-colors",
               view === v
                 ? "bg-[#FDB813] text-neutral-950 font-semibold"
-                : "bg-white text-slate-600 ring-1 ring-black/5",
+                : "bg-card text-muted-foreground ring-1 ring-border",
             )}
           >
             {v === "all" ? "All" : STATUS_LABEL[v]}
             <span
-              className={cn("ml-1.5 text-[12px]", view === v ? "text-white/70" : "text-slate-400")}
+              className={cn(
+                "ml-1.5 text-[12px]",
+                view === v ? "text-neutral-950/60" : "text-muted-foreground",
+              )}
             >
               {count(v)}
             </span>

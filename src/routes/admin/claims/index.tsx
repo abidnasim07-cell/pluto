@@ -1,10 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Download } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { ClaimsTable } from "@/components/claims-table";
-import { EmptyState, FilterTabs, ListSurface, PageHeader } from "@/components/bc/page";
+import {
+  EmptyState,
+  FilterTabs,
+  ListSurface,
+  PageHeader,
+  RibbonAction,
+} from "@/components/bc/page";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
+import { downloadCsv } from "@/lib/export";
 import { useAllClaims } from "@/lib/queries";
 import { STATUS_LABEL, claimRef, personName, type ClaimStatus } from "@/lib/reimbursement";
 
@@ -46,7 +54,28 @@ function AllClaims() {
 
   return (
     <>
-      <PageHeader title="All claims" subtitle="Every claim in your organisation" />
+      <PageHeader title="All claims" subtitle="Every claim in your organisation">
+        <RibbonAction
+          icon={Download}
+          disabled={shown.length === 0}
+          onClick={() =>
+            downloadCsv("claims", [
+              ["No.", "Employee", "Description", "Status", "Submitted", "Amount (INR)", "Paid on"],
+              ...shown.map((c) => [
+                claimRef(c.claim_number),
+                personName(c.profiles),
+                c.title,
+                STATUS_LABEL[c.status],
+                c.submitted_at?.slice(0, 10) ?? "",
+                Number(c.total_amount).toFixed(2),
+                c.paid_at?.slice(0, 10) ?? "",
+              ]),
+            ])
+          }
+        >
+          Export to Excel (CSV)
+        </RibbonAction>
+      </PageHeader>
       <FilterTabs
         value={view}
         onChange={setView}

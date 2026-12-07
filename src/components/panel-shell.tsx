@@ -15,6 +15,8 @@ import { MobileShell } from "@/components/mobile/shell";
 import { useIsMobile } from "@/lib/mobile";
 import { useCreateClaim } from "@/lib/queries";
 import { APP_NAME, type Panel } from "@/lib/reimbursement";
+import { NotificationBell, NotificationLive } from "@/components/notification-bell";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
 
 type EmployeePath = "/app" | "/app/claims";
@@ -242,6 +244,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
     <div className="min-h-screen bg-bc-page">
       <header
         className={cn(
+          "print:hidden",
           isAdminPanel ? "bg-neutral-950 text-white" : "bg-bc-header text-bc-header-foreground",
         )}
       >
@@ -336,6 +339,9 @@ export function PanelShell({ panel }: { panel: Panel }) {
               {isAdminPanel ? "Employee panel" : "Organisation panel"}
             </Link>
           )}
+          <NotificationLive />
+          <NotificationBell className={isAdminPanel ? "hover:bg-white/10" : "hover:bg-black/10"} />
+          <ThemeToggle className={isAdminPanel ? "hover:bg-white/10" : ""} />
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label="Account"
@@ -370,7 +376,10 @@ export function PanelShell({ panel }: { panel: Panel }) {
         </div>
       </header>
 
-      <nav className="flex flex-wrap items-center border-b bg-background px-3" aria-label="Main">
+      <nav
+        className="flex flex-wrap items-center border-b bg-background px-3 print:hidden"
+        aria-label="Main"
+      >
         {mainItems.map((p) => (
           <Link
             key={p.path}
