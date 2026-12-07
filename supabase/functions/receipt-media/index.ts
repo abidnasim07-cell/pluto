@@ -6,7 +6,6 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { claimPrefix, parseReceiptPath, signParams, signedDeliveryUrl } from "./sign.ts";
 
 const CLOUD = "lbzypv49";
-const API_KEY = "721769732557792";
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -22,7 +21,11 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
 
-  const secret = Deno.env.get("CLOUDINARY_API_SECRET");
+  const secret = Deno.env
+    .get("CLOUDINARY_API_SECRET")
+    ?.trim()
+    .replace(/^["']|["']$/g, "");
+  const API_KEY = (Deno.env.get("CLOUDINARY_API_KEY") ?? "721769732557792").trim();
   if (!secret) return reply({ error: "Receipt storage is not configured yet" }, 503);
 
   const auth = req.headers.get("Authorization") ?? "";
@@ -39,12 +42,22 @@ Deno.serve(async (req) => {
     return reply({ error: "Invalid request" }, 400);
   }
   const claimId = body.claimId ?? "";
-  if (!UUID.test(claimId)) return reply({ error: "Invalid claim" }, 400);
+  if (body.action !== "check" && !UUID.test(claimId)) return reply({ error: "Invalid claim" }, 400);
 
   const allowed = async (fn: "can_edit_claim" | "can_view_claim") => {
     const { data, error } = await caller.rpc(fn, { _claim_id: claimId });
     return !error && data === true;
   };
+
+  if (body.action === "check") {
+    // Safe diagnostics: lengths only, never the secret itself.
+    const raw = Deno.env.get("CLOUDINARY_API_SECRET") ?? "";
+    return reply({
+      secretLength: secret.length,
+      rawLength: raw.length,
+      apiKeyEnding: API_KEY.slice(-4),
+    });
+  }
 
   if (body.action === "sign-upload") {
     if (!UUID.test(body.itemId ?? "")) return reply({ error: "Invalid item" }, 400);
