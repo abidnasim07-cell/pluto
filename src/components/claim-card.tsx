@@ -37,6 +37,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth";
 import { useCategories } from "@/lib/queries";
+import { deleteReceipts, openReceipt as openReceiptFile, uploadReceipt } from "@/lib/receipts";
 import {
   categoryCap,
   checkSubmittable,
@@ -49,7 +50,6 @@ import {
   needsReceipt,
   parseAmount,
   personName,
-  safeFileName,
   validateReceiptFile,
   type Category,
   type Claim,
@@ -132,7 +132,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const deleteClaim = useMutation({
     mutationFn: async () => {
       const paths = items.map((i) => i.receipt_path).filter((p): p is string => !!p);
-      if (paths.length) await db.storage.from("receipts").remove(paths);
+      if (paths.length) await deleteReceipts(id, paths);
       const { error } = await db.from("claims").delete().eq("id", id);
       if (error) throw error;
     },
@@ -493,7 +493,7 @@ function ItemRow({
 }) {
   const remove = useMutation({
     mutationFn: async () => {
-      if (item.receipt_path) await db.storage.from("receipts").remove([item.receipt_path]);
+      if (item.receipt_path) await deleteReceipts(item.claim_id, [item.receipt_path]);
       const { error } = await db.from("claim_items").delete().eq("id", item.id);
       if (error) throw error;
     },
@@ -503,14 +503,11 @@ function ItemRow({
 
   async function openReceipt() {
     if (!item.receipt_path) return;
-    const { data, error } = await db.storage
-      .from("receipts")
-      .createSignedUrl(item.receipt_path, 300);
-    if (error || !data) {
+    try {
+      await openReceiptFile(item.claim_id, item.receipt_path);
+    } catch {
       toast.error("Could not open the receipt");
-      return;
     }
-    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   }
 
   return (
@@ -588,16 +585,14 @@ function AddItemForm({
         throw new Error("Attach a receipt: it is required for this amount");
       }
       let receiptPath: string | null = null;
+      const itemId = crypto.randomUUID();
       if (file) {
         const problem = validateReceiptFile(file);
         if (problem) throw new Error(problem);
-        receiptPath = `${userId}/${claimId}/${crypto.randomUUID()}-${safeFileName(file.name)}`;
-        const up = await db.storage
-          .from("receipts")
-          .upload(receiptPath, file, { contentType: file.type });
-        if (up.error) throw up.error;
+        receiptPath = await uploadReceipt(claimId, itemId, file);
       }
       const { error } = await db.from("claim_items").insert({
+        id: itemId,
         claim_id: claimId,
         expense_date: date,
         category_id: categoryId || null,
@@ -606,7 +601,7 @@ function AddItemForm({
         receipt_path: receiptPath,
       });
       if (error) {
-        if (receiptPath) await db.storage.from("receipts").remove([receiptPath]);
+        if (receiptPath) await deleteReceipts(claimId, [receiptPath]);
         throw error;
       }
     },
