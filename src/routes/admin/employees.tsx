@@ -1,17 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { KeyRound, ShieldCheck, ShieldOff, UserCheck, UserMinus, UserPlus } from "lucide-react";
+import { KeyRound, UserPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import {
-  EmptyState,
-  ListSurface,
-  PageHeader,
-  RibbonAction,
-  RibbonSeparator,
-} from "@/components/bc/page";
-import { Badge } from "@/components/ui/badge";
+import { EmptyState, ListSurface, PageHeader, RibbonAction } from "@/components/bc/page";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -74,22 +67,6 @@ function Users() {
     },
   });
 
-  const setRole = useMutation({
-    mutationFn: async (a: { userId: string; role: AppRole; enabled: boolean }) => {
-      const { error } = await db.rpc("set_user_role", {
-        p_user_id: a.userId,
-        p_role: a.role,
-        p_enabled: a.enabled,
-      });
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success("Role updated");
-      void qc.invalidateQueries({ queryKey: ["admin", "users"] });
-    },
-    onError: (e) => toast.error(errMsg(e)),
-  });
-
   const manage = useMutation({
     mutationFn: async (body: Record<string, string>) => {
       const { data, error } = await db.functions.invoke("manage-employee", { body });
@@ -121,50 +98,18 @@ function Users() {
   if (loading) return null;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
 
-  const rows = q.data ?? [];
+  // admin side accounts live on the Admins page; this list is employees only
+  const rows = (q.data ?? []).filter((u) => u.roles.includes("employee"));
   const sel = rows.find((u) => u.id === selectedId);
-  const act = (role: AppRole, enabled: boolean) =>
-    sel && setRole.mutate({ userId: sel.id, role, enabled });
 
   return (
     <>
-      <PageHeader title="Employees" subtitle="Add employees and choose what they can do">
+      <PageHeader title="Employees" subtitle="Add employees and reset their passwords">
         <RibbonAction icon={UserPlus} tone="primary" onClick={() => setDialog("add")}>
           Add employee
         </RibbonAction>
         <RibbonAction icon={KeyRound} disabled={!sel?.username} onClick={() => setDialog("reset")}>
           Reset password
-        </RibbonAction>
-        <RibbonSeparator />
-        <RibbonAction
-          icon={UserCheck}
-          disabled={!sel || sel.roles.includes("approver") || setRole.isPending}
-          onClick={() => act("approver", true)}
-        >
-          Make approver
-        </RibbonAction>
-        <RibbonAction
-          icon={UserMinus}
-          disabled={!sel || !sel.roles.includes("approver") || setRole.isPending}
-          onClick={() => act("approver", false)}
-        >
-          Remove approver
-        </RibbonAction>
-        <RibbonSeparator />
-        <RibbonAction
-          icon={ShieldCheck}
-          disabled={!sel || sel.roles.includes("admin") || setRole.isPending}
-          onClick={() => act("admin", true)}
-        >
-          Make admin
-        </RibbonAction>
-        <RibbonAction
-          icon={ShieldOff}
-          tone="danger"
-          disabled={!sel || !sel.roles.includes("admin") || setRole.isPending}
-          onClick={() => act("admin", false)}
-        >
-          Remove admin
         </RibbonAction>
       </PageHeader>
       <ListSurface>
@@ -176,7 +121,6 @@ function Users() {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Login ID</TableHead>
-                <TableHead>Roles</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -189,13 +133,6 @@ function Users() {
                 >
                   <TableCell>{u.full_name ?? "—"}</TableCell>
                   <TableCell>{u.username ? `${u.username}@${orgCode}` : u.email}</TableCell>
-                  <TableCell className="space-x-1">
-                    {u.roles.map((r) => (
-                      <Badge key={r} variant="secondary" className="rounded-sm capitalize">
-                        {r}
-                      </Badge>
-                    ))}
-                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

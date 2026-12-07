@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
   const admin = createClient(url, service);
   const { data: me } = await admin.from("profiles").select("org_id").eq("id", u.user.id).maybeSingle();
   const { data: role } = await admin
-    .from("user_roles").select("role").eq("user_id", u.user.id).eq("role", "admin").maybeSingle();
+    .from("user_roles").select("role").eq("user_id", u.user.id).in("role", ["admin", "super_admin"]).maybeSingle();
   if (!me?.org_id || !role) return reply({ error: "Only organisation admins can do this" }, 403);
 
   let body: Record<string, string>;
@@ -70,7 +70,11 @@ Deno.serve(async (req) => {
   if (body.action === "reset_password") {
     const { data: target } = await admin
       .from("profiles").select("org_id").eq("id", String(body.user_id ?? "")).maybeSingle();
-    if (!target || target.org_id !== me.org_id) return reply({ error: "Employee not found" }, 404);
+    const { data: trole } = await admin
+      .from("user_roles").select("role").eq("user_id", String(body.user_id ?? "")).maybeSingle();
+    // only employee accounts: an admin must never be able to reset another admin's password
+    if (!target || target.org_id !== me.org_id || trole?.role !== "employee")
+      return reply({ error: "Employee not found" }, 404);
     const { error } = await admin.auth.admin.updateUserById(String(body.user_id), { password });
     if (error) return reply({ error: error.message }, 400);
     return reply({ ok: true });

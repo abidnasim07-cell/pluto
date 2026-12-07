@@ -1,5 +1,4 @@
-import { Link } from "@tanstack/react-router";
-import { Building2, ChevronRight, LogOut, Monitor, Moon, Repeat, Sun } from "lucide-react";
+import { Building2, LogOut } from "lucide-react";
 
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -11,7 +10,7 @@ function initials(name: string): string {
 }
 
 export function MobileAccount() {
-  const { session, fullName, orgName, orgCode, isApprover, signOut } = useAuth();
+  const { session, fullName, orgName, orgCode, signOut } = useAuth();
   const email = session?.user.email ?? "";
   const loginId = email.endsWith(".pluto-login.app") ? `${email.split("@")[0]}@${orgCode}` : email;
 
@@ -31,15 +30,6 @@ export function MobileAccount() {
           </p>
         </div>
         <ListCard>
-          {isApprover && (
-            <Link to="/admin" className="flex items-center gap-3 px-4 py-3.5 active:bg-muted">
-              <Repeat className="size-5 text-muted-foreground" />
-              <span className="flex-1 text-[15px] font-medium text-foreground">
-                Organisation panel
-              </span>
-              <ChevronRight className="size-4 text-foreground/80" />
-            </Link>
-          )}
           <button
             type="button"
             onClick={() => void signOut()}
