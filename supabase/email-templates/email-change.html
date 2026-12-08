@@ -1,10 +1,20 @@
 <!doctype html>
-<html><body style="margin:0;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:12px;padding:32px">
-<tr><td style="font-size:20px;font-weight:700;padding-bottom:16px">Pluto</td></tr>
-<tr><td style="font-size:18px;font-weight:600;padding-bottom:12px">Confirm your new email</td></tr>
-<tr><td style="font-size:15px;line-height:1.6;padding-bottom:20px">Confirm that {{ .NewEmail }} should replace {{ .Email }} on your Pluto account.</td></tr>
-<tr><td style="padding-bottom:20px"><a href="{{ .ConfirmationURL }}" style="background:#18181b;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;display:inline-block">Confirm change</a></td></tr>
-<tr><td style="font-size:12px;color:#71717a;padding-top:12px">If you did not expect this email you can ignore it. Nothing will change.</td></tr>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"></head>
+<body style="margin:0;padding:0;background:#f8bd1d;font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,'Helvetica Neue',Arial,sans-serif;color:#0a0a0a">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8bd1d"><tr><td align="center" style="padding:32px 16px 40px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px">
+<tr><td style="padding:0 8px 24px">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr>
+<td width="40" height="40" align="center" valign="middle" style="background:#0a0a0a;border-radius:12px;color:#f8bd1d;font-size:22px;font-weight:700;line-height:40px">P</td>
+<td style="padding-left:10px;font-size:24px;font-weight:700;letter-spacing:-0.3px;color:#0a0a0a">Pluto</td>
+</tr></table></td></tr>
+<tr><td style="padding:0 8px;font-size:32px;font-weight:800;line-height:1.15;letter-spacing:-0.5px;color:#0a0a0a">Confirm new email</td></tr>
+<tr><td style="padding:6px 8px 0;font-size:14px;line-height:1.5;color:#262626">Keep your account details up to date.</td></tr>
+<tr><td style="padding-top:24px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:32px"><tr><td style="padding:32px">
+<p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#262626">Confirm that <strong>{{ .NewEmail }}</strong> should replace <strong>{{ .Email }}</strong> on your Pluto account.</p>
+<a href="{{ .ConfirmationURL }}" style="display:block;background:#0a0a0a;color:#ffffff;text-decoration:none;text-align:center;padding:15px 20px;border-radius:999px;font-size:15px;font-weight:600">Confirm change</a>
+<p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#737373">If you did not expect this email, you can safely ignore it. Nothing will change.</p>
+</td></tr></table></td></tr>
+<tr><td align="center" style="padding-top:20px;font-size:12px;color:#262626">Pluto expense reimbursement</td></tr>
 </table></td></tr></table></body></html>
