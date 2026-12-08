@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
 import { statusTone } from "@/lib/mobile";
 import {
   STATUS_LABEL,
-  claimRef,
+  docRef,
   formatDate,
   formatINR,
   type Claim,
@@ -72,7 +72,7 @@ export function ClaimRow({ claim }: { claim: Claim }) {
           {claim.title}
         </span>
         <span className="block truncate text-[13px] text-muted-foreground">
-          {claimRef(claim.claim_number)} · {formatDate(claim.submitted_at ?? claim.created_at)}
+          {docRef(claim)} · {formatDate(claim.submitted_at ?? claim.created_at)}
         </span>
       </span>
       <span className="flex flex-col items-end gap-1">

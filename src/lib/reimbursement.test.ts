@@ -103,7 +103,10 @@ describe("reimbursement helpers", () => {
   it("validates receipt files", () => {
     expect(validateReceiptFile({ size: 1000, type: "application/pdf" })).toBeNull();
     expect(validateReceiptFile({ size: 1000, type: "text/html" })).not.toBeNull();
-    expect(validateReceiptFile({ size: 6 * 1024 * 1024, type: "image/png" })).not.toBeNull();
+    expect(validateReceiptFile({ size: 6 * 1024 * 1024, type: "image/png" })).toBeNull();
+    expect(validateReceiptFile({ size: 11 * 1024 * 1024, type: "image/png" })).not.toBeNull();
+    // HEIC is converted to JPEG before upload, so the converted file is what gets checked
+    expect(validateReceiptFile({ size: 1000, type: "image/jpeg" })).toBeNull();
   });
 
   it("sanitises file names", () => {
@@ -128,5 +131,21 @@ describe("reimbursement helpers", () => {
     expect(isLoginId(" boss@example.com ")).toBe(false);
     expect(isLoginId("abid")).toBe(false);
     expect(isLoginId("abid@")).toBe(false);
+  });
+});
+
+describe("document numbers", () => {
+  it("shows Draft until a claim has an RC, and PRC once posted", async () => {
+    const { claimRef, docRef, postedRef, docSearchText } = await import("@/lib/reimbursement");
+    expect(claimRef(null)).toBe("Draft");
+    expect(claimRef(7)).toBe("RC-0007");
+    expect(postedRef(3)).toBe("PRC-0003");
+    expect(docRef({ claim_number: null })).toBe("Draft");
+    expect(docRef({ claim_number: 7 })).toBe("RC-0007");
+    expect(docRef({ claim_number: 7, posted_number: 3 })).toBe("PRC-0003");
+    // older claims have no PRC and keep showing their RC
+    expect(docRef({ claim_number: 12, posted_number: null })).toBe("RC-0012");
+    expect(docSearchText({ claim_number: 7, posted_number: 3 })).toContain("rc-0007");
+    expect(docSearchText({ claim_number: 7, posted_number: 3 })).toContain("prc-0003");
   });
 });

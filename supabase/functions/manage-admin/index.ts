@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
     const password = String(body.password ?? "");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply({ error: "Enter a valid email" }, 400);
     if (fullName.length < 2) return reply({ error: "Enter the admin's full name" }, 400);
-    if (password.length < 6) return reply({ error: "Password must be at least 6 characters" }, 400);
+    if (password.length < 8) return reply({ error: "Password must be at least 8 characters" }, 400);
 
     const { data: created, error } = await admin.auth.admin.createUser({
       email, password, email_confirm: true, user_metadata: { full_name: fullName },
@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
 
   if (body.action === "reset_password") {
     const password = String(body.password ?? "");
-    if (password.length < 6) return reply({ error: "Password must be at least 6 characters" }, 400);
+    if (password.length < 8) return reply({ error: "Password must be at least 8 characters" }, 400);
     if (!(await targetAdmin(String(body.user_id ?? "")))) return reply({ error: "Admin not found" }, 404);
     const { error } = await admin.auth.admin.updateUserById(String(body.user_id), { password });
     if (error) return reply({ error: error.message }, 400);

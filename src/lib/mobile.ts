@@ -32,30 +32,52 @@ export function haptic(ms = 10): void {
   }
 }
 
+const MAX_EDGE = 2000;
+
+/** Decodes at a reduced size where the browser can, so a 12 to 48 megapixel photo never sits in memory in full. */
+async function decodeSmall(file: Blob): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(file, {
+      resizeWidth: 1600,
+      resizeQuality: "medium",
+      imageOrientation: "from-image",
+    });
+  } catch {
+    return await createImageBitmap(file);
+  }
+}
+
 /**
- * Shrinks a phone photo before upload (long edge 1600px, JPEG) so a receipt goes up in a second on
- * a weak connection. PDFs and small files are returned unchanged.
+ * Shrinks a phone photo before upload (long edge 2000px, JPEG) so a receipt goes up in a second.
+ * PDFs and small files are returned unchanged. Big photos are decoded at a reduced size: decoding the
+ * full picture is what makes some phones run out of memory and restart the browser.
  */
 export async function compressImage(file: File): Promise<File> {
   if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
   if (file.size < 250 * 1024) return file;
+  let canvas: HTMLCanvasElement | null = null;
   try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const bitmap = await decodeSmall(file);
+    const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
     const w = Math.round(bitmap.width * scale);
     const h = Math.round(bitmap.height * scale);
-    const canvas = document.createElement("canvas");
+    canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext("2d");
     if (!ctx) return file;
     ctx.drawImage(bitmap, 0, 0, w, h);
     bitmap.close?.();
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.8));
+    const blob = await new Promise<Blob | null>((res) => canvas!.toBlob(res, "image/jpeg", 0.8));
     if (!blob || blob.size >= file.size) return file;
     return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
   } catch {
     return file;
+  } finally {
+    if (canvas) {
+      canvas.width = 0; // hands the pixel memory back right away
+      canvas.height = 0;
+    }
   }
 }
 

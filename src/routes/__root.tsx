@@ -133,9 +133,21 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   useEffect(() => {
-    // lets the phone app open offline; skipped in dev where cached files would hide edits
-    if (import.meta.env.PROD && "serviceWorker" in navigator) {
-      void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    // The app no longer works offline. Remove the offline service worker and its cache that
+    // earlier versions installed, so nobody keeps seeing old pages.
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker
+        .getRegistrations()
+        .then((list) => Promise.all(list.map((r) => r.unregister())))
+        .catch(() => undefined);
+    }
+    if ("caches" in window) {
+      void caches
+        .keys()
+        .then((keys) =>
+          Promise.all(keys.filter((k) => k.startsWith("pluto-")).map((k) => caches.delete(k))),
+        )
+        .catch(() => undefined);
     }
   }, []);
 

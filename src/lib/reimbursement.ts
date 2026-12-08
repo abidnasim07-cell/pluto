@@ -33,7 +33,10 @@ export interface Category {
 
 export interface Claim {
   id: string;
-  claim_number: number;
+  /** RC number: given by the server when the claim is submitted, so a draft has none. */
+  claim_number: number | null;
+  /** PRC number: given when the claim is approved (by hand or automatically). Older claims have none. */
+  posted_number?: number | null;
   user_id: string;
   title: string;
   description: string | null;
@@ -76,7 +79,7 @@ export interface ClaimEvent {
 
 /** Items at or above this amount must carry a receipt before the claim can be submitted. */
 export const RECEIPT_THRESHOLD = 500;
-export const MAX_RECEIPT_BYTES = 5 * 1024 * 1024;
+export const MAX_RECEIPT_BYTES = 10 * 1024 * 1024; // Cloudinary accepts up to 10 MB
 export const RECEIPT_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
 
 export const STATUS_LABEL: Record<ClaimStatus, string> = {
@@ -87,8 +90,30 @@ export const STATUS_LABEL: Record<ClaimStatus, string> = {
   paid: "Paid",
 };
 
-export function claimRef(claimNumber: number): string {
-  return `RC-${String(claimNumber).padStart(4, "0")}`;
+/** RC-0001, or "Draft" while the claim has not been submitted yet. */
+export function claimRef(claimNumber: number | null | undefined): string {
+  return claimNumber ? `RC-${String(claimNumber).padStart(4, "0")}` : "Draft";
+}
+
+/** PRC-0001: the posted document, given when a claim is approved. */
+export function postedRef(postedNumber: number): string {
+  return `PRC-${String(postedNumber).padStart(4, "0")}`;
+}
+
+/** The number to show for a claim: PRC once posted, otherwise its RC, otherwise "Draft". */
+export function docRef(c: {
+  claim_number: number | null | undefined;
+  posted_number?: number | null | undefined;
+}): string {
+  return c.posted_number ? postedRef(c.posted_number) : claimRef(c.claim_number);
+}
+
+/** Text to search a claim by: both numbers. */
+export function docSearchText(c: {
+  claim_number: number | null | undefined;
+  posted_number?: number | null | undefined;
+}): string {
+  return `${claimRef(c.claim_number)} ${c.posted_number ? postedRef(c.posted_number) : ""}`.toLowerCase();
 }
 
 const inr = new Intl.NumberFormat("en-IN", {
@@ -171,8 +196,9 @@ export function checkSubmittable(
 }
 
 export function validateReceiptFile(file: { size: number; type: string }): string | null {
-  if (!RECEIPT_TYPES.includes(file.type)) return "Receipts must be a JPG, PNG, WebP or PDF file.";
-  if (file.size > MAX_RECEIPT_BYTES) return "Receipts must be 5 MB or smaller.";
+  if (!RECEIPT_TYPES.includes(file.type))
+    return "Receipts must be a JPG, PNG, WebP, HEIC or PDF file.";
+  if (file.size > MAX_RECEIPT_BYTES) return "Receipts must be 10 MB or smaller.";
   return null;
 }
 

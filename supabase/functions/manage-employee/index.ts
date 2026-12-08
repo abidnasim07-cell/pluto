@@ -38,7 +38,9 @@ Deno.serve(async (req) => {
   let body: Record<string, string>;
   try { body = await req.json(); } catch { return reply({ error: "Bad request" }, 400); }
   const password = String(body.password ?? "");
-  if (password.length < 6) return reply({ error: "Password must be at least 6 characters" }, 400);
+  const needsPassword = body.action === "create" || body.action === "reset_password";
+  if (needsPassword && password.length < 8)
+    return reply({ error: "Password must be at least 8 characters" }, 400);
 
   if (body.action === "create") {
     const username = String(body.username ?? "").trim().toLowerCase();
@@ -77,6 +79,19 @@ Deno.serve(async (req) => {
       return reply({ error: "Employee not found" }, 404);
     const { error } = await admin.auth.admin.updateUserById(String(body.user_id), { password });
     if (error) return reply({ error: error.message }, 400);
+    return reply({ ok: true });
+  }
+
+  if (body.action === "deactivate" || body.action === "reactivate") {
+    const id = String(body.user_id ?? "");
+    const { data: target } = await admin.from("profiles").select("org_id").eq("id", id).maybeSingle();
+    const { data: trole } = await admin.from("user_roles").select("role").eq("user_id", id).maybeSingle();
+    if (!target || target.org_id !== me.org_id || trole?.role !== "employee")
+      return reply({ error: "Employee not found" }, 404);
+    const off = body.action === "deactivate";
+    const { error } = await admin.auth.admin.updateUserById(id, { ban_duration: off ? "876000h" : "none" });
+    if (error) return reply({ error: error.message }, 400);
+    await admin.from("profiles").update({ deactivated_at: off ? new Date().toISOString() : null }).eq("id", id);
     return reply({ ok: true });
   }
 

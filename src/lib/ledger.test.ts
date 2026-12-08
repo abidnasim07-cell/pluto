@@ -95,3 +95,21 @@ describe("ledger", () => {
     expect(csv.split("\n")[1]).toContain("1000.10,1000.10");
   });
 });
+
+describe("ledger document numbers", () => {
+  it("uses the PRC for newly approved claims and the RC for older ones", () => {
+    const l = buildLedger(
+      [
+        appr({ id: "old", claim_number: 4, created_at: "2026-12-01T10:00:00Z" }),
+        appr({
+          id: "new",
+          claim_number: 9,
+          posted_number: 2,
+          created_at: "2026-12-02T10:00:00Z",
+        }),
+      ],
+      [],
+    );
+    expect(l.map((e) => e.documentNo)).toEqual(["RC-0004", "PRC-0002"]);
+  });
+});

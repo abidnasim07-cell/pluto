@@ -2,9 +2,7 @@ import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { Home, ListChecks, Plus, User, Wallet } from "lucide-react";
 
 import { NotificationLive } from "@/components/notification-bell";
-import { OfflineBanner } from "@/components/mobile/offline-banner";
 import { useAuth } from "@/lib/auth";
-import { useOfflineSync } from "@/lib/expense-queue";
 import { haptic } from "@/lib/mobile";
 import { cn } from "@/lib/utils";
 
@@ -15,14 +13,11 @@ const pill =
 
 /** App-style frame for phones: content area plus a bottom tab bar with a raised Add button. */
 export function MobileShell() {
-  const { userId } = useAuth();
-  useOfflineSync(userId);
   const path = useRouterState({ select: (s) => s.location.pathname });
   const immersive = path === "/app/new";
   return (
     <div className="min-h-dvh bg-bc-page text-foreground antialiased [-webkit-tap-highlight-color:transparent]">
       <NotificationLive />
-      <OfflineBanner />
       <main className={cn(!immersive && "pb-[calc(env(safe-area-inset-bottom)+5.5rem)]")}>
         <Outlet />
       </main>

@@ -82,6 +82,12 @@ function Admins() {
 
   const manage = useMutation({
     mutationFn: async (body: Record<string, string>) => {
+      // Changing your own password needs no edge function: you are already signed in.
+      if (body["action"] === "reset_password" && body["user_id"] === userId) {
+        const { error: selfErr } = await db.auth.updateUser({ password: body["password"] ?? "" });
+        if (selfErr) throw selfErr;
+        return;
+      }
       const { error } = await db.functions.invoke("manage-admin", { body });
       if (error) {
         const ctx = (error as { context?: Response }).context;
@@ -115,6 +121,7 @@ function Admins() {
   const rows = q.data ?? [];
   const sel = rows.find((u) => u.id === selectedId);
   const canChange = !!sel && sel.role === "admin" && sel.id !== userId;
+  const canReset = !!sel && (sel.id === userId || sel.role === "admin");
 
   return (
     <>
@@ -122,7 +129,12 @@ function Admins() {
         <RibbonAction icon={ShieldPlus} tone="primary" onClick={() => setDialog("add")}>
           Add admin
         </RibbonAction>
-        <RibbonAction icon={KeyRound} disabled={!canChange} onClick={() => setDialog("reset")}>
+        <RibbonAction
+          icon={KeyRound}
+          disabled={!canReset}
+          title={canReset ? undefined : "Select an admin in the list first"}
+          onClick={() => setDialog("reset")}
+        >
           Reset password
         </RibbonAction>
         <RibbonSeparator />
@@ -130,6 +142,7 @@ function Admins() {
           icon={UserMinus}
           tone="danger"
           disabled={!canChange}
+          title={canChange ? undefined : "Select an admin (not yourself) first"}
           onClick={() => setDialog("remove")}
         >
           Remove admin
@@ -194,7 +207,9 @@ function Admins() {
                 {dialog === "add"
                   ? "An admin signs in with this email and password and can approve claims, record payments and see reports. Admin accounts are separate from employee accounts."
                   : dialog === "reset"
-                    ? `New password for ${sel?.full_name ?? "this admin"}.`
+                    ? sel?.id === userId
+                      ? "Choose a new password for your own account."
+                      : `New password for ${sel?.full_name ?? "this admin"}.`
                     : `${sel?.full_name ?? "This admin"} will no longer be able to sign in. Claims they approved keep their name.`}
               </DialogDescription>
             </DialogHeader>
@@ -229,7 +244,7 @@ function Admins() {
                   id="adm-pass"
                   type="text"
                   autoComplete="off"
-                  minLength={6}
+                  minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
