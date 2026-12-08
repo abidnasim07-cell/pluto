@@ -39,7 +39,7 @@ Both are gapless per organisation (`doc_counters`, `next_doc_number`).
 
 ## Before go-live checklist (dashboard only)
 1. Supabase, Auth: disable public sign-ups, set minimum password length to 8, enable leaked-password protection (Pro plan).
-2. Supabase, Auth: set up custom SMTP if admins use email resets.
+2. Supabase, Auth: set up custom SMTP and paste the templates from `supabase/email-templates/` (needed for admin "Forgot password" codes).
 3. Backups: Supabase Pro daily backups, or a scheduled `pg_dump`.
 4. Vercel: use a Pro/commercial plan for company use.
 5. Add error monitoring (e.g. Sentry) and delete test data (empty org, test accounts).

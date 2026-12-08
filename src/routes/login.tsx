@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { ForgotPassword } from "@/components/forgot-password";
 import { AuthShell, authButton, authInput } from "@/components/auth-shell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,7 +29,7 @@ const ALLOW_REGISTRATION = import.meta.env["VITE_ALLOW_REGISTRATION"] === "true"
 function LoginPage() {
   const navigate = useNavigate();
   const { session, loading, orgId, isApprover } = useAuth();
-  const [mode, setMode] = useState<"signin" | "register">("signin");
+  const [mode, setMode] = useState<"signin" | "register" | "forgot">("signin");
   const [fullName, setFullName] = useState("");
   const [orgName, setOrgName] = useState("");
   const [orgCode, setOrgCode] = useState("");
@@ -84,6 +85,14 @@ function LoginPage() {
   }
 
   const register = mode === "register";
+
+  if (mode === "forgot") {
+    return (
+      <AuthShell title="Reset password" subtitle="Admin accounts only.">
+        <ForgotPassword onBack={() => setMode("signin")} />
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell
@@ -174,6 +183,15 @@ function LoginPage() {
         <Button type="submit" className={authButton} disabled={busy}>
           {busy ? "Please wait…" : register ? "Create organisation" : "Sign in"}
         </Button>
+        {!register && (
+          <button
+            type="button"
+            className="block w-full text-center text-sm underline underline-offset-4"
+            onClick={() => setMode("forgot")}
+          >
+            Forgot password? (admins)
+          </button>
+        )}
       </form>
     </AuthShell>
   );
