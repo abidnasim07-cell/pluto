@@ -11,11 +11,13 @@ export function AuthShell({
   subtitle,
   children,
   footer,
+  topRight,
 }: {
   title: string;
   subtitle?: string | undefined;
   children: ReactNode;
   footer?: ReactNode;
+  topRight?: ReactNode;
 }) {
   return (
     <main className="relative flex min-h-dvh flex-col items-center overflow-hidden bg-bc-accent px-4 pb-10 pt-[calc(env(safe-area-inset-top)+2rem)] sm:justify-center">
@@ -23,6 +25,11 @@ export function AuthShell({
       <div className="pointer-events-none absolute -bottom-32 -left-20 size-80 rounded-full bg-white/25" />
       <div className="pointer-events-none absolute right-10 top-1/2 size-24 rounded-full bg-black/5" />
 
+      {topRight && (
+        <div className="absolute right-4 top-[calc(env(safe-area-inset-top)+1rem)] z-20">
+          {topRight}
+        </div>
+      )}
       <div className="relative z-10 w-full max-w-md">
         <div className="mb-6 flex items-center gap-2.5 px-2 text-neutral-950">
           <span className="grid size-10 place-items-center rounded-xl bg-neutral-950 text-xl font-bold text-bc-accent">

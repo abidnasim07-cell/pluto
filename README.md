@@ -22,7 +22,6 @@ Both are gapless per organisation (`doc_counters`, `next_doc_number`).
 
 ## Environment variables (Vercel)
 - `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`: Supabase project keys.
-- `VITE_ALLOW_REGISTRATION`: leave unset. Set to `true` only to show "Register a new organisation" on the login page.
 
 ## Supabase edge function secrets
 - `CLOUDINARY_API_SECRET` (required). `CLOUDINARY_API_KEY` is optional (default is baked in).
@@ -34,7 +33,7 @@ Both are gapless per organisation (`doc_counters`, `next_doc_number`).
 ## Everyday operations
 - **Add / reset / deactivate an employee:** Admin panel, Employees page. Deactivated users cannot sign in; their claims stay.
 - **Add or remove an admin:** super admin only, Admins page.
-- **Create a new organisation:** `update app_settings set value='true' where key='allow_org_creation';` register, then set it back to `'false'`.
+- **Create a new organisation:** `update app_settings set value='true' where key='allow_org_creation';` use "Create new organisation" (top right of the login page), then set it back to `'false'`.
 - **Receipts:** private on Cloudinary, opened through short-lived signed links. Old Supabase-storage receipts still open.
 
 ## Before go-live checklist (dashboard only)

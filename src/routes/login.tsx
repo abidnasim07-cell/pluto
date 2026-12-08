@@ -23,8 +23,17 @@ export const Route = createFileRoute("/login")({
   component: LoginPage,
 });
 
-// Internal tool: organisations are created by the owner, not by visitors.
-const ALLOW_REGISTRATION = import.meta.env["VITE_ALLOW_REGISTRATION"] === "true";
+/** Turns Supabase sign-in errors into something a person can act on. */
+function signInMessage(err: unknown): string {
+  const m = errMsg(err).toLowerCase();
+  if (m.includes("banned") || m.includes("deactivated"))
+    return "This account is deactivated. Ask your admin.";
+  if (m.includes("invalid login") || m.includes("invalid credentials"))
+    return "Wrong password. Check your login ID and password and try again.";
+  if (m.includes("rate limit") || m.includes("too many"))
+    return "Too many attempts. Wait a minute and try again.";
+  return errMsg(err);
+}
 
 function LoginPage() {
   const navigate = useNavigate();
@@ -36,6 +45,7 @@ function LoginPage() {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [signInError, setSignInError] = useState("");
 
   useEffect(() => {
     if (session && !loading)
@@ -45,6 +55,7 @@ function LoginPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
+    setSignInError("");
     try {
       if (mode === "signin") {
         let email = login.trim();
@@ -54,7 +65,10 @@ function LoginPage() {
           email = (resolved as string | null) ?? "unknown@pluto-login.app";
         }
         const { error } = await db.auth.signInWithPassword({ email, password });
-        if (error) throw error;
+        if (error) {
+          setSignInError(signInMessage(error));
+          return;
+        }
       } else {
         const code = normalizeOrgCode(orgCode);
         if (!/^[a-z0-9]{2,20}$/.test(code))
@@ -102,16 +116,17 @@ function LoginPage() {
           ? "You become the admin and create the employee accounts."
           : "Employees: use the login ID your admin gave you, like abid@dpsv."
       }
-      footer={
-        !ALLOW_REGISTRATION && !register ? null : (
-          <button
-            type="button"
-            className="font-semibold underline underline-offset-4"
-            onClick={() => setMode(register ? "signin" : "register")}
-          >
-            {register ? "Already have an account? Sign in" : "Register a new organisation"}
-          </button>
-        )
+      topRight={
+        <button
+          type="button"
+          className="rounded-full bg-neutral-950 px-4 py-2 text-[13px] font-semibold text-white shadow-sm"
+          onClick={() => {
+            setSignInError("");
+            setMode(register ? "signin" : "register");
+          }}
+        >
+          {register ? "Sign in" : "Create new organisation"}
+        </button>
       }
     >
       <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
@@ -176,13 +191,24 @@ function LoginPage() {
             minLength={register ? 8 : undefined}
             className={authInput}
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setSignInError("");
+            }}
             required
           />
         </div>
         <Button type="submit" className={authButton} disabled={busy}>
           {busy ? "Please wait…" : register ? "Create organisation" : "Sign in"}
         </Button>
+        {signInError && !register && (
+          <p
+            role="alert"
+            className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+          >
+            {signInError}
+          </p>
+        )}
         {!register && (
           <button
             type="button"

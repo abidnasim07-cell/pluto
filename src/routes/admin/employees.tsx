@@ -114,7 +114,12 @@ function Users() {
         <RibbonAction icon={UserPlus} tone="primary" onClick={() => setDialog("add")}>
           Add employee
         </RibbonAction>
-        <RibbonAction icon={KeyRound} disabled={!sel?.username} onClick={() => setDialog("reset")}>
+        <RibbonAction
+          icon={KeyRound}
+          disabled={!sel?.username}
+          title={sel?.username ? undefined : "Select an employee in the list first"}
+          onClick={() => setDialog("reset")}
+        >
           Reset password
         </RibbonAction>
         {sel?.deactivated_at ? (
