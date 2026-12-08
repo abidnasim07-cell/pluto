@@ -103,7 +103,10 @@ describe("reimbursement helpers", () => {
   it("validates receipt files", () => {
     expect(validateReceiptFile({ size: 1000, type: "application/pdf" })).toBeNull();
     expect(validateReceiptFile({ size: 1000, type: "text/html" })).not.toBeNull();
-    expect(validateReceiptFile({ size: 6 * 1024 * 1024, type: "image/png" })).not.toBeNull();
+    expect(validateReceiptFile({ size: 6 * 1024 * 1024, type: "image/png" })).toBeNull();
+    expect(validateReceiptFile({ size: 11 * 1024 * 1024, type: "image/png" })).not.toBeNull();
+    // HEIC is converted to JPEG before upload, so the converted file is what gets checked
+    expect(validateReceiptFile({ size: 1000, type: "image/jpeg" })).toBeNull();
   });
 
   it("sanitises file names", () => {
