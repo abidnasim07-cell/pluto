@@ -9,7 +9,7 @@ import { useCategories } from "@/lib/queries";
 import { openReceipt as openReceiptFile } from "@/lib/receipts";
 import {
   STATUS_LABEL,
-  claimRef,
+  docRef,
   db,
   formatDate,
   formatINR,
@@ -136,7 +136,7 @@ export function MobileClaim({ id }: { id: string }) {
   return (
     <>
       <ScreenHeader
-        title={claimRef(claim.claim_number)}
+        title={docRef(claim)}
         back="/app/claims"
         right={<StatusChip status={claim.status} />}
       />

@@ -14,7 +14,14 @@ import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
 import { downloadCsv } from "@/lib/export";
 import { useAllClaims } from "@/lib/queries";
-import { STATUS_LABEL, claimRef, personName, type ClaimStatus } from "@/lib/reimbursement";
+import {
+  STATUS_LABEL,
+  claimRef,
+  docSearchText,
+  personName,
+  postedRef,
+  type ClaimStatus,
+} from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/admin/claims/")({
   head: () => ({ meta: [{ title: "All claims — Pluto" }] }),
@@ -45,7 +52,7 @@ function AllClaims() {
     return (
       !q ||
       c.title.toLowerCase().includes(q) ||
-      claimRef(c.claim_number).toLowerCase().includes(q) ||
+      docSearchText(c).includes(q) ||
       personName(c.profiles).toLowerCase().includes(q)
     );
   });
@@ -60,9 +67,19 @@ function AllClaims() {
           disabled={shown.length === 0}
           onClick={() =>
             downloadCsv("claims", [
-              ["No.", "Employee", "Description", "Status", "Submitted", "Amount (INR)", "Paid on"],
+              [
+                "RC no.",
+                "PRC no.",
+                "Employee",
+                "Description",
+                "Status",
+                "Submitted",
+                "Amount (INR)",
+                "Paid on",
+              ],
               ...shown.map((c) => [
                 claimRef(c.claim_number),
+                c.posted_number ? postedRef(c.posted_number) : "",
                 personName(c.profiles),
                 c.title,
                 STATUS_LABEL[c.status],

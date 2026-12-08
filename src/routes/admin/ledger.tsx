@@ -56,7 +56,7 @@ function LedgerPage() {
       const { data, error } = await db
         .from("claim_events")
         .select(
-          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, title, total_amount, user_id, auto_approved, profiles!claims_user_id_fkey(full_name, email))",
+          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, posted_number, title, total_amount, user_id, auto_approved, profiles!claims_user_id_fkey(full_name, email))",
         )
         .eq("to_status", "approved")
         .order("created_at", { ascending: true });
@@ -69,6 +69,7 @@ function LedgerPage() {
           actor: personName(r.profiles),
           claim_id: r.claim_id,
           claim_number: r.claims!.claim_number,
+          posted_number: r.claims!.posted_number ?? null,
           title: r.claims!.title,
           employee_id: r.claims!.user_id,
           employee: personName(r.claims!.profiles),

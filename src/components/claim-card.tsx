@@ -43,6 +43,7 @@ import {
   checkSubmittable,
   effectiveThreshold,
   claimRef,
+  docRef,
   db,
   errMsg,
   formatDate,
@@ -174,11 +175,12 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   return (
     <>
       <PageHeader
-        title={`${claimRef(claim.claim_number)} · ${claim.title}`}
+        title={`${docRef(claim)} · ${claim.title}`}
         subtitle={
-          isOwner
+          (isOwner
             ? `Your claim, created ${formatDate(claim.created_at)}`
-            : `Claim by ${personName(claim.profiles)}, created ${formatDate(claim.created_at)}`
+            : `Claim by ${personName(claim.profiles)}, created ${formatDate(claim.created_at)}`) +
+          (claim.posted_number ? ` · Posted from ${claimRef(claim.claim_number)}` : "")
         }
         right={<StatusBadge status={claim.status} />}
       >

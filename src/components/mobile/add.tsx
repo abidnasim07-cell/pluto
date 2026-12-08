@@ -430,7 +430,7 @@ function QueuedDone({
       <h1 className="mt-6 text-[26px] font-bold text-foreground">{formatINR(amount)} saved</h1>
       <p className="mt-1 max-w-xs text-[15px] text-muted-foreground">
         No connection right now. It is safe on this phone and uploads by itself when you are back
-        online.
+        online. Your claim number is given then.
       </p>
       <div className="mt-10 w-full max-w-sm space-y-3">
         <button

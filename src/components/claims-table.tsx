@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/table";
 import {
   claimRef,
+  docRef,
   formatDate,
   formatINR,
   personName,
@@ -115,8 +116,13 @@ export function ClaimsTable({
                 onClick={(e) => e.stopPropagation()}
                 className="font-mono text-xs text-primary underline-offset-2 hover:underline"
               >
-                {claimRef(c.claim_number)}
+                {docRef(c)}
               </Link>
+              {c.posted_number ? (
+                <div className="font-mono text-[10px] text-muted-foreground">
+                  {claimRef(c.claim_number)}
+                </div>
+              ) : null}
             </TableCell>
             {showEmployee && (
               <TableCell>

@@ -15,7 +15,7 @@ import { MobileClaims } from "@/components/mobile/claims";
 import { useAuth } from "@/lib/auth";
 import { useIsMobile } from "@/lib/mobile";
 import { useCreateClaim, useMyClaims } from "@/lib/queries";
-import { STATUS_LABEL, claimRef, type ClaimStatus } from "@/lib/reimbursement";
+import { STATUS_LABEL, docSearchText, type ClaimStatus } from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/app/claims/")({
   head: () => ({ meta: [{ title: "Claims — Pluto" }] }),
@@ -45,9 +45,7 @@ function DesktopClaims() {
   const shown = list.filter((c) => {
     if (view !== "all" && c.status !== view) return false;
     const q = filter.trim().toLowerCase();
-    return (
-      !q || c.title.toLowerCase().includes(q) || claimRef(c.claim_number).toLowerCase().includes(q)
-    );
+    return !q || c.title.toLowerCase().includes(q) || docSearchText(c).includes(q);
   });
 
   const statuses: ClaimStatus[] = ["draft", "submitted", "approved", "rejected", "paid"];

@@ -1,4 +1,4 @@
-import { sumAmounts } from "@/lib/reimbursement";
+import { claimRef, postedRef, sumAmounts } from "@/lib/reimbursement";
 
 /** An approval of a claim: this is what debits the ledger. */
 export interface LedgerApproval {
@@ -6,7 +6,9 @@ export interface LedgerApproval {
   created_at: string;
   actor: string;
   claim_id: string;
-  claim_number: number;
+  claim_number: number | null;
+  /** PRC number given on approval. Claims approved before PRC existed have none. */
+  posted_number?: number | null;
   title: string;
   employee_id: string;
   employee: string;
@@ -36,7 +38,7 @@ export interface LedgerEntry {
   entryNo: number;
   date: string;
   type: LedgerType;
-  /** RC-0001 for an approved claim, PAY-0001 for a payment. */
+  /** PRC-0001 for a claim approved with a PRC (older ones show their RC), PAY-0001 for a payment. */
   documentNo: string;
   claimId: string | null;
   description: string;
@@ -65,11 +67,11 @@ export function buildLedger(approvals: LedgerApproval[], payments: LedgerPayment
   const rows: Row[] = [
     ...approvals.map<Row>((a) => ({
       at: a.created_at,
-      seq: a.claim_number,
+      seq: a.posted_number ?? a.claim_number ?? 0,
       entry: {
         date: a.created_at,
         type: "approved",
-        documentNo: `RC-${String(a.claim_number).padStart(4, "0")}`,
+        documentNo: a.posted_number ? postedRef(a.posted_number) : claimRef(a.claim_number),
         claimId: a.claim_id,
         description: a.title,
         employeeId: a.employee_id,
