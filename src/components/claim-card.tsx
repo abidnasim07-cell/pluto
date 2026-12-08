@@ -610,7 +610,7 @@ function AddItemForm({
   const add = useMutation({
     mutationFn: async () => {
       const value = parseAmount(amount);
-      if (value === null) throw new Error("Enter a valid amount, for example 1250 or 1250.50");
+      if (value === null) throw new Error("Enter a valid amount");
       if (date > today) throw new Error("The expense date cannot be in the future");
       if (!description.trim()) throw new Error("Describe the expense");
       const cap = categoryCap(categoryId, categories);

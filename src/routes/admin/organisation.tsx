@@ -69,8 +69,7 @@ function OrganisationPage() {
     mutationFn: async () => {
       const receipt = parseMoney(receiptAt);
       const auto = parseMoney(autoUpTo);
-      if (receipt === null || auto === null)
-        throw new Error("Enter amounts as numbers, for example 500");
+      if (receipt === null || auto === null) throw new Error("Enter amounts as numbers");
       const { error } = await db.rpc("update_org_policies", {
         p_receipt_threshold: receipt,
         p_auto_approve_limit: auto,
@@ -172,10 +171,9 @@ function OrganisationPage() {
         </FastTab>
         <FastTab title="Employee sign-in">
           <p className="text-[13px] text-muted-foreground">
-            Employees sign in as <b>name@{orgCode}</b>, for example <b>abid@{orgCode}</b>, with the
-            password you set when you add them under Employees. If you change the code, employees
-            use the new one from then on; their passwords stay the same. They can only submit and
-            track their own expenses.
+            Employees sign in as <b>name@{orgCode}</b> with the password you set when you add them
+            under Employees. If you change the code, employees use the new one from then on; their
+            passwords stay the same. They can only submit and track their own expenses.
           </p>
         </FastTab>
       </div>

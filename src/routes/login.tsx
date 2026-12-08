@@ -114,7 +114,7 @@ function LoginPage() {
       subtitle={
         register
           ? "You become the admin and create the employee accounts."
-          : "Employees: use the login ID your admin gave you, like abid@dpsv."
+          : "Employees: use the login ID your admin gave you, (login name and organisation code)."
       }
       topRight={
         <button
@@ -159,7 +159,6 @@ function LoginPage() {
                 id="code"
                 value={orgCode}
                 onChange={(e) => setOrgCode(e.target.value)}
-                placeholder="dpsv"
                 className={`${authInput} lowercase`}
                 required
               />

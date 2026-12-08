@@ -107,7 +107,6 @@ function Onboarding() {
             className={authInput}
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="dpsv"
             required
           />
         </div>
