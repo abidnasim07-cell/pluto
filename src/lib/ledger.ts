@@ -15,6 +15,10 @@ export interface LedgerApproval {
   amount: number;
   /** True when the system approved the claim because it was within the organisation limit. */
   auto_approved?: boolean;
+  /** Expense date of the claim (latest of its items): this is the posting date. */
+  expense_date?: string | null;
+  /** When the claim was submitted. */
+  submitted_at?: string | null;
 }
 
 /** A payment made to an employee (not to one claim): this is what credits the ledger. */
@@ -36,6 +40,7 @@ export type LedgerType = "approved" | "payment";
 
 export interface LedgerEntry {
   entryNo: number;
+  /** Posting date: the expense date for a claim, the day the money was sent for a payment. */
   date: string;
   type: LedgerType;
   /** PRC-0001 for a claim approved with a PRC (older ones show their RC), PAY-0001 for a payment. */
@@ -50,6 +55,10 @@ export interface LedgerEntry {
   reference: string | null;
   debit: number;
   credit: number;
+  /** When the claim was submitted (with time). Empty for payments. */
+  submittedAt: string | null;
+  /** When the claim was approved (with time). Empty for payments. */
+  approvedAt: string | null;
   /** Running balance after this entry: debits minus credits, i.e. approved but not yet paid. */
   balance: number;
 }
@@ -69,7 +78,7 @@ export function buildLedger(approvals: LedgerApproval[], payments: LedgerPayment
       at: a.created_at,
       seq: a.posted_number ?? a.claim_number ?? 0,
       entry: {
-        date: a.created_at,
+        date: a.expense_date || a.created_at,
         type: "approved",
         documentNo: a.posted_number ? postedRef(a.posted_number) : claimRef(a.claim_number),
         claimId: a.claim_id,
@@ -78,6 +87,8 @@ export function buildLedger(approvals: LedgerApproval[], payments: LedgerPayment
         employee: a.employee,
         postedBy: a.actor,
         approvedBy: a.auto_approved ? "Auto approve" : a.actor,
+        submittedAt: a.submitted_at ?? null,
+        approvedAt: a.created_at,
         reference: null,
         debit: a.amount,
         credit: 0,
@@ -96,6 +107,8 @@ export function buildLedger(approvals: LedgerApproval[], payments: LedgerPayment
         employee: p.employee,
         postedBy: p.actor,
         approvedBy: "",
+        submittedAt: null,
+        approvedAt: null,
         reference: p.reference,
         debit: 0,
         credit: p.amount,
@@ -164,6 +177,8 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
     "Amount",
     "Balance",
     "Posted By",
+    "Submission Date",
+    "Approval Date",
   ];
   const lines = entries.map((e) =>
     [
@@ -178,6 +193,8 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
       (e.debit - e.credit).toFixed(2),
       e.balance.toFixed(2),
       e.postedBy,
+      e.submittedAt ?? "",
+      e.approvedAt ?? "",
     ]
       .map(csvCell)
       .join(","),

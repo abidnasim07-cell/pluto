@@ -102,7 +102,7 @@ function LoginPage() {
 
   if (mode === "forgot") {
     return (
-      <AuthShell title="Reset password" subtitle="Admin accounts only.">
+      <AuthShell title="Reset password">
         <ForgotPassword onBack={() => setMode("signin")} />
       </AuthShell>
     );
@@ -111,11 +111,6 @@ function LoginPage() {
   return (
     <AuthShell
       title={register ? "Register your organisation" : "Sign in"}
-      subtitle={
-        register
-          ? "You become the admin and create the employee accounts."
-          : "Employees: use the login ID your admin gave you, (login name and organisation code)."
-      }
       topRight={
         <button
           type="button"
@@ -162,9 +157,6 @@ function LoginPage() {
                 className={`${authInput} lowercase`}
                 required
               />
-              <p className="px-2 text-xs text-muted-foreground">
-                Employee logins become name@{normalizeOrgCode(orgCode) || "code"}.
-              </p>
             </div>
           </>
         )}

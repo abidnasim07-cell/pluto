@@ -61,7 +61,7 @@ function AllClaims() {
 
   return (
     <>
-      <PageHeader title="All claims" subtitle="Every claim in your organisation">
+      <PageHeader title="All claims">
         <RibbonAction
           icon={Download}
           disabled={shown.length === 0}

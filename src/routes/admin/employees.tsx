@@ -110,7 +110,7 @@ function Users() {
 
   return (
     <>
-      <PageHeader title="Employees" subtitle="Add employees, reset passwords, deactivate leavers">
+      <PageHeader title="Employees">
         <RibbonAction icon={UserPlus} tone="primary" onClick={() => setDialog("add")}>
           Add employee
         </RibbonAction>
@@ -191,9 +191,7 @@ function Users() {
             <DialogHeader>
               <DialogTitle>{dialog === "add" ? "Add employee" : "Reset password"}</DialogTitle>
               <DialogDescription>
-                {dialog === "add"
-                  ? "They sign in with the login ID and password you set here. No email or verification is needed."
-                  : `New password for ${sel?.full_name ?? "this employee"}.`}
+                {dialog === "add" ? "" : `New password for ${sel?.full_name ?? "this employee"}.`}
               </DialogDescription>
             </DialogHeader>
             {dialog === "add" && (

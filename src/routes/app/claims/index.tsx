@@ -52,7 +52,7 @@ function DesktopClaims() {
 
   return (
     <>
-      <PageHeader title="Claims" subtitle="Your expense reimbursement claims">
+      <PageHeader title="Claims">
         <RibbonAction
           icon={Plus}
           tone="primary"
@@ -85,9 +85,7 @@ function DesktopClaims() {
           <EmptyState>Could not load your claims.</EmptyState>
         ) : shown.length === 0 ? (
           <EmptyState>
-            {list.length === 0
-              ? "You have no claims yet. Choose New to start one."
-              : "No claims match this view."}
+            {list.length === 0 ? "No claims yet." : "No claims match this view."}
           </EmptyState>
         ) : (
           <ClaimsTable claims={shown} />

@@ -134,6 +134,21 @@ export function formatDate(value: string | null | undefined): string {
   return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+/** Date with the time, for audit columns such as submission and approval. */
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
 export function sumAmounts(items: Array<{ amount: number | string }>): number {
   const paise = items.reduce((acc, it) => acc + Math.round(Number(it.amount) * 100), 0);
   return paise / 100;

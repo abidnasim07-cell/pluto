@@ -98,7 +98,7 @@ function DesktopHome() {
             <SectionTitle>My recent claims</SectionTitle>
             <div className="border bg-background">
               {myClaims.length === 0 ? (
-                <EmptyState>No claims yet. Choose New claim to start.</EmptyState>
+                <EmptyState>No claims yet.</EmptyState>
               ) : (
                 <ClaimsTable claims={myClaims.slice(0, 6)} />
               )}

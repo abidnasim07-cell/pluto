@@ -24,7 +24,15 @@ import { downloadText, printPage } from "@/lib/export";
 import { cn } from "@/lib/utils";
 import { buildLedger, ledgerToCsv, type LedgerApproval, type LedgerType } from "@/lib/ledger";
 import { useEmployeePayments } from "@/lib/queries";
-import { db, formatDate, formatINR, personName, sumAmounts, type Claim } from "@/lib/reimbursement";
+import {
+  db,
+  formatDate,
+  formatDateTime,
+  formatINR,
+  personName,
+  sumAmounts,
+  type Claim,
+} from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/admin/ledger")({
   head: () => ({ meta: [{ title: "Ledger — Pluto" }] }),
@@ -37,7 +45,7 @@ interface ApprovalRow {
   claim_id: string;
   created_at: string;
   profiles: { full_name: string | null; email: string | null } | null;
-  claims: Claim | null;
+  claims: (Claim & { claim_items?: Array<{ expense_date: string }> | null }) | null;
 }
 
 function LedgerPage() {
@@ -56,7 +64,7 @@ function LedgerPage() {
       const { data, error } = await db
         .from("claim_events")
         .select(
-          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, posted_number, title, total_amount, user_id, auto_approved, profiles!claims_user_id_fkey(full_name, email))",
+          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, posted_number, title, total_amount, user_id, auto_approved, submitted_at, claim_items(expense_date), profiles!claims_user_id_fkey(full_name, email))",
         )
         .eq("to_status", "approved")
         .order("created_at", { ascending: true });
@@ -75,6 +83,12 @@ function LedgerPage() {
           employee: personName(r.claims!.profiles),
           amount: Number(r.claims!.total_amount),
           auto_approved: !!r.claims!.auto_approved,
+          submitted_at: r.claims!.submitted_at,
+          expense_date:
+            (r.claims!.claim_items ?? [])
+              .map((i) => i.expense_date)
+              .sort()
+              .at(-1) ?? null,
         }));
     },
   });
@@ -128,10 +142,7 @@ function LedgerPage() {
 
   return (
     <>
-      <PageHeader
-        title="Ledger entries"
-        subtitle={`Approved claims are positive, payments to employees are negative. Payable now: ${formatINR(closing)}`}
-      >
+      <PageHeader title="Ledger entries" subtitle={`Payable now: ${formatINR(closing)}`}>
         <RibbonAction icon={Download} disabled={shown.length === 0} onClick={exportCsv}>
           Export to Excel (CSV)
         </RibbonAction>
@@ -193,7 +204,7 @@ function LedgerPage() {
             {q.isLoading
               ? "Loading…"
               : ledger.length === 0
-                ? "No entries yet. Entries appear when a claim is approved or paid."
+                ? "No entries yet."
                 : "No entries match."}
           </EmptyState>
         ) : (
@@ -210,6 +221,8 @@ function LedgerPage() {
                 <TableHead>Reference</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
                 <TableHead className="text-right">Balance</TableHead>
+                <TableHead>Submission date</TableHead>
+                <TableHead>Approval date</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -241,6 +254,12 @@ function LedgerPage() {
                     {formatINR(e.debit - e.credit)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{formatINR(e.balance)}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {formatDateTime(e.submittedAt)}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {formatDateTime(e.approvedAt)}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -251,6 +270,7 @@ function LedgerPage() {
                 </td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(net)}</td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(closing)}</td>
+                <td className="px-3 py-1.5" colSpan={2} />
               </tr>
             </tfoot>
           </Table>
