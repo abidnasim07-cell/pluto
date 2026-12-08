@@ -241,12 +241,12 @@ export function homePathFor(opts: {
   return opts.isApprover ? "/admin" : "/app";
 }
 
-/** Organisation codes are lower case letters and digits, for example "dpsv". */
+/** Organisation codes are lower case letters and digits. */
 export function normalizeOrgCode(input: string): string {
   return input.replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
 }
 
-/** True for an employee login id like "abid@dpsv": an @ with no dot in the part after it. */
+/** True for an employee login id (name@orgcode): an @ with no dot in the part after it. */
 export function isLoginId(input: string): boolean {
   const v = input.trim();
   const at = v.indexOf("@");

@@ -1,5 +1,5 @@
 -- Employees no longer sign themselves up. An organisation admin creates their accounts and they
--- sign in with "<name>@<organisation code>" (for example abid@dpsv) and a password the admin sets.
+-- sign in with "<name>@<organisation code>" and a password the admin sets.
 -- Accounts are created by the `manage-employee` edge function (service role), which also stores the
 -- login id on the profile.
 

@@ -214,7 +214,6 @@ function Users() {
                       id="emp-user"
                       value={username}
                       onChange={(e) => setUsername(e.target.value.toLowerCase())}
-                      placeholder="abid"
                       autoCapitalize="none"
                       required
                     />
