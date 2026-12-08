@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { KeyRound, UserPlus } from "lucide-react";
+import { KeyRound, UserCheck, UserPlus, UserX } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -27,12 +27,14 @@ import {
 import { useAuth } from "@/lib/auth";
 import { db, errMsg, type AppRole, type Profile } from "@/lib/reimbursement";
 
+type Emp = Profile & { deactivated_at?: string | null };
+
 export const Route = createFileRoute("/admin/employees")({
   head: () => ({ meta: [{ title: "Employees — Pluto" }] }),
   component: Users,
 });
 
-type UserRow = Profile & { roles: AppRole[] };
+type UserRow = Emp & { roles: AppRole[] };
 
 function Users() {
   const { isAdmin, loading, orgCode } = useAuth();
@@ -50,7 +52,7 @@ function Users() {
       const [p, r] = await Promise.all([
         db
           .from("profiles")
-          .select("id, full_name, email, department, username")
+          .select("id, full_name, email, department, username, deactivated_at")
           .order("created_at"),
         db.from("user_roles").select("user_id, role"),
       ]);
@@ -60,7 +62,7 @@ function Users() {
       for (const row of (r.data ?? []) as Array<{ user_id: string; role: AppRole }>) {
         roles.set(row.user_id, [...(roles.get(row.user_id) ?? []), row.role]);
       }
-      return ((p.data ?? []) as Profile[]).map<UserRow>((u) => ({
+      return ((p.data ?? []) as Emp[]).map<UserRow>((u) => ({
         ...u,
         roles: roles.get(u.id) ?? [],
       }));
@@ -85,7 +87,11 @@ function Users() {
       toast.success(
         vars["action"] === "create"
           ? `Created ${res.login_id}. Share the login ID and password with the employee.`
-          : "Password changed",
+          : vars["action"] === "deactivate"
+            ? "Employee deactivated. They can no longer sign in."
+            : vars["action"] === "reactivate"
+              ? "Employee reactivated"
+              : "Password changed",
       );
       setDialog(null);
       setName("");
@@ -104,13 +110,38 @@ function Users() {
 
   return (
     <>
-      <PageHeader title="Employees" subtitle="Add employees and reset their passwords">
+      <PageHeader title="Employees" subtitle="Add employees, reset passwords, deactivate leavers">
         <RibbonAction icon={UserPlus} tone="primary" onClick={() => setDialog("add")}>
           Add employee
         </RibbonAction>
         <RibbonAction icon={KeyRound} disabled={!sel?.username} onClick={() => setDialog("reset")}>
           Reset password
         </RibbonAction>
+        {sel?.deactivated_at ? (
+          <RibbonAction
+            icon={UserCheck}
+            disabled={manage.isPending}
+            onClick={() => manage.mutate({ action: "reactivate", user_id: sel.id })}
+          >
+            Reactivate
+          </RibbonAction>
+        ) : (
+          <RibbonAction
+            icon={UserX}
+            disabled={!sel || manage.isPending}
+            onClick={() => {
+              if (
+                sel &&
+                window.confirm(
+                  `Deactivate ${sel.full_name ?? "this employee"}? They will not be able to sign in. Their claims stay.`,
+                )
+              )
+                manage.mutate({ action: "deactivate", user_id: sel.id });
+            }}
+          >
+            Deactivate
+          </RibbonAction>
+        )}
       </PageHeader>
       <ListSurface>
         {rows.length === 0 ? (
@@ -121,6 +152,7 @@ function Users() {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Login ID</TableHead>
+                <TableHead>Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -133,6 +165,7 @@ function Users() {
                 >
                   <TableCell>{u.full_name ?? "—"}</TableCell>
                   <TableCell>{u.username ? `${u.username}@${orgCode}` : u.email}</TableCell>
+                  <TableCell>{u.deactivated_at ? "Deactivated" : "Active"}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -191,7 +224,7 @@ function Users() {
                 id="emp-pass"
                 type="text"
                 autoComplete="off"
-                minLength={6}
+                minLength={8}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required

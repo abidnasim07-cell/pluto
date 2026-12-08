@@ -22,6 +22,9 @@ export const Route = createFileRoute("/login")({
   component: LoginPage,
 });
 
+// Internal tool: organisations are created by the owner, not by visitors.
+const ALLOW_REGISTRATION = import.meta.env["VITE_ALLOW_REGISTRATION"] === "true";
+
 function LoginPage() {
   const navigate = useNavigate();
   const { session, loading, orgId, isApprover } = useAuth();
@@ -91,13 +94,15 @@ function LoginPage() {
           : "Employees: use the login ID your admin gave you, like abid@dpsv."
       }
       footer={
-        <button
-          type="button"
-          className="font-semibold underline underline-offset-4"
-          onClick={() => setMode(register ? "signin" : "register")}
-        >
-          {register ? "Already have an account? Sign in" : "Register a new organisation"}
-        </button>
+        !ALLOW_REGISTRATION && !register ? null : (
+          <button
+            type="button"
+            className="font-semibold underline underline-offset-4"
+            onClick={() => setMode(register ? "signin" : "register")}
+          >
+            {register ? "Already have an account? Sign in" : "Register a new organisation"}
+          </button>
+        )
       }
     >
       <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
@@ -159,7 +164,7 @@ function LoginPage() {
             id="password"
             type="password"
             autoComplete={register ? "new-password" : "current-password"}
-            minLength={6}
+            minLength={register ? 8 : undefined}
             className={authInput}
             value={password}
             onChange={(e) => setPassword(e.target.value)}

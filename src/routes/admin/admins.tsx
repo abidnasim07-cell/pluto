@@ -229,7 +229,7 @@ function Admins() {
                   id="adm-pass"
                   type="text"
                   autoComplete="off"
-                  minLength={6}
+                  minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
