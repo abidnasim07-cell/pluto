@@ -125,7 +125,7 @@ function Admins() {
 
   return (
     <>
-      <PageHeader title="Admins" subtitle="Create admins, reset their passwords and remove them">
+      <PageHeader title="Admins">
         <RibbonAction icon={ShieldPlus} tone="primary" onClick={() => setDialog("add")}>
           Add admin
         </RibbonAction>
@@ -205,12 +205,12 @@ function Admins() {
               </DialogTitle>
               <DialogDescription>
                 {dialog === "add"
-                  ? "An admin signs in with this email and password and can approve claims, record payments and see reports. Admin accounts are separate from employee accounts."
+                  ? ""
                   : dialog === "reset"
                     ? sel?.id === userId
                       ? "Choose a new password for your own account."
                       : `New password for ${sel?.full_name ?? "this admin"}.`
-                    : `${sel?.full_name ?? "This admin"} will no longer be able to sign in. Claims they approved keep their name.`}
+                    : `${sel?.full_name ?? "This admin"} will no longer be able to sign in.`}
               </DialogDescription>
             </DialogHeader>
             {dialog === "add" && (

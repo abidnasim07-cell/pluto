@@ -74,7 +74,6 @@ function Onboarding() {
   return (
     <AuthShell
       title="Set up your organisation"
-      subtitle="You will be the admin. Employee accounts are created by you and sign in as name@code."
       footer={
         <p>
           Employee? Your admin creates your account.{" "}

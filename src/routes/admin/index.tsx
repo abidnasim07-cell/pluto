@@ -73,7 +73,7 @@ function Dashboard() {
           <SectionTitle>Waiting for your review</SectionTitle>
           <div className="border bg-background">
             {toReview.length === 0 ? (
-              <EmptyState>Nothing is waiting. You are all caught up.</EmptyState>
+              <EmptyState>Nothing waiting.</EmptyState>
             ) : (
               <ClaimsTable
                 panel="admin"

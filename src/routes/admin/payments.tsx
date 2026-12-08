@@ -175,7 +175,7 @@ function Payments() {
         {payments.isLoading ? (
           <EmptyState>Loading…</EmptyState>
         ) : history.length === 0 ? (
-          <EmptyState>No payments yet. Choose New to pay an employee.</EmptyState>
+          <EmptyState>No payments yet.</EmptyState>
         ) : (
           <Table>
             <TableHeader>
@@ -220,7 +220,6 @@ function Payments() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>New payment</DialogTitle>
-            <DialogDescription>Choose the employee you are paying.</DialogDescription>
           </DialogHeader>
           <Input
             placeholder="Search employee"
@@ -275,9 +274,7 @@ function Payments() {
             <DialogHeader>
               <DialogTitle>Post payment to {sel?.name}</DialogTitle>
               <DialogDescription>
-                {sel ? `${formatINR(sel.outstanding)} is outstanding. ` : ""}
-                The payment is credited in the ledger, and the oldest approved claims are marked
-                paid as it covers them.
+                {sel ? `${formatINR(sel.outstanding)} outstanding` : ""}
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 sm:grid-cols-2">

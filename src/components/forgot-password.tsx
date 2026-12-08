@@ -64,9 +64,6 @@ export function ForgotPassword({ onBack }: { onBack: () => void }) {
 
   return step === "email" ? (
     <form onSubmit={(e) => void sendCode(e)} className="space-y-4">
-      <p className="px-2 text-sm text-muted-foreground">
-        Admins only. We email a one-time code to your admin email address.
-      </p>
       <div className="space-y-2">
         <Label htmlFor="fp-email">Admin email</Label>
         <Input

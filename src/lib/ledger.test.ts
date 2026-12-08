@@ -113,3 +113,25 @@ describe("ledger document numbers", () => {
     expect(l.map((e) => e.documentNo)).toEqual(["RC-0004", "PRC-0002"]);
   });
 });
+
+describe("ledger dates", () => {
+  it("posts on the expense date and keeps submission and approval times", () => {
+    const l = buildLedger(
+      [
+        appr({
+          expense_date: "2026-11-28",
+          submitted_at: "2026-11-30T09:15:00Z",
+          created_at: "2026-12-01T10:00:00Z",
+        }),
+      ],
+      [pay({})],
+    );
+    expect(l[0]).toMatchObject({
+      date: "2026-11-28",
+      submittedAt: "2026-11-30T09:15:00Z",
+      approvedAt: "2026-12-01T10:00:00Z",
+    });
+    expect(l[1]).toMatchObject({ date: "2026-12-03", submittedAt: null, approvedAt: null });
+    expect(ledgerToCsv(l).split("\n")[0]).toMatch(/Submission Date,Approval Date$/);
+  });
+});

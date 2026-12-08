@@ -161,19 +161,10 @@ function OrganisationPage() {
               />
             </Field>
           </FieldGrid>
-          <p className="mt-3 text-[13px] text-muted-foreground">
-            An expense of {formatINR(parseMoney(receiptAt) ?? 0)} or more needs a receipt before the
-            claim can be submitted.{" "}
-            {(parseMoney(autoUpTo) ?? 0) > 0
-              ? `A claim with a total up to ${formatINR(parseMoney(autoUpTo) ?? 0)} is approved automatically when the employee submits it; you can review those under Approvals, Auto approved.`
-              : "Auto approval is off: every claim waits for an approver. Enter an amount above 0 to turn it on."}
-          </p>
         </FastTab>
         <FastTab title="Employee sign-in">
           <p className="text-[13px] text-muted-foreground">
-            Employees sign in as <b>name@{orgCode}</b> with the password you set when you add them
-            under Employees. If you change the code, employees use the new one from then on; their
-            passwords stay the same. They can only submit and track their own expenses.
+            Employees sign in as <b>name@{orgCode}</b>.
           </p>
         </FastTab>
       </div>

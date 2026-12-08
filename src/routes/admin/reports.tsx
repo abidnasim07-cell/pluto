@@ -208,10 +208,7 @@ function Reports() {
 
   return (
     <>
-      <PageHeader
-        title="Reports"
-        subtitle="Click a bar to filter everything on this page. Click it again to clear."
-      >
+      <PageHeader title="Reports">
         <RibbonAction icon={Download} disabled={report.rows.length === 0} onClick={exportRows}>
           Export to Excel (CSV)
         </RibbonAction>

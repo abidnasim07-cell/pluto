@@ -86,10 +86,7 @@ function Approvals() {
 
   return (
     <>
-      <PageHeader
-        title="Approvals"
-        subtitle="Open a claim to approve or reject it, or tick several to review them together. You cannot review your own claims."
-      >
+      <PageHeader title="Approvals">
         <RibbonAction
           icon={CheckCheck}
           tone="primary"
@@ -120,7 +117,7 @@ function Approvals() {
       <ListSurface>
         {view === "pending" ? (
           waiting.length === 0 ? (
-            <EmptyState>Nothing is waiting. You are all caught up.</EmptyState>
+            <EmptyState>Nothing waiting.</EmptyState>
           ) : (
             <ClaimsTable
               panel="admin"
@@ -137,9 +134,7 @@ function Approvals() {
           )
         ) : view === "auto" ? (
           automatic.length === 0 ? (
-            <EmptyState>
-              No claims were approved automatically yet. Admins can turn this on under Organisation.
-            </EmptyState>
+            <EmptyState>No auto approved claims.</EmptyState>
           ) : (
             <ClaimsTable
               panel="admin"

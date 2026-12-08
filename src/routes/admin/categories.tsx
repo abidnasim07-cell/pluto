@@ -104,10 +104,7 @@ function Categories() {
 
   return (
     <>
-      <PageHeader
-        title="Expense categories"
-        subtitle="Disabled categories can no longer be chosen on new expenses"
-      >
+      <PageHeader title="Expense categories">
         <RibbonAction icon={Plus} tone="primary" onClick={() => setAdding(true)}>
           New
         </RibbonAction>
@@ -240,10 +237,6 @@ function PolicyDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{category.name} policy</DialogTitle>
-          <DialogDescription>
-            These rules apply to every expense in this category. Leave a field empty to use the
-            organisation default.
-          </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-1.5">
@@ -255,7 +248,6 @@ function PolicyDialog({
               value={receipt}
               onChange={(e) => setReceipt(e.target.value)}
             />
-            <p className="text-xs text-muted-foreground">Enter 0 to always ask for a receipt.</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="cat-max">Maximum per expense (₹)</Label>
@@ -269,12 +261,7 @@ function PolicyDialog({
           </div>
           <label className="flex items-start gap-2 text-sm">
             <Checkbox checked={manual} onCheckedChange={(v) => setManual(v === true)} />
-            <span>
-              Always needs manual approval
-              <span className="block text-xs text-muted-foreground">
-                Claims with this category are never auto approved.
-              </span>
-            </span>
+            <span>Always needs manual approval</span>
           </label>
         </div>
         <DialogFooter>
