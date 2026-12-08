@@ -83,7 +83,7 @@ export function ClaimsTable({
             </TableHead>
           )}
           <TableHead className="w-28">No.</TableHead>
-          {showEmployee && <TableHead>Employee</TableHead>}
+          {showEmployee && <TableHead>User</TableHead>}
           <TableHead>Description</TableHead>
           <TableHead>{dateLabel}</TableHead>
           <TableHead className="text-right">Amount</TableHead>

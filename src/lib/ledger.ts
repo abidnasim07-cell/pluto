@@ -170,7 +170,7 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
     "Document No.",
     "Type",
     "Description",
-    "Employee",
+    "User",
     "Approved By",
     "Reference",
     "Amount",

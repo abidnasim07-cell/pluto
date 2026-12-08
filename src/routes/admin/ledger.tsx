@@ -172,12 +172,12 @@ function LedgerPage() {
             onChange={(e) => setFilter(e.target.value)}
           />
           <select
-            aria-label="Employee"
+            aria-label="User"
             value={employee}
             onChange={(e) => setEmployee(e.target.value)}
             className="h-8 rounded-md border border-input bg-transparent px-2 text-[13px]"
           >
-            <option value="">All employees</option>
+            <option value="">All users</option>
             {people.map(([id, name]) => (
               <option key={id} value={id}>
                 {name}
@@ -219,7 +219,7 @@ function LedgerPage() {
                 <TableHead>Document no.</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Description</TableHead>
-                <TableHead>Employee</TableHead>
+                <TableHead>User</TableHead>
                 <TableHead>Approved by</TableHead>
                 <TableHead>Reference</TableHead>
                 <TableHead className="text-right">Amount</TableHead>

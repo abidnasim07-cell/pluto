@@ -179,7 +179,7 @@ function Reports() {
     },
     f.employee && {
       dim: "employee" as const,
-      label: report.byEmployee.find((s) => s.key === f.employee)?.label ?? "Employee",
+      label: report.byEmployee.find((s) => s.key === f.employee)?.label ?? "User",
     },
     f.month && {
       dim: "month" as const,
@@ -189,7 +189,7 @@ function Reports() {
 
   function exportRows() {
     downloadCsv("report", [
-      ["Date", "Employee", "Category", "Status", "Claim", "Amount (INR)", "Auto approved"],
+      ["Date", "User", "Category", "Status", "Claim", "Amount (INR)", "Auto approved"],
       ...report.rows.map((r) => [
         r.date,
         r.employee,
@@ -323,7 +323,7 @@ function Reports() {
                   horizontal
                 />
               </Panel>
-              <Panel title="Top employees" hint="Click an employee">
+              <Panel title="Top users" hint="Click a user">
                 <SliceBars
                   data={report.byEmployee}
                   selected={f.employee}

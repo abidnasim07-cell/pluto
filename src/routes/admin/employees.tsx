@@ -30,7 +30,7 @@ import { db, errMsg, type AppRole, type Profile } from "@/lib/reimbursement";
 type Emp = Profile & { deactivated_at?: string | null };
 
 export const Route = createFileRoute("/admin/employees")({
-  head: () => ({ meta: [{ title: "Employees — Pluto" }] }),
+  head: () => ({ meta: [{ title: "Users — Pluto" }] }),
   component: Users,
 });
 
@@ -86,11 +86,11 @@ function Users() {
       void qc.invalidateQueries({ queryKey: ["admin", "users"] });
       toast.success(
         vars["action"] === "create"
-          ? `Created ${res.login_id}. Share the login ID and password with the employee.`
+          ? `Created ${res.login_id}. Share the login ID and password with the user.`
           : vars["action"] === "deactivate"
-            ? "Employee deactivated. They can no longer sign in."
+            ? "User deactivated. They can no longer sign in."
             : vars["action"] === "reactivate"
-              ? "Employee reactivated"
+              ? "User reactivated"
               : "Password changed",
       );
       setDialog(null);
@@ -110,14 +110,14 @@ function Users() {
 
   return (
     <>
-      <PageHeader title="Employees">
+      <PageHeader title="Users">
         <RibbonAction icon={UserPlus} tone="primary" onClick={() => setDialog("add")}>
           Add employee
         </RibbonAction>
         <RibbonAction
           icon={KeyRound}
           disabled={!sel?.username}
-          title={sel?.username ? undefined : "Select an employee in the list first"}
+          title={sel?.username ? undefined : "Select a user in the list first"}
           onClick={() => setDialog("reset")}
         >
           Reset password
@@ -138,7 +138,7 @@ function Users() {
               if (
                 sel &&
                 window.confirm(
-                  `Deactivate ${sel.full_name ?? "this employee"}? They will not be able to sign in. Their claims stay.`,
+                  `Deactivate ${sel.full_name ?? "this user"}? They will not be able to sign in. Their claims stay.`,
                 )
               )
                 manage.mutate({ action: "deactivate", user_id: sel.id });
@@ -150,7 +150,7 @@ function Users() {
       </PageHeader>
       <ListSurface>
         {rows.length === 0 ? (
-          <EmptyState>{q.isLoading ? "Loading…" : "No employees yet."}</EmptyState>
+          <EmptyState>{q.isLoading ? "Loading…" : "No users yet."}</EmptyState>
         ) : (
           <Table>
             <TableHeader>
@@ -189,9 +189,9 @@ function Users() {
             className="space-y-4"
           >
             <DialogHeader>
-              <DialogTitle>{dialog === "add" ? "Add employee" : "Reset password"}</DialogTitle>
+              <DialogTitle>{dialog === "add" ? "Add user" : "Reset password"}</DialogTitle>
               <DialogDescription>
-                {dialog === "add" ? "" : `New password for ${sel?.full_name ?? "this employee"}.`}
+                {dialog === "add" ? "" : `New password for ${sel?.full_name ?? "this user"}.`}
               </DialogDescription>
             </DialogHeader>
             {dialog === "add" && (

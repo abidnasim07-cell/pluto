@@ -90,7 +90,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
       list.push(
         { path: "/admin/ledger", label: "Ledger" },
         { path: "/admin/reports", label: "Reports" },
-        { path: "/admin/employees", label: "Employees", setup: true },
+        { path: "/admin/employees", label: "Users", setup: true },
         ...(isSuperAdmin
           ? [{ path: "/admin/admins", label: "Admins", setup: true } satisfies NavItem]
           : []),
@@ -154,13 +154,13 @@ export function PanelShell({ panel }: { panel: Panel }) {
         {
           label: "Payments",
           hint: "Page",
-          keywords: "payment pay paid past history employee",
+          keywords: "payment pay paid past history employee user",
           run: () => void navigate({ to: "/admin/payments" }),
         },
         {
           label: "Record payment",
           hint: "Action",
-          keywords: "new payment post pay employee",
+          keywords: "new payment post pay employee user",
           run: () => void navigate({ to: "/admin/payments", search: { new: true } }),
         },
         {
@@ -176,7 +176,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
           run: () => void navigate({ to: "/admin/reports" }),
         },
         {
-          label: "Employees",
+          label: "Users",
           hint: "Setup",
           keywords: "users people roles accounts login",
           run: () => void navigate({ to: "/admin/employees" }),
@@ -289,7 +289,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
                 isAdminPanel ? "bg-white/15" : "bg-black/10",
               )}
             >
-              {isAdminPanel ? "Organisation" : "Employee"}
+              {isAdminPanel ? "Organisation" : "User"}
             </span>
           </div>
           <form onSubmit={onSearch} className="relative mx-auto w-full max-w-md">

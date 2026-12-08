@@ -87,11 +87,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
       { name: "apple-mobile-web-app-title", content: "Pluto" },
       { title: "Pluto" },
-      { name: "description", content: "Submit, approve and pay employee expense reimbursements." },
+      { name: "description", content: "Submit, approve and pay expense reimbursements." },
       { property: "og:title", content: "Pluto" },
       {
         property: "og:description",
-        content: "Submit, approve and pay employee expense reimbursements.",
+        content: "Submit, approve and pay expense reimbursements.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

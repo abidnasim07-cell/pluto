@@ -257,7 +257,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                 <Field label="Description" wide>
                   {claim.description || "—"}
                 </Field>
-                <Field label="Employee">{personName(claim.profiles)}</Field>
+                <Field label="User">{personName(claim.profiles)}</Field>
                 <Field label="Submitted">{formatDate(claim.submitted_at)}</Field>
                 {claim.reviewed_at && (
                   <Field label="Reviewed">{formatDate(claim.reviewed_at)}</Field>
@@ -370,7 +370,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
             </FactRow>
           </FactBox>
           {!isOwner && (
-            <FactBox title="Employee">
+            <FactBox title="User">
               <FactRow label="Name">{personName(claim.profiles)}</FactRow>
               <FactRow label="Email">{claim.profiles?.email ?? "—"}</FactRow>
             </FactBox>
@@ -411,7 +411,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
         open={dialog === "reject"}
         onOpenChange={(o) => !o && setDialog(null)}
         title={`Reject ${claimRef(claim.claim_number)}`}
-        description="The employee will see your comment and can fix and resubmit."
+        description="The user will see your comment and can fix and resubmit."
         label="Reason"
         required
         danger

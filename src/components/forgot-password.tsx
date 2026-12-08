@@ -22,7 +22,7 @@ export function ForgotPassword({ onBack }: { onBack: () => void }) {
     e.preventDefault();
     const addr = email.trim().toLowerCase();
     if (isLoginId(addr) || addr.endsWith(".pluto-login.app")) {
-      toast.error("Employees: ask your admin to reset your password.");
+      toast.error("Users: ask your admin to reset your password.");
       return;
     }
     setBusy(true);
