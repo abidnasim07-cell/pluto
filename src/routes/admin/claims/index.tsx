@@ -70,7 +70,7 @@ function AllClaims() {
               [
                 "RC no.",
                 "PRC no.",
-                "Employee",
+                "User",
                 "Description",
                 "Status",
                 "Submitted",
@@ -105,7 +105,7 @@ function AllClaims() {
         <div className="border-b p-2">
           <Input
             className="h-8 max-w-xs text-[13px]"
-            placeholder="Filter by employee, title or number"
+            placeholder="Filter by user, title or number"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />

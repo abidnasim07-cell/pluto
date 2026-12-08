@@ -166,12 +166,11 @@ function csvCell(v: string | number): string {
 
 export function ledgerToCsv(entries: LedgerEntry[]): string {
   const head = [
-    "Entry No.",
     "Posting Date",
     "Document No.",
     "Type",
     "Description",
-    "Employee",
+    "User",
     "Approved By",
     "Reference",
     "Amount",
@@ -179,10 +178,10 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
     "Posted By",
     "Submission Date",
     "Approval Date",
+    "Entry No.",
   ];
   const lines = entries.map((e) =>
     [
-      e.entryNo,
       e.date.slice(0, 10),
       e.documentNo,
       e.type === "approved" ? "Approved" : "Payment",
@@ -195,6 +194,7 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
       e.postedBy,
       e.submittedAt ?? "",
       e.approvedAt ?? "",
+      e.entryNo,
     ]
       .map(csvCell)
       .join(","),

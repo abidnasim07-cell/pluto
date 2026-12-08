@@ -48,7 +48,7 @@ export function usePendingApprovals(enabled: boolean) {
         .from("claims")
         .select(WITH_CLAIMANT)
         .eq("status", "submitted")
-        .order("submitted_at", { ascending: true });
+        .order("submitted_at", { ascending: false });
       if (error) throw error;
       return (data ?? []) as Claim[];
     },
@@ -131,7 +131,7 @@ export function useEmployeePayments(enabled: boolean) {
         .select(
           "id, payment_number, employee_id, amount, paid_on, reference, note, created_at, employee:profiles!employee_payments_employee_id_fkey(full_name, email), poster:profiles!employee_payments_created_by_fkey(full_name, email)",
         )
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: false });
       if (error) throw error;
       return ((data ?? []) as unknown as PaymentRow[]).map<LedgerPayment>((r) => ({
         id: r.id,

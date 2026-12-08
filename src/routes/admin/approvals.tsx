@@ -162,7 +162,7 @@ function Approvals() {
         open={rejecting}
         onOpenChange={setRejecting}
         title={`Reject ${selected.length} ${selected.length === 1 ? "claim" : "claims"}`}
-        label="Reason (shared with the employees)"
+        label="Reason (shared with the user)"
         required
         confirmLabel="Reject"
         busy={bulk.isPending}

@@ -76,7 +76,7 @@ function Onboarding() {
       title="Set up your organisation"
       footer={
         <p>
-          Employee? Your admin creates your account.{" "}
+          User? Your admin creates your account.{" "}
           <button
             type="button"
             className="font-semibold underline underline-offset-4"

@@ -47,7 +47,7 @@ Deno.serve(async (req) => {
     const fullName = String(body.full_name ?? "").trim();
     if (!/^[a-z0-9._-]{2,30}$/.test(username))
       return reply({ error: "Login name: 2 to 30 letters, digits, dot, dash or underscore" }, 400);
-    if (fullName.length < 2) return reply({ error: "Enter the employee's full name" }, 400);
+    if (fullName.length < 2) return reply({ error: "Enter the user's full name" }, 400);
 
     const { data: org } = await admin.from("organizations").select("org_code").eq("id", me.org_id).single();
     const { data: taken } = await admin
@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
       .from("user_roles").select("role").eq("user_id", String(body.user_id ?? "")).maybeSingle();
     // only employee accounts: an admin must never be able to reset another admin's password
     if (!target || target.org_id !== me.org_id || trole?.role !== "employee")
-      return reply({ error: "Employee not found" }, 404);
+      return reply({ error: "User not found" }, 404);
     const { error } = await admin.auth.admin.updateUserById(String(body.user_id), { password });
     if (error) return reply({ error: error.message }, 400);
     return reply({ ok: true });
@@ -87,7 +87,7 @@ Deno.serve(async (req) => {
     const { data: target } = await admin.from("profiles").select("org_id").eq("id", id).maybeSingle();
     const { data: trole } = await admin.from("user_roles").select("role").eq("user_id", id).maybeSingle();
     if (!target || target.org_id !== me.org_id || trole?.role !== "employee")
-      return reply({ error: "Employee not found" }, 404);
+      return reply({ error: "User not found" }, 404);
     const off = body.action === "deactivate";
     const { error } = await admin.auth.admin.updateUserById(id, { ban_duration: off ? "876000h" : "none" });
     if (error) return reply({ error: error.message }, 400);

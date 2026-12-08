@@ -13,7 +13,7 @@ One role per account.
 | admin | email + password | Approve claims, manage employees, ledger |
 | super_admin | email + password | Everything an admin can, plus create and remove admins |
 
-Admins and employees use separate panels. Employees can never approve anything.
+Admins and employees use separate panels. Users (employees) can never approve anything.
 
 ## Document numbers
 - **RC** is given when a claim is first submitted online.

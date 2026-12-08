@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { BookOpen, Download, Plus } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -36,6 +36,10 @@ import { employeeBalances, payRef } from "@/lib/ledger";
 import { useAllClaims, useEmployeePayments } from "@/lib/queries";
 import { db, errMsg, formatDate, formatINR, parseAmount, personName } from "@/lib/reimbursement";
 
+/** Positive: still owed. Negative: paid in advance. */
+const balanceText = (n: number) =>
+  n < 0 ? `${formatINR(-n)} advance` : `${formatINR(n)} outstanding`;
+
 export const Route = createFileRoute("/admin/payments")({
   // /admin/payments?new=true opens the "new payment" flow straight away (used by the search bar).
   validateSearch: (s: Record<string, unknown>): { new?: true } => (s["new"] ? { new: true } : {}),
@@ -65,6 +69,25 @@ function Payments() {
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
 
+  // Every user can be paid, even with nothing approved yet: a payment above what is owed is an advance.
+  const people = useQuery({
+    queryKey: ["admin", "payable-users"],
+    enabled: isAdmin,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("profiles")
+        .select("id, full_name, email, username")
+        .not("username", "is", null);
+      if (error) throw error;
+      return (data ?? []) as Array<{
+        id: string;
+        full_name: string | null;
+        email: string | null;
+        username: string | null;
+      }>;
+    },
+  });
+
   const rows = useMemo(() => {
     const approved = (claims.data ?? []).filter(
       (c) => c.status === "approved" || c.status === "paid",
@@ -73,10 +96,14 @@ function Payments() {
     for (const c of approved) names.set(c.user_id, personName(c.profiles));
     for (const p of payments.data ?? []) names.set(p.employee_id, p.employee);
     const balances = employeeBalances(approved, payments.data ?? []);
+    for (const u of people.data ?? []) {
+      names.set(u.id, personName(u));
+      if (!balances.has(u.id)) balances.set(u.id, { approved: 0, paid: 0, outstanding: 0 });
+    }
     return [...balances.entries()]
       .map(([id, b]) => ({ id, name: names.get(id) ?? "Unknown", ...b }))
       .sort((a, b) => b.outstanding - a.outstanding || a.name.localeCompare(b.name));
-  }, [claims.data, payments.data]);
+  }, [claims.data, payments.data, people.data]);
 
   useEffect(() => {
     if (search.new) {
@@ -119,7 +146,7 @@ function Payments() {
   function pick(id: string, outstanding: number) {
     setSelectedId(id);
     setPicking(false);
-    setAmount(outstanding.toFixed(2));
+    setAmount(outstanding > 0 ? outstanding.toFixed(2) : "");
     setPaidOn(today());
     setReference("");
     setNote("");
@@ -127,15 +154,15 @@ function Payments() {
   }
 
   const history = [...(payments.data ?? [])].reverse();
-  const payable = rows
-    .filter((r) => r.outstanding > 0)
-    .filter((r) => r.name.toLowerCase().includes(pickFilter.trim().toLowerCase()));
+  const payable = rows.filter((r) =>
+    r.name.toLowerCase().includes(pickFilter.trim().toLowerCase()),
+  );
 
   return (
     <>
       <PageHeader
         title="Payments"
-        subtitle={`Payments made to employees · ${formatINR(totalDue)} outstanding`}
+        subtitle={`Payments made to users · ${formatINR(totalDue)} outstanding`}
       >
         <RibbonAction
           icon={Plus}
@@ -155,7 +182,7 @@ function Payments() {
           disabled={history.length === 0}
           onClick={() =>
             downloadCsv("payments", [
-              ["No.", "Date", "Employee", "Amount (INR)", "Reference", "Note", "Posted by"],
+              ["No.", "Date", "User", "Amount (INR)", "Reference", "Note", "Posted by"],
               ...history.map((p) => [
                 payRef(p.payment_number),
                 p.paid_on,
@@ -182,7 +209,7 @@ function Payments() {
               <TableRow>
                 <TableHead>No.</TableHead>
                 <TableHead>Date</TableHead>
-                <TableHead>Employee</TableHead>
+                <TableHead>User</TableHead>
                 <TableHead>Reference</TableHead>
                 <TableHead>Note</TableHead>
                 <TableHead>Posted by</TableHead>
@@ -222,23 +249,19 @@ function Payments() {
             <DialogTitle>New payment</DialogTitle>
           </DialogHeader>
           <Input
-            placeholder="Search employee"
+            placeholder="Search user"
             value={pickFilter}
             onChange={(e) => setPickFilter(e.target.value)}
             autoFocus
           />
           <div className="max-h-72 overflow-auto border">
             {payable.length === 0 ? (
-              <EmptyState>
-                {rows.some((r) => r.outstanding > 0)
-                  ? "No employee matches."
-                  : "No employee has an amount outstanding."}
-              </EmptyState>
+              <EmptyState>{rows.length > 0 ? "No user matches." : "No users yet."}</EmptyState>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Employee</TableHead>
+                    <TableHead>User</TableHead>
                     <TableHead className="text-right">Outstanding</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -251,7 +274,7 @@ function Payments() {
                     >
                       <TableCell>{r.name}</TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {formatINR(r.outstanding)}
+                        {balanceText(r.outstanding)}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -273,9 +296,7 @@ function Payments() {
           >
             <DialogHeader>
               <DialogTitle>Post payment to {sel?.name}</DialogTitle>
-              <DialogDescription>
-                {sel ? `${formatINR(sel.outstanding)} outstanding` : ""}
-              </DialogDescription>
+              <DialogDescription>{sel ? balanceText(sel.outstanding) : ""}</DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">

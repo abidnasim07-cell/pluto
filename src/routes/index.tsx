@@ -8,7 +8,7 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "Pluto" },
-      { name: "description", content: "Submit, approve and pay employee expense reimbursements." },
+      { name: "description", content: "Submit, approve and pay expense reimbursements." },
     ],
   }),
   component: Index,

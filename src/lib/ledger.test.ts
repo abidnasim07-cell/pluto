@@ -132,6 +132,6 @@ describe("ledger dates", () => {
       approvedAt: "2026-12-01T10:00:00Z",
     });
     expect(l[1]).toMatchObject({ date: "2026-12-03", submittedAt: null, approvedAt: null });
-    expect(ledgerToCsv(l).split("\n")[0]).toMatch(/Submission Date,Approval Date$/);
+    expect(ledgerToCsv(l).split("\n")[0]).toMatch(/Submission Date,Approval Date,Entry No\.$/);
   });
 });

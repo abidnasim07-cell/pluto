@@ -60,7 +60,7 @@ function OrganisationPage() {
     },
     onSuccess: async () => {
       await refresh();
-      toast.success("Organisation code changed. Employees now sign in with the new code.");
+      toast.success("Organisation code changed. Users now sign in with the new code.");
     },
     onError: (e) => toast.error(errMsg(e)),
   });
@@ -162,9 +162,9 @@ function OrganisationPage() {
             </Field>
           </FieldGrid>
         </FastTab>
-        <FastTab title="Employee sign-in">
+        <FastTab title="User sign-in">
           <p className="text-[13px] text-muted-foreground">
-            Employees sign in as <b>name@{orgCode}</b>.
+            Users sign in as <b>name@{orgCode}</b>.
           </p>
         </FastTab>
       </div>

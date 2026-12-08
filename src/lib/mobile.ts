@@ -110,7 +110,7 @@ export function useClaimItems(claimId: string | null | undefined) {
         .from("claim_items")
         .select("*, expense_categories(name)")
         .eq("claim_id", claimId)
-        .order("expense_date", { ascending: true });
+        .order("expense_date", { ascending: false });
       if (error) throw error;
       return (data ?? []) as ClaimItem[];
     },

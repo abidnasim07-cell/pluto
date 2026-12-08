@@ -53,3 +53,6 @@ end $$;
 
 -- 4) Leaving employees are deactivated, not deleted: their claims and payments stay on the books.
 alter table public.profiles add column if not exists deactivated_at timestamptz;
+
+-- payments_allow_advance: record_employee_payment no longer caps the amount at what is outstanding
+-- (an overpayment is an advance). Applied to the database as migration "payments_allow_advance".
