@@ -38,6 +38,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth";
 import { useCategories } from "@/lib/queries";
 import { deleteReceipts, openReceipt as openReceiptFile } from "@/lib/receipts";
+import { prepareReceipt } from "@/lib/receipt-file";
 import { useReceiptUpload } from "@/lib/use-receipt-upload";
 import { UploadBar } from "@/components/upload-bar";
 import {
@@ -577,9 +578,19 @@ function AddItemForm({
   const upload = useReceiptUpload();
   const uploadBusy = upload.state.status === "uploading";
 
-  function chooseFile(f: File | null) {
-    setFile(f);
-    if (!f) {
+  async function chooseFile(picked: File | null) {
+    if (!picked) {
+      setFile(null);
+      upload.clear();
+      return;
+    }
+    let f: File;
+    try {
+      f = await prepareReceipt(picked); // HEIC to JPEG, big photos shrunk
+    } catch (e) {
+      toast.error(errMsg(e));
+      setFile(null);
+      setFileKey((k) => k + 1);
       upload.clear();
       return;
     }
@@ -591,6 +602,7 @@ function AddItemForm({
       upload.clear();
       return;
     }
+    setFile(f);
     // goes up right away; Add line waits until it has finished
     void upload.start(f, async () => claimId);
   }
@@ -694,13 +706,13 @@ function AddItemForm({
         />
       </div>
       <div className="space-y-1 sm:col-span-4">
-        <Label htmlFor="receipt">Receipt (JPG, PNG, WebP or PDF, up to 5 MB)</Label>
+        <Label htmlFor="receipt">Receipt (JPG, PNG, WebP, HEIC or PDF, up to 10 MB)</Label>
         <Input
           key={fileKey}
           id="receipt"
           type="file"
-          accept="image/jpeg,image/png,image/webp,application/pdf"
-          onChange={(e) => chooseFile(e.target.files?.[0] ?? null)}
+          accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf"
+          onChange={(e) => void chooseFile(e.target.files?.[0] ?? null)}
         />
         {upload.state.status === "uploading" && <UploadBar percent={upload.state.percent} />}
         {upload.state.status === "done" && (

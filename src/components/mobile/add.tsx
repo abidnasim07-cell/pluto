@@ -6,7 +6,6 @@ import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
 import {
-  compressImage,
   haptic,
   recentCategories,
   rememberCategory,
@@ -15,6 +14,7 @@ import {
 } from "@/lib/mobile";
 import { useCategories } from "@/lib/queries";
 import { ensureDraftClaim } from "@/lib/expenses";
+import { prepareReceipt } from "@/lib/receipt-file";
 import { useReceiptUpload } from "@/lib/use-receipt-upload";
 import { UploadBar } from "@/components/upload-bar";
 import {
@@ -38,6 +38,32 @@ function isoDay(offset = 0): string {
 }
 
 type DayChoice = "today" | "yesterday" | "other";
+
+// Some phones reload the page while the camera app is open. What was typed is kept for the visit so
+// the person only has to retake the photo.
+const DRAFT_KEY = "pluto.addDraft";
+interface FormDraft {
+  amount: string;
+  categoryId: string;
+  note: string;
+  day: DayChoice;
+  otherDate: string;
+}
+function readDraft(): Partial<FormDraft> {
+  try {
+    return JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "{}") as Partial<FormDraft>;
+  } catch {
+    return {};
+  }
+}
+function writeDraft(d: FormDraft | null) {
+  try {
+    if (d) sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+    else sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 interface Saved {
   claimId: string;
@@ -68,6 +94,21 @@ export function MobileAdd() {
   const [saved, setSaved] = useState<Saved | null>(null);
   const upload = useReceiptUpload();
 
+  const restored = useRef(false);
+  useEffect(() => {
+    const d = readDraft();
+    if (d.amount) setAmount(d.amount);
+    if (d.categoryId) setCategoryId(d.categoryId);
+    if (d.note) setNote(d.note);
+    if (d.day) setDay(d.day);
+    if (d.otherDate) setOtherDate(d.otherDate);
+    restored.current = true;
+  }, []);
+  useEffect(() => {
+    if (!restored.current || saved) return;
+    writeDraft({ amount, categoryId, note, day, otherDate });
+  }, [amount, categoryId, note, day, otherDate, saved]);
+
   const ordered = useMemo(() => {
     const list = cats.data ?? [];
     const recent = recentCategories();
@@ -96,20 +137,26 @@ export function MobileAdd() {
   }, [file]);
 
   async function pick(f: File | undefined) {
-    if (!f) return;
+    if (!f || !userId) return;
     haptic(8);
     setCompressing(true);
-    const small = await compressImage(f);
-    setCompressing(false);
-    const problem = validateReceiptFile(small);
+    let ready: File;
+    try {
+      ready = await prepareReceipt(f); // HEIC to JPEG, big photos shrunk
+    } catch (e) {
+      toast.error(errMsg(e));
+      return;
+    } finally {
+      setCompressing(false);
+    }
+    const problem = validateReceiptFile(ready);
     if (problem) {
       toast.error(problem);
       return;
     }
-    if (!userId) return;
-    setFile(small);
+    setFile(ready);
     // starts going up right away; saving waits until it has finished
-    void upload.start(small, () => ensureDraftClaim(userId));
+    void upload.start(ready, () => ensureDraftClaim(userId));
   }
 
   const value = parseAmount(amount);
@@ -156,6 +203,7 @@ export function MobileAdd() {
       haptic(20);
       if (categoryId) rememberCategory(categoryId);
       upload.release();
+      writeDraft(null);
       void qc.invalidateQueries({ queryKey: ["claims"] });
       void qc.invalidateQueries({ queryKey: ["claim-items", res.claimId] });
       void qc.invalidateQueries({ queryKey: ["claim", res.claimId] });
@@ -165,6 +213,7 @@ export function MobileAdd() {
   });
 
   function reset() {
+    writeDraft(null);
     setAmount("");
     setNote("");
     setFile(null);
@@ -230,7 +279,7 @@ export function MobileAdd() {
           <input
             ref={gallery}
             type="file"
-            accept="image/*,application/pdf"
+            accept="image/*,image/heic,image/heif,.heic,.heif,application/pdf"
             className="hidden"
             onChange={(e) => {
               void pick(e.target.files?.[0]);

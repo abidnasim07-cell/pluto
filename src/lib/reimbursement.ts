@@ -79,7 +79,7 @@ export interface ClaimEvent {
 
 /** Items at or above this amount must carry a receipt before the claim can be submitted. */
 export const RECEIPT_THRESHOLD = 500;
-export const MAX_RECEIPT_BYTES = 5 * 1024 * 1024;
+export const MAX_RECEIPT_BYTES = 10 * 1024 * 1024; // Cloudinary accepts up to 10 MB
 export const RECEIPT_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
 
 export const STATUS_LABEL: Record<ClaimStatus, string> = {
@@ -196,8 +196,9 @@ export function checkSubmittable(
 }
 
 export function validateReceiptFile(file: { size: number; type: string }): string | null {
-  if (!RECEIPT_TYPES.includes(file.type)) return "Receipts must be a JPG, PNG, WebP or PDF file.";
-  if (file.size > MAX_RECEIPT_BYTES) return "Receipts must be 5 MB or smaller.";
+  if (!RECEIPT_TYPES.includes(file.type))
+    return "Receipts must be a JPG, PNG, WebP, HEIC or PDF file.";
+  if (file.size > MAX_RECEIPT_BYTES) return "Receipts must be 10 MB or smaller.";
   return null;
 }
 
