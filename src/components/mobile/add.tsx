@@ -1,15 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-  Camera,
-  Check,
-  CloudOff,
-  Image as ImageIcon,
-  Loader2,
-  Send,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { Camera, Check, Image as ImageIcon, Loader2, Send, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -23,7 +14,9 @@ import {
   useClaimItems,
 } from "@/lib/mobile";
 import { useCategories } from "@/lib/queries";
-import { isNetworkError, postExpense, queueExpense } from "@/lib/expense-queue";
+import { ensureDraftClaim } from "@/lib/expenses";
+import { useReceiptUpload } from "@/lib/use-receipt-upload";
+import { UploadBar } from "@/components/upload-bar";
 import {
   categoryCap,
   db,
@@ -47,8 +40,6 @@ function isoDay(offset = 0): string {
 type DayChoice = "today" | "yesterday" | "other";
 
 interface Saved {
-  /** True when the phone had no connection and the expense is waiting to upload. */
-  queued?: boolean;
   claimId: string;
   amount: number;
 }
@@ -75,6 +66,7 @@ export function MobileAdd() {
   const [preview, setPreview] = useState<string | null>(null);
   const [compressing, setCompressing] = useState(false);
   const [saved, setSaved] = useState<Saved | null>(null);
+  const upload = useReceiptUpload();
 
   const ordered = useMemo(() => {
     const list = cats.data ?? [];
@@ -114,7 +106,10 @@ export function MobileAdd() {
       toast.error(problem);
       return;
     }
+    if (!userId) return;
     setFile(small);
+    // starts going up right away; saving waits until it has finished
+    void upload.start(small, () => ensureDraftClaim(userId));
   }
 
   const value = parseAmount(amount);
@@ -124,37 +119,43 @@ export function MobileAdd() {
   const receiptNeeded = value !== null && needsReceipt(value, threshold);
   const date = day === "today" ? isoDay() : day === "yesterday" ? isoDay(-1) : otherDate;
   const categoryName = ordered.find((c) => c.id === categoryId)?.name;
-  const blocked = value === null || compressing || overCap || (receiptNeeded && !file);
+  const uploading = upload.state.status === "uploading";
+  const receiptReady = !file || upload.state.status === "done";
+  const blocked =
+    value === null || compressing || overCap || (receiptNeeded && !file) || !receiptReady;
 
   const save = useMutation({
     mutationFn: async (): Promise<Saved> => {
       if (!userId || value === null) throw new Error("Enter an amount");
       if (date > isoDay()) throw new Error("The expense date cannot be in the future");
-      const input = {
-        id: crypto.randomUUID(),
-        userId,
-        amount: value,
-        date,
-        categoryId: categoryId || null,
-        description: note.trim() || categoryName || "Expense",
-      };
-      const keepOnPhone = async (): Promise<Saved> => {
-        await queueExpense(input, file, file?.name);
-        return { claimId: "", amount: value, queued: true };
-      };
-      if (!navigator.onLine) return keepOnPhone();
-      try {
-        const { claimId } = await postExpense(input, file, file?.name);
-        return { claimId, amount: value };
-      } catch (e) {
-        // a dropped connection must never lose an expense: keep it here and upload it later
-        if (isNetworkError(e)) return keepOnPhone();
-        throw e;
+      let claimId: string;
+      let itemId: string;
+      let receiptPath: string | null = null;
+      if (file) {
+        if (upload.state.status !== "done")
+          throw new Error("Wait for the receipt to finish uploading");
+        ({ claimId, itemId, path: receiptPath } = upload.state);
+      } else {
+        claimId = await ensureDraftClaim(userId);
+        itemId = crypto.randomUUID();
       }
+      const { error } = await db.from("claim_items").insert({
+        id: itemId,
+        claim_id: claimId,
+        expense_date: date,
+        category_id: categoryId || null,
+        description: note.trim() || categoryName || "Expense",
+        amount: value,
+        receipt_path: receiptPath,
+      });
+      // 23505: this expense is already saved (a double tap), so it counts as done
+      if (error && error.code !== "23505") throw error;
+      return { claimId, amount: value };
     },
     onSuccess: (res) => {
       haptic(20);
       if (categoryId) rememberCategory(categoryId);
+      upload.release();
       void qc.invalidateQueries({ queryKey: ["claims"] });
       void qc.invalidateQueries({ queryKey: ["claim-items", res.claimId] });
       void qc.invalidateQueries({ queryKey: ["claim", res.claimId] });
@@ -167,18 +168,9 @@ export function MobileAdd() {
     setAmount("");
     setNote("");
     setFile(null);
+    upload.clear();
     setDay("today");
     setSaved(null);
-  }
-
-  if (saved?.queued) {
-    return (
-      <QueuedDone
-        amount={saved.amount}
-        onAnother={reset}
-        onHome={() => void navigate({ to: "/app" })}
-      />
-    );
   }
 
   if (saved) {
@@ -255,17 +247,39 @@ export function MobileAdd() {
                 </span>
               )}
               <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1 text-[14px] font-semibold text-emerald-700">
-                  <Check className="size-4" /> Receipt attached
-                </span>
-                <span className="block truncate text-[12px] text-muted-foreground">
-                  {file.name} · {(file.size / 1024).toFixed(0)} KB
-                </span>
+                {upload.state.status === "uploading" ? (
+                  <UploadBar percent={upload.state.percent} />
+                ) : upload.state.status === "error" ? (
+                  <>
+                    <span className="block text-[13px] font-semibold text-red-600">
+                      {upload.state.message}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => upload.retry()}
+                      className="mt-0.5 text-[13px] font-semibold text-foreground underline"
+                    >
+                      Try again
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span className="flex items-center gap-1 text-[14px] font-semibold text-emerald-700">
+                      <Check className="size-4" /> Receipt uploaded
+                    </span>
+                    <span className="block truncate text-[12px] text-muted-foreground">
+                      {file.name} · {(file.size / 1024).toFixed(0)} KB
+                    </span>
+                  </>
+                )}
               </span>
               <button
                 type="button"
                 aria-label="Remove receipt"
-                onClick={() => setFile(null)}
+                onClick={() => {
+                  setFile(null);
+                  upload.clear();
+                }}
                 className="grid size-9 place-items-center rounded-full text-muted-foreground active:bg-border"
               >
                 <X className="size-5" />
@@ -404,48 +418,13 @@ export function MobileAdd() {
             "Enter an amount"
           ) : receiptNeeded && !file ? (
             "Add a receipt to continue"
+          ) : uploading && upload.state.status === "uploading" ? (
+            `Uploading receipt… ${upload.state.percent}%`
+          ) : file && !receiptReady ? (
+            "Fix the receipt to continue"
           ) : (
             `Save ${formatINR(value)}`
           )}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function QueuedDone({
-  amount,
-  onAnother,
-  onHome,
-}: {
-  amount: number;
-  onAnother: () => void;
-  onHome: () => void;
-}) {
-  return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-card px-6 text-center">
-      <span className="grid size-24 place-items-center rounded-full bg-[#FDB813] text-neutral-950">
-        <CloudOff className="size-11" strokeWidth={2.5} />
-      </span>
-      <h1 className="mt-6 text-[26px] font-bold text-foreground">{formatINR(amount)} saved</h1>
-      <p className="mt-1 max-w-xs text-[15px] text-muted-foreground">
-        No connection right now. It is safe on this phone and uploads by itself when you are back
-        online. Your claim number is given then.
-      </p>
-      <div className="mt-10 w-full max-w-sm space-y-3">
-        <button
-          type="button"
-          onClick={onAnother}
-          className="flex h-14 w-full items-center justify-center rounded-full bg-primary text-[16px] font-bold text-primary-foreground transition active:scale-[0.98]"
-        >
-          Add another
-        </button>
-        <button
-          type="button"
-          onClick={onHome}
-          className="h-12 w-full rounded-full text-[15px] font-semibold text-muted-foreground active:bg-muted"
-        >
-          Done
         </button>
       </div>
     </div>

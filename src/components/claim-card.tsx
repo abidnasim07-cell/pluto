@@ -37,7 +37,9 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth";
 import { useCategories } from "@/lib/queries";
-import { deleteReceipts, openReceipt as openReceiptFile, uploadReceipt } from "@/lib/receipts";
+import { deleteReceipts, openReceipt as openReceiptFile } from "@/lib/receipts";
+import { useReceiptUpload } from "@/lib/use-receipt-upload";
+import { UploadBar } from "@/components/upload-bar";
 import {
   categoryCap,
   checkSubmittable,
@@ -572,6 +574,26 @@ function AddItemForm({
   const [amount, setAmount] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileKey, setFileKey] = useState(0);
+  const upload = useReceiptUpload();
+  const uploadBusy = upload.state.status === "uploading";
+
+  function chooseFile(f: File | null) {
+    setFile(f);
+    if (!f) {
+      upload.clear();
+      return;
+    }
+    const problem = validateReceiptFile(f);
+    if (problem) {
+      toast.error(problem);
+      setFile(null);
+      setFileKey((k) => k + 1);
+      upload.clear();
+      return;
+    }
+    // goes up right away; Add line waits until it has finished
+    void upload.start(f, async () => claimId);
+  }
 
   const add = useMutation({
     mutationFn: async () => {
@@ -587,11 +609,12 @@ function AddItemForm({
         throw new Error("Attach a receipt: it is required for this amount");
       }
       let receiptPath: string | null = null;
-      const itemId = crypto.randomUUID();
+      let itemId: string = crypto.randomUUID();
       if (file) {
-        const problem = validateReceiptFile(file);
-        if (problem) throw new Error(problem);
-        receiptPath = await uploadReceipt(claimId, itemId, file);
+        if (upload.state.status !== "done")
+          throw new Error("Wait for the receipt to finish uploading");
+        receiptPath = upload.state.path;
+        itemId = upload.state.itemId;
       }
       const { error } = await db.from("claim_items").insert({
         id: itemId,
@@ -602,12 +625,10 @@ function AddItemForm({
         amount: value,
         receipt_path: receiptPath,
       });
-      if (error) {
-        if (receiptPath) await deleteReceipts(claimId, [receiptPath]);
-        throw error;
-      }
+      if (error) throw error;
     },
     onSuccess: () => {
+      upload.release();
       setDescription("");
       setAmount("");
       setFile(null);
@@ -679,12 +700,32 @@ function AddItemForm({
           id="receipt"
           type="file"
           accept="image/jpeg,image/png,image/webp,application/pdf"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          onChange={(e) => chooseFile(e.target.files?.[0] ?? null)}
         />
+        {upload.state.status === "uploading" && <UploadBar percent={upload.state.percent} />}
+        {upload.state.status === "done" && (
+          <p className="text-[12px] font-medium text-emerald-700">Receipt uploaded</p>
+        )}
+        {upload.state.status === "error" && (
+          <p className="text-[12px] font-medium text-red-600">
+            {upload.state.message}{" "}
+            <button type="button" className="underline" onClick={() => upload.retry()}>
+              Try again
+            </button>
+          </p>
+        )}
       </div>
       <div className="flex items-end sm:col-span-2">
-        <Button type="submit" disabled={add.isPending} className="w-full">
-          {add.isPending ? "Adding…" : "Add line"}
+        <Button
+          type="submit"
+          disabled={add.isPending || (!!file && upload.state.status !== "done")}
+          className="w-full"
+        >
+          {add.isPending
+            ? "Adding…"
+            : uploadBusy && upload.state.status === "uploading"
+              ? `Uploading ${upload.state.percent}%`
+              : "Add line"}
         </Button>
       </div>
     </form>

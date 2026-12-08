@@ -24,8 +24,26 @@ interface UploadSig {
   overwrite: string;
 }
 
+export interface UploadOptions {
+  /** Called with 0 to 100 while the file is going up. */
+  onProgress?: (percent: number) => void;
+  signal?: AbortSignal;
+}
+
+interface CloudinaryResult {
+  resource_type?: string;
+  public_id?: string;
+  format?: string;
+  error?: { message?: string };
+}
+
 /** Uploads a receipt for an expense and returns the path to store in claim_items.receipt_path. */
-export async function uploadReceipt(claimId: string, itemId: string, file: Blob): Promise<string> {
+export async function uploadReceipt(
+  claimId: string,
+  itemId: string,
+  file: Blob,
+  opts: UploadOptions = {},
+): Promise<string> {
   const sig = await call<UploadSig>({ action: "sign-upload", claimId, itemId });
   const form = new FormData();
   form.append("file", file);
@@ -35,19 +53,36 @@ export async function uploadReceipt(claimId: string, itemId: string, file: Blob)
   form.append("public_id", sig.public_id);
   form.append("type", sig.type);
   form.append("overwrite", sig.overwrite);
-  const res = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloud}/auto/upload`, {
-    method: "POST",
-    body: form,
+
+  // XMLHttpRequest, not fetch: it is the one that reports how much of the file has gone up.
+  const json = await new Promise<CloudinaryResult>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `https://api.cloudinary.com/v1_1/${sig.cloud}/auto/upload`);
+    xhr.upload.onprogress = (e) => {
+      // held at 99 until Cloudinary confirms, so 100 always means finished
+      if (e.lengthComputable)
+        opts.onProgress?.(Math.min(99, Math.round((e.loaded / e.total) * 100)));
+    };
+    xhr.onload = () => {
+      let body: CloudinaryResult = {};
+      try {
+        body = JSON.parse(xhr.responseText) as CloudinaryResult;
+      } catch {
+        /* not JSON */
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && body.public_id) resolve(body);
+      else reject(new Error(body.error?.message ?? "Could not upload the receipt"));
+    };
+    xhr.onerror = () =>
+      reject(new Error("Upload failed. Check your internet connection and try again."));
+    xhr.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
+    if (opts.signal) {
+      if (opts.signal.aborted) return reject(new DOMException("Upload cancelled", "AbortError"));
+      opts.signal.addEventListener("abort", () => xhr.abort(), { once: true });
+    }
+    xhr.send(form);
   });
-  const json = (await res.json().catch(() => ({}))) as {
-    resource_type?: string;
-    public_id?: string;
-    format?: string;
-    error?: { message?: string };
-  };
-  if (!res.ok || !json.public_id || !json.resource_type) {
-    throw new Error(json.error?.message ?? "Could not upload the receipt");
-  }
+  opts.onProgress?.(100);
   const format = json.format ?? (file.type === "application/pdf" ? "pdf" : "jpg");
   return `${CLD}${json.resource_type}:${json.public_id}.${format}`;
 }
