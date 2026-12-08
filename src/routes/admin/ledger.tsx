@@ -113,7 +113,11 @@ function LedgerPage() {
   );
   const shown = useMemo(() => {
     const text = filter.trim().toLowerCase();
-    return ledger.filter((e) => {
+    // Latest posting date on top. The balance stays the running balance in entry order.
+    const newestFirst = [...ledger].sort(
+      (a, b) => b.date.slice(0, 10).localeCompare(a.date.slice(0, 10)) || b.entryNo - a.entryNo,
+    );
+    return newestFirst.filter((e) => {
       const day = e.date.slice(0, 10);
       if (view !== "all" && e.type !== view) return false;
       if (from && day < from) return false;
@@ -211,7 +215,6 @@ function LedgerPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-16">Entry</TableHead>
                 <TableHead>Posting date</TableHead>
                 <TableHead>Document no.</TableHead>
                 <TableHead>Type</TableHead>
@@ -223,12 +226,12 @@ function LedgerPage() {
                 <TableHead className="text-right">Balance</TableHead>
                 <TableHead>Submission date</TableHead>
                 <TableHead>Approval date</TableHead>
+                <TableHead className="w-16">Entry</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {shown.map((e) => (
                 <TableRow key={e.entryNo}>
-                  <TableCell className="tabular-nums text-muted-foreground">{e.entryNo}</TableCell>
                   <TableCell className="whitespace-nowrap">{formatDate(e.date)}</TableCell>
                   <TableCell>
                     {e.claimId ? (
@@ -260,17 +263,18 @@ function LedgerPage() {
                   <TableCell className="whitespace-nowrap">
                     {formatDateTime(e.approvedAt)}
                   </TableCell>
+                  <TableCell className="tabular-nums text-muted-foreground">{e.entryNo}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
             <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
               <tr>
-                <td className="px-3 py-1.5" colSpan={8}>
+                <td className="px-3 py-1.5" colSpan={7}>
                   Total · {shown.length} {shown.length === 1 ? "entry" : "entries"}
                 </td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(net)}</td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(closing)}</td>
-                <td className="px-3 py-1.5" colSpan={2} />
+                <td className="px-3 py-1.5" colSpan={3} />
               </tr>
             </tfoot>
           </Table>

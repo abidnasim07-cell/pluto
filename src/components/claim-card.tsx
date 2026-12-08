@@ -89,7 +89,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
         .from("claim_items")
         .select("*, expense_categories(name)")
         .eq("claim_id", id)
-        .order("expense_date", { ascending: true });
+        .order("expense_date", { ascending: false });
       if (error) throw error;
       return (data ?? []) as ClaimItem[];
     },
