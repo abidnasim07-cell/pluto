@@ -49,6 +49,8 @@ export interface Claim {
   approved_amount?: number | null;
   /** When an admin last revised the approved amount of this approved claim. */
   revised_at?: string | null;
+  /** When an admin reversed this claim's approval in the ledger (the claim itself is unchanged). */
+  approval_reversed_at?: string | null;
   currency: string;
   submitted_at: string | null;
   reviewed_by: string | null;
@@ -86,6 +88,11 @@ export function claimAmount(c: {
   return (c.status === "approved" || c.status === "paid") && c.approved_amount != null
     ? Number(c.approved_amount)
     : Number(c.total_amount);
+}
+
+/** Approved, and its approval was not reversed in the ledger: it counts towards what is due. */
+export function countsAsApproved(c: { status: ClaimStatus; approval_reversed_at?: string | null }) {
+  return (c.status === "approved" || c.status === "paid") && !c.approval_reversed_at;
 }
 
 /** True when an approved claim was approved for less than claimed. */
@@ -151,6 +158,8 @@ export interface ClaimRevision {
   comment: string | null;
   created_at: string;
   created_by: string | null;
+  /** Set when an admin reversed this revision in the ledger (the lines went back). */
+  reversed_at?: string | null;
   profiles?: { full_name: string | null; email: string | null } | null;
 }
 

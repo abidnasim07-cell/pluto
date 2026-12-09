@@ -41,3 +41,15 @@ export function RevisedBadge({ className }: { className?: string }) {
     </Badge>
   );
 }
+
+/** Shown when the claim's approval was reversed in the ledger (the claim itself is unchanged). */
+export function ReversedBadge({ className }: { className?: string }) {
+  return (
+    <Badge
+      variant="outline"
+      className={cn("border-transparent bg-red-100 font-medium text-red-900", className)}
+    >
+      Approval reversed
+    </Badge>
+  );
+}

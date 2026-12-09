@@ -35,7 +35,15 @@ import { useAuth } from "@/lib/auth";
 import { downloadCsv } from "@/lib/export";
 import { employeeBalances, payRef } from "@/lib/ledger";
 import { useAdjustments, useAllClaims, useEmployeePayments, useOrgUsers } from "@/lib/queries";
-import { db, errMsg, formatDate, formatINR, parseAmount, personName } from "@/lib/reimbursement";
+import {
+  countsAsApproved,
+  db,
+  errMsg,
+  formatDate,
+  formatINR,
+  parseAmount,
+  personName,
+} from "@/lib/reimbursement";
 
 /** Positive: still owed. Negative: paid in advance. */
 const balanceText = (n: number) =>
@@ -75,7 +83,9 @@ function Payments() {
   const people = useOrgUsers(isAdmin);
 
   const rows = useMemo(() => {
-    const approved = (claims.data ?? []).filter((c) => c.status === "approved");
+    const approved = (claims.data ?? []).filter(
+      (c) => c.status === "approved" && countsAsApproved(c),
+    );
     const names = new Map<string, string>();
     for (const c of approved) names.set(c.user_id, personName(c.profiles));
     for (const p of payments.data ?? []) names.set(p.employee_id, p.employee);

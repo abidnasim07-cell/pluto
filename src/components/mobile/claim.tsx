@@ -186,6 +186,13 @@ export function MobileClaim({ id }: { id: string }) {
           </p>
         </section>
 
+        {claim.approval_reversed_at && (
+          <div className="rounded-2xl bg-red-50 p-4 text-[14px] text-red-800 ring-1 ring-red-100 dark:bg-red-950/30 dark:text-red-200 dark:ring-red-900">
+            The approval of this claim was reversed on {formatDate(claim.approval_reversed_at)}.
+            Nothing is due for it.
+          </div>
+        )}
+
         {revisions.length > 0 && (
           <div className="flex gap-3 rounded-2xl bg-sky-50 p-4 ring-1 ring-sky-200 dark:bg-sky-950/30 dark:ring-sky-900">
             <History className="mt-0.5 size-5 shrink-0 text-sky-600" />
@@ -198,6 +205,7 @@ export function MobileClaim({ id }: { id: string }) {
                   <p className="font-medium tabular-nums">
                     {formatDate(rv.created_at)}: {formatINR(rv.old_total)} →{" "}
                     {formatINR(rv.new_total)}
+                    {rv.reversed_at ? " (reversed)" : ""}
                   </p>
                   {rv.lines.map((ln) => (
                     <p key={ln.item_id} className="text-sky-800 dark:text-sky-200">

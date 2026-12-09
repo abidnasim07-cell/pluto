@@ -25,6 +25,7 @@ import {
   useVendorPayments,
   useEmployeePayments,
   useLedgerApprovals,
+  useLedgerReversals,
   useLedgerRevisions,
   useReportItems,
 } from "@/lib/queries";
@@ -174,15 +175,16 @@ function SliceBars({
 function Reports() {
   const { isAdmin, loading } = useAuth();
   const q = useReportItems(isAdmin);
-  const payQ = useEmployeePayments(isAdmin);
+  const payQ = useEmployeePayments(isAdmin, true);
   // All time by default: due and advance are only a true balance over the whole history.
   const [f, setF] = useState<ReportFilters>({ basis: "approved", range: "all" });
   const [detail, setDetail] = useState<DetailKind | null>(null);
 
   const approvalsQ = useLedgerApprovals(isAdmin);
-  const adjQ = useAdjustments(isAdmin);
-  const vendorQ = useVendorPayments(isAdmin);
+  const adjQ = useAdjustments(isAdmin, true);
+  const vendorQ = useVendorPayments(isAdmin, true);
   const revQ = useLedgerRevisions(isAdmin);
+  const reversalQ = useLedgerReversals(isAdmin);
   // Reports are built from the ledger lines, the same entries the Ledger page shows.
   const ledger = useMemo(
     () =>
@@ -193,8 +195,9 @@ function Reports() {
         undefined,
         vendorQ.data ?? [],
         revQ.data ?? [],
+        reversalQ.data ?? [],
       ),
-    [approvalsQ.data, payQ.data, adjQ.data, vendorQ.data, revQ.data],
+    [approvalsQ.data, payQ.data, adjQ.data, vendorQ.data, revQ.data, reversalQ.data],
   );
   const report = useMemo(() => buildReport(q.data ?? [], f, ledger), [q.data, f, ledger]);
 

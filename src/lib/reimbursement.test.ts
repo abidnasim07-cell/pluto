@@ -5,6 +5,7 @@ import {
   buildRevision,
   categoryCap,
   claimAmount,
+  countsAsApproved,
   isPartlyApproved,
   itemApproved,
   recentlyCut,
@@ -312,5 +313,15 @@ describe("claim revision", () => {
     };
     expect(recentlyCut([c], now)).toHaveLength(1);
     expect(recentlyCut([{ ...c, revised_at: null }], now)).toHaveLength(0);
+  });
+});
+
+describe("approval reversal", () => {
+  it("a claim whose approval was reversed no longer counts as approved", () => {
+    expect(countsAsApproved({ status: "approved" })).toBe(true);
+    expect(countsAsApproved({ status: "approved", approval_reversed_at: "2026-12-09" })).toBe(
+      false,
+    );
+    expect(countsAsApproved({ status: "submitted" })).toBe(false);
   });
 });

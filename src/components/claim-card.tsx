@@ -18,7 +18,7 @@ import {
 import { ApproveDialog } from "@/components/approve-dialog";
 import { ReviseDialog } from "@/components/revise-dialog";
 import { CardPageSkeleton } from "@/components/skeletons";
-import { PartBadge, RevisedBadge, StatusBadge } from "@/components/status-badge";
+import { PartBadge, ReversedBadge, RevisedBadge, StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -186,10 +186,15 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const receiptsAttached = items.filter((i) => needsOne(i) && i.receipt_path).length;
   const partial = isPartlyApproved(claim);
   const revisions = revisionsQ.data ?? [];
-  const lastRevision = revisions.at(-1);
+  const lastRevision = revisions.filter((r) => !r.reversed_at).at(-1);
+  const approvalReversed = !!claim.approval_reversed_at;
   // Show claimed next to approved once anything differs, or once the claim was revised.
   const showApproved = partial || revisions.length > 0;
-  const canRevise = isAdmin && !isOwner && (claim.status === "approved" || claim.status === "paid");
+  const canRevise =
+    isAdmin &&
+    !isOwner &&
+    !approvalReversed &&
+    (claim.status === "approved" || claim.status === "paid");
   const approvedTotal = claimAmount(claim);
   const cutLines = items.filter(
     (i) => i.approved_amount != null && Number(i.approved_amount) < Number(i.amount),
@@ -207,7 +212,13 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
         }
         right={
           <span className="flex items-center gap-1.5">
-            {revisions.length > 0 ? <RevisedBadge /> : partial && <PartBadge />}
+            {approvalReversed ? (
+              <ReversedBadge />
+            ) : revisions.length > 0 ? (
+              <RevisedBadge />
+            ) : (
+              partial && <PartBadge />
+            )}
             <StatusBadge status={claim.status} />
           </span>
         }
@@ -279,6 +290,20 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
 
       <div className="grid items-start gap-4 p-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-4">
+          {approvalReversed && (
+            <div className="flex gap-3 border border-red-300 bg-red-50 px-4 py-3 text-[13px] text-red-950 dark:border-red-900 dark:bg-red-950/30 dark:text-red-100">
+              <Undo2 className="mt-0.5 size-4 shrink-0" />
+              <div className="space-y-0.5">
+                <p className="font-semibold">
+                  Approval reversed in the ledger on {formatDate(claim.approval_reversed_at)}
+                </p>
+                <p>
+                  The claim is shown as it was approved, but its approval no longer counts: the
+                  ledger has a reversal entry under {docRef(claim)}, and nothing is due for it.
+                </p>
+              </div>
+            </div>
+          )}
           {lastRevision && (
             <div className="flex gap-3 border border-sky-300 bg-sky-50 px-4 py-3 text-[13px] text-sky-950 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-100">
               <History className="mt-0.5 size-4 shrink-0" />
@@ -427,6 +452,11 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                           {formatINR(Math.abs(rv.new_total - rv.old_total))})
                         </span>
                         <span className="text-muted-foreground">by {personName(rv.profiles)}</span>
+                        {rv.reversed_at && (
+                          <span className="rounded-sm bg-muted px-1 py-px text-[11px] font-medium text-muted-foreground">
+                            Reversed {formatDate(rv.reversed_at)}
+                          </span>
+                        )}
                         {rv.comment && (
                           <span className="text-muted-foreground">— {rv.comment}</span>
                         )}

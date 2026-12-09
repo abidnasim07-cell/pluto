@@ -11,6 +11,7 @@ import { useIsMobile } from "@/lib/mobile";
 import { useAdjustments, useCreateClaim, useEmployeePayments, useMyClaims } from "@/lib/queries";
 import {
   claimAmount,
+  countsAsApproved,
   formatINR,
   sumAmounts,
   type Claim,
@@ -23,7 +24,10 @@ export const Route = createFileRoute("/app/")({
 });
 
 function totals(claims: Claim[], status: ClaimStatus) {
-  const rows = claims.filter((c) => c.status === status);
+  // An approval reversed in the ledger no longer counts as approved.
+  const rows = claims.filter(
+    (c) => c.status === status && (status !== "approved" || countsAsApproved(c)),
+  );
   return { count: rows.length, amount: sumAmounts(rows.map((c) => ({ amount: claimAmount(c) }))) };
 }
 

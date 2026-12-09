@@ -442,3 +442,40 @@ describe("claim revisions in reports", () => {
     expect(r.detail.approvedEntries?.map((e) => e.type).sort()).toEqual(["approved", "revision"]);
   });
 });
+
+describe("reversals in reports", () => {
+  it("a reversed payment no longer counts as paid", () => {
+    const data = [item({ claimId: "c1", amount: 500 })];
+    const led = buildLedger(
+      [],
+      [pay(1, "e1", "Asha", 500, "2026-11-10")],
+      [],
+      undefined,
+      [],
+      [],
+      [
+        {
+          id: "r",
+          source_type: "payment",
+          source_id: "p1",
+          reason: "Bounced",
+          actor: "Admin",
+          created_at: "2026-12-01T10:00:00Z",
+        },
+      ],
+    );
+    const r = buildReport(data, { basis: "approved", range: "all" }, led, NOW);
+    expect(r.paid).toBe(0);
+  });
+
+  it("an item whose approval was reversed is not approved spend", () => {
+    const data = [
+      item({ amount: 300, approvalReversed: true }),
+      item({ claimId: "c2", amount: 100 }),
+    ];
+    const r = buildReport(data, { basis: "approved", range: "all", category: "food" }, [], NOW);
+    expect(r.approved).toBe(100);
+    expect(r.notApproved).toBe(0);
+    expect(spendOf(data[0]!)).toBe(0);
+  });
+});
