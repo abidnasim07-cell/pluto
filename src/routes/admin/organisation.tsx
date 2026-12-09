@@ -6,6 +6,15 @@ import { toast } from "sonner";
 import { FastTab, Field, FieldGrid, PageHeader, RibbonAction } from "@/components/bc/page";
 import { CardPageSkeleton } from "@/components/skeletons";
 import { NoAccess } from "@/components/no-access";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/auth";
@@ -81,15 +90,30 @@ function OrganisationPage() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
+  // Developer switches are changed here first and saved together with the developer code.
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [askCode, setAskCode] = useState(false);
+  const shownOff = draft ?? disabledFeatures;
+  const draftChanged =
+    draft !== null &&
+    (draft.length !== disabledFeatures.length || draft.some((f) => !disabledFeatures.includes(f)));
   const features = useMutation({
-    mutationFn: async (disabled: string[]) => {
-      const { error } = await db.rpc("set_org_features", { p_disabled: disabled });
+    mutationFn: async (a: { disabled: string[]; code: string }) => {
+      const { data, error } = await db.rpc("set_org_features", {
+        p_disabled: a.disabled,
+        p_secret: a.code,
+      });
       if (error) throw error;
+      if (data !== "ok") throw new Error("Wrong developer code");
     },
-    onSuccess: async (_r, disabled) => {
+    onSuccess: async (_r, a) => {
       await refresh();
+      setDraft(null);
+      setAskCode(false);
       toast.success(
-        disabled.length === 0 ? "All features are on" : `${disabled.length} feature(s) turned off`,
+        a.disabled.length === 0
+          ? "All features are on"
+          : `${a.disabled.length} feature(s) turned off`,
       );
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -199,15 +223,30 @@ function OrganisationPage() {
             summary={
               disabledFeatures.length === 0 ? "All features on" : `${disabledFeatures.length} off`
             }
+            actions={
+              <span className="flex items-center gap-1">
+                {draftChanged && (
+                  <RibbonAction onClick={() => setDraft(null)}>Undo changes</RibbonAction>
+                )}
+                <RibbonAction
+                  tone="primary"
+                  disabled={!draftChanged || features.isPending}
+                  onClick={() => setAskCode(true)}
+                >
+                  Save switches
+                </RibbonAction>
+              </span>
+            }
           >
             <p className="mb-3 text-[13px] text-muted-foreground">
               Turn optional features on or off for the whole organisation. When a feature is off,
               its buttons are hidden and the database refuses it. Entries already posted stay in the
-              Ledger and Reports. Only the super admin sees this tab.
+              Ledger and Reports. Only the super admin sees this tab, and saving needs the 16-digit
+              developer code.
             </p>
             <ul className="divide-y rounded-md border">
               {FEATURES.map((f) => {
-                const on = !disabledFeatures.includes(f.key);
+                const on = !shownOff.includes(f.key);
                 return (
                   <li key={f.key} className="flex items-center justify-between gap-4 px-3 py-2.5">
                     <label htmlFor={`feat-${f.key}`} className="min-w-0 cursor-pointer">
@@ -219,11 +258,7 @@ function OrganisationPage() {
                       checked={on}
                       disabled={features.isPending}
                       onCheckedChange={(v) =>
-                        features.mutate(
-                          v
-                            ? disabledFeatures.filter((x) => x !== f.key)
-                            : [...disabledFeatures, f.key],
-                        )
+                        setDraft(v ? shownOff.filter((x) => x !== f.key) : [...shownOff, f.key])
                       }
                     />
                   </li>
@@ -232,6 +267,12 @@ function OrganisationPage() {
             </ul>
           </FastTab>
         )}
+        <CodeDialog
+          open={askCode}
+          busy={features.isPending}
+          onClose={() => setAskCode(false)}
+          onConfirm={(code) => draft && features.mutate({ disabled: draft, code })}
+        />
         <FastTab title="User sign-in">
           <p className="text-[13px] text-muted-foreground">
             Users sign in as <b>name@{orgCode}</b>.
@@ -239,5 +280,68 @@ function OrganisationPage() {
         </FastTab>
       </div>
     </>
+  );
+}
+
+/** Asks for the 16-digit developer code before the Developer switches are saved. */
+function CodeDialog({
+  open,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (code: string) => void;
+}) {
+  const [code, setCode] = useState("");
+  const digits = code.replace(/\D/g, "");
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) {
+          setCode("");
+          onClose();
+        }
+      }}
+    >
+      <DialogContent className="max-w-sm">
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (digits.length === 16) onConfirm(digits);
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Developer code</DialogTitle>
+            <DialogDescription>
+              Enter the 16-digit developer code to save the switches. Five wrong tries lock it for
+              15 minutes.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            autoFocus
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="0000 0000 0000 0000"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            className="h-9 tracking-widest"
+          />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={digits.length !== 16 || busy}>
+              {busy ? "Saving…" : "Save switches"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

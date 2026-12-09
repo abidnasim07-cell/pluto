@@ -4,6 +4,7 @@ import {
   Check,
   History,
   PencilLine,
+  Printer,
   RotateCcw,
   Scissors,
   Send,
@@ -55,6 +56,7 @@ import { useCategories, useClaimRevisions } from "@/lib/queries";
 import { deleteReceipts, openReceipt as openReceiptFile } from "@/lib/receipts";
 import { prepareReceipt } from "@/lib/receipt-file";
 import { useReceiptUpload } from "@/lib/use-receipt-upload";
+import { claimReceiptLines } from "@/lib/receipt-lines";
 import { UploadBar } from "@/components/upload-bar";
 import {
   categoryCap,
@@ -89,6 +91,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const { userId, isApprover, isAdmin, receiptThreshold, can } = useAuth();
   const [dialog, setDialog] = useState<Dialogs>(null);
   const [reversing, setReversing] = useState<ReverseTarget | null>(null);
+  const [printing, setPrinting] = useState(false);
 
   const claimQ = useQuery({
     queryKey: ["claim", id],
@@ -327,6 +330,29 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
         {canRevise && (
           <RibbonAction icon={PencilLine} onClick={() => setDialog("revise")}>
             Revise approved amount
+          </RibbonAction>
+        )}
+        {can("receipts") && claim.status !== "draft" && items.some((i) => i.receipt_path) && (
+          <RibbonAction
+            icon={Printer}
+            disabled={printing}
+            onClick={async () => {
+              setPrinting(true);
+              try {
+                // Loaded on demand: the PDF library is large.
+                const pack = await import("@/lib/receipt-pack");
+                const res = await pack.buildReceiptPdf(claimReceiptLines(claim, items));
+                pack.printPdf(res.bytes);
+                if (res.missing.length)
+                  toast.warning(`${res.missing.length} receipt(s) could not be added`);
+              } catch (e) {
+                toast.error(errMsg(e));
+              } finally {
+                setPrinting(false);
+              }
+            }}
+          >
+            {printing ? "Preparing…" : "Print receipts"}
           </RibbonAction>
         )}
         {canReverseApproval && (

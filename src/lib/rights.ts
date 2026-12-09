@@ -9,7 +9,8 @@ export type Right =
   | "vendor_payments"
   | "users"
   | "setup"
-  | "ledger_reports";
+  | "ledger_reports"
+  | "receipts";
 
 /** Optional features the super admin can turn off for the whole organisation. */
 export type Feature =
@@ -55,6 +56,11 @@ export const RIGHTS: Array<{ key: Right; label: string; hint: string; feature?: 
     hint: "Categories, policies, name and code",
   },
   { key: "ledger_reports", label: "Ledger and Reports", hint: "Open the Ledger and Reports pages" },
+  {
+    key: "receipts",
+    label: "Receipts and print",
+    hint: "See every receipt, print and download them",
+  },
 ];
 
 export const FEATURES: Array<{ key: Feature; label: string; hint: string }> = [
