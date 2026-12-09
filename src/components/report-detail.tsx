@@ -1,62 +1,83 @@
 import { Link } from "@tanstack/react-router";
 import { Download } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
-import { EmptyState } from "@/components/bc/page";
+import { Cue, EmptyState, FilterTabs, PageHeader, RibbonAction } from "@/components/bc/page";
 import { StatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
   TableCell,
-  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
 import { downloadCsv } from "@/lib/export";
 import { LEDGER_TYPE_LABEL, type LedgerEntry } from "@/lib/ledger";
-import { STATUS_LABEL, formatDate, formatINR } from "@/lib/reimbursement";
+import { STATUS_LABEL, formatDate, formatINR, type ClaimStatus } from "@/lib/reimbursement";
 import type { Report, ReportItem, UserRow } from "@/lib/report";
 import { cn } from "@/lib/utils";
 
 export type DetailKind = "claimed" | "approved" | "paid" | "due";
 
 const num = "text-right tabular-nums";
-const total = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b * 100, 0)) / 100;
+const total = (xs: number[]) => Math.round(xs.reduce((a, b) => a + Math.round(b * 100), 0)) / 100;
 
-function ClaimLink({ id, children }: { id: string | null; children: ReactNode }) {
-  if (!id) return <>{children}</>;
+/** Document number styled like the Ledger page: mono, a link when it belongs to a claim. */
+function DocNo({ claimId, children }: { claimId: string | null; children: ReactNode }) {
+  if (!claimId) return <span className="font-mono text-xs">{children}</span>;
   return (
     <Link
       to="/admin/claims/$id"
-      params={{ id }}
-      className="font-medium text-primary underline-offset-2 hover:underline"
+      params={{ id: claimId }}
+      className="font-mono text-xs text-primary underline-offset-2 hover:underline"
     >
       {children}
     </Link>
   );
 }
 
-/** Expense lines: used for Claimed, and for Approved while a category or month is picked. */
+/** Total line under a table, the same as the Ledger page footer. */
+function Footer({
+  count,
+  noun,
+  before,
+  amount,
+  after = 0,
+}: {
+  count: number;
+  noun: [string, string];
+  before: number;
+  amount: number;
+  after?: number;
+}) {
+  return (
+    <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
+      <tr>
+        <td className="px-3 py-1.5" colSpan={before}>
+          Total · {count} {count === 1 ? noun[0] : noun[1]}
+        </td>
+        <td className={cn("px-3 py-1.5", num, amount < 0 && "text-destructive")}>
+          {formatINR(amount)}
+        </td>
+        {after > 0 && <td className="px-3 py-1.5" colSpan={after} />}
+      </tr>
+    </tfoot>
+  );
+}
+
 function ItemsTable({ items }: { items: ReportItem[] }) {
-  if (items.length === 0) return <EmptyState>Nothing in this view.</EmptyState>;
+  if (items.length === 0) return <EmptyState>No lines in this view.</EmptyState>;
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Expense date</TableHead>
           <TableHead>Document no.</TableHead>
-          <TableHead>User</TableHead>
-          <TableHead>Category</TableHead>
           <TableHead>Description</TableHead>
+          <TableHead>Category</TableHead>
+          <TableHead>User</TableHead>
           <TableHead>Status</TableHead>
           <TableHead className="text-right">Amount</TableHead>
         </TableRow>
@@ -65,14 +86,14 @@ function ItemsTable({ items }: { items: ReportItem[] }) {
         {items.map((i, n) => (
           <TableRow key={`${i.claimId}-${n}`}>
             <TableCell className="whitespace-nowrap">{formatDate(i.date)}</TableCell>
-            <TableCell className="whitespace-nowrap">
-              <ClaimLink id={i.claimId}>{i.documentNo ?? "Claim"}</ClaimLink>
+            <TableCell>
+              <DocNo claimId={i.claimId}>{i.documentNo ?? "Claim"}</DocNo>
             </TableCell>
-            <TableCell>{i.employee}</TableCell>
-            <TableCell>{i.category}</TableCell>
-            <TableCell className="max-w-56 truncate" title={i.description}>
+            <TableCell className="max-w-64 truncate" title={i.description}>
               {i.description}
             </TableCell>
+            <TableCell className="max-w-48 truncate">{i.category}</TableCell>
+            <TableCell>{i.employee}</TableCell>
             <TableCell>
               <StatusBadge status={i.status} />
             </TableCell>
@@ -80,17 +101,17 @@ function ItemsTable({ items }: { items: ReportItem[] }) {
           </TableRow>
         ))}
       </TableBody>
-      <TableFooter>
-        <TableRow>
-          <TableCell colSpan={6}>Total ({items.length} lines)</TableCell>
-          <TableCell className={num}>{formatINR(total(items.map((i) => i.amount)))}</TableCell>
-        </TableRow>
-      </TableFooter>
+      <Footer
+        count={items.length}
+        noun={["line", "lines"]}
+        before={6}
+        amount={total(items.map((i) => i.amount))}
+      />
     </Table>
   );
 }
 
-/** Ledger lines. `signed` shows what each line adds to Paid (credit minus debit). */
+/** Ledger lines with the Ledger page's columns. For Paid the amount is what each line adds to paid. */
 function EntriesTable({ entries, paid }: { entries: LedgerEntry[]; paid?: boolean }) {
   if (entries.length === 0) return <EmptyState>No ledger entries in this view.</EmptyState>;
   const value = (e: LedgerEntry) => (paid ? e.credit - e.debit : e.debit);
@@ -100,182 +121,167 @@ function EntriesTable({ entries, paid }: { entries: LedgerEntry[]; paid?: boolea
         <TableRow>
           <TableHead>Posting date</TableHead>
           <TableHead>Document no.</TableHead>
-          {paid && <TableHead>Type</TableHead>}
-          <TableHead>User</TableHead>
+          <TableHead>Type</TableHead>
           <TableHead>Description</TableHead>
-          {paid ? <TableHead>Reference</TableHead> : <TableHead>Category</TableHead>}
+          {!paid && <TableHead>Category</TableHead>}
+          <TableHead>User</TableHead>
+          <TableHead>{paid ? "Posted by" : "Approved by"}</TableHead>
+          <TableHead>Reference</TableHead>
           <TableHead className="text-right">Amount</TableHead>
-          <TableHead className="text-right">Entry no.</TableHead>
+          <TableHead className="w-16">Entry</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {entries.map((e) => (
           <TableRow key={e.entryNo}>
             <TableCell className="whitespace-nowrap">{formatDate(e.date)}</TableCell>
-            <TableCell className="whitespace-nowrap">
-              <ClaimLink id={e.claimId}>{e.documentNo}</ClaimLink>
+            <TableCell>
+              <DocNo claimId={e.claimId}>{e.documentNo}</DocNo>
             </TableCell>
-            {paid && <TableCell>{LEDGER_TYPE_LABEL[e.type]}</TableCell>}
-            <TableCell>{e.employee}</TableCell>
-            <TableCell className="max-w-56 truncate" title={e.description}>
+            <TableCell>{LEDGER_TYPE_LABEL[e.type]}</TableCell>
+            <TableCell className="max-w-64 truncate" title={e.description}>
               {e.description}
             </TableCell>
-            <TableCell>{paid ? (e.reference ?? "") : e.category}</TableCell>
+            {!paid && <TableCell className="max-w-48 truncate">{e.category}</TableCell>}
+            <TableCell>{e.employee}</TableCell>
+            <TableCell>{paid ? e.postedBy : e.approvedBy}</TableCell>
+            <TableCell>{e.reference ?? ""}</TableCell>
             <TableCell className={cn(num, value(e) < 0 && "text-destructive")}>
               {formatINR(value(e))}
             </TableCell>
-            <TableCell className={cn(num, "text-muted-foreground")}>{e.entryNo}</TableCell>
+            <TableCell className="tabular-nums text-muted-foreground">{e.entryNo}</TableCell>
           </TableRow>
         ))}
       </TableBody>
-      <TableFooter>
-        <TableRow>
-          <TableCell colSpan={paid ? 6 : 5}>Total ({entries.length} entries)</TableCell>
-          <TableCell className={num}>{formatINR(total(entries.map(value)))}</TableCell>
-          <TableCell />
-        </TableRow>
-      </TableFooter>
+      <Footer
+        count={entries.length}
+        noun={["entry", "entries"]}
+        before={paid ? 7 : 8}
+        amount={total(entries.map(value))}
+        after={1}
+      />
     </Table>
   );
 }
 
-/** User-wise due and advance, from the ledger. Clicking a user filters the whole report. */
+/** Per user: approved, paid and due (positive) or advance (negative), from the ledger. */
 function DueTable({ users, onPickUser }: { users: UserRow[]; onPickUser: (id: string) => void }) {
-  if (users.length === 0)
-    return <EmptyState>Everyone is square: nothing due, no advances.</EmptyState>;
-  const due = users.filter((u) => u.due > 0);
-  const advance = users.filter((u) => u.due < 0).sort((a, b) => a.due - b.due);
-  const section = (title: string, rows: UserRow[], tone: "due" | "advance") =>
-    rows.length > 0 && (
-      <>
-        <TableRow className="bg-muted/40 hover:bg-muted/40">
-          <TableCell colSpan={4} className="font-semibold">
-            {title} ({rows.length})
-          </TableCell>
-        </TableRow>
-        {rows.map((u) => (
-          <TableRow key={u.id}>
-            <TableCell>
-              <button
-                type="button"
-                onClick={() => onPickUser(u.id)}
-                className="font-medium text-primary underline-offset-2 hover:underline"
-                title="Filter the report by this user"
-              >
-                {u.label}
-              </button>
-            </TableCell>
-            <TableCell className={num}>{formatINR(u.approved)}</TableCell>
-            <TableCell className={num}>{formatINR(u.paid)}</TableCell>
-            <TableCell
-              className={cn(
-                num,
-                "font-semibold",
-                tone === "due" ? "text-orange-700" : "text-emerald-700",
-              )}
-            >
-              {formatINR(Math.abs(u.due))}
-            </TableCell>
-          </TableRow>
-        ))}
-        <TableRow className="hover:bg-transparent">
-          <TableCell colSpan={3} className="text-muted-foreground">
-            Total {tone === "due" ? "due" : "advance"}
-          </TableCell>
-          <TableCell className={cn(num, "font-semibold")}>
-            {formatINR(Math.abs(total(rows.map((u) => u.due))))}
-          </TableCell>
-        </TableRow>
-      </>
-    );
-  const net = total(users.map((u) => u.due));
+  if (users.length === 0) return <EmptyState>Nothing due and no advances in this view.</EmptyState>;
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>User</TableHead>
+          <TableHead>Position</TableHead>
           <TableHead className="text-right">Approved</TableHead>
           <TableHead className="text-right">Paid</TableHead>
-          <TableHead className="text-right">Due / Advance</TableHead>
+          <TableHead className="text-right">Due</TableHead>
+          <TableHead className="text-right">Advance</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {section("Due to users (approved, not yet paid)", due, "due")}
-        {section("Advance with users (paid ahead of approvals)", advance, "advance")}
+        {users.map((u) => (
+          <TableRow key={u.id}>
+            <TableCell>
+              <button
+                type="button"
+                onClick={() => onPickUser(u.id)}
+                title="Filter the report by this user"
+                className="text-primary underline-offset-2 hover:underline"
+              >
+                {u.label}
+              </button>
+            </TableCell>
+            <TableCell>
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                  u.due > 0 ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800",
+                )}
+              >
+                {u.due > 0 ? "Due" : "Advance"}
+              </span>
+            </TableCell>
+            <TableCell className={num}>{formatINR(u.approved)}</TableCell>
+            <TableCell className={num}>{formatINR(u.paid)}</TableCell>
+            <TableCell className={num}>{u.due > 0 ? formatINR(u.due) : ""}</TableCell>
+            <TableCell className={num}>{u.due < 0 ? formatINR(-u.due) : ""}</TableCell>
+          </TableRow>
+        ))}
       </TableBody>
-      <TableFooter>
-        <TableRow>
-          <TableCell colSpan={3}>Net {net < 0 ? "advance" : "due"}</TableCell>
-          <TableCell className={num}>{formatINR(Math.abs(net))}</TableCell>
-        </TableRow>
-      </TableFooter>
+      <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
+        <tr>
+          <td className="px-3 py-1.5" colSpan={2}>
+            Total · {users.length} {users.length === 1 ? "user" : "users"}
+          </td>
+          <td className={cn("px-3 py-1.5", num)}>
+            {formatINR(total(users.map((u) => u.approved)))}
+          </td>
+          <td className={cn("px-3 py-1.5", num)}>{formatINR(total(users.map((u) => u.paid)))}</td>
+          <td className={cn("px-3 py-1.5", num)}>
+            {formatINR(total(users.filter((u) => u.due > 0).map((u) => u.due)))}
+          </td>
+          <td className={cn("px-3 py-1.5", num)}>
+            {formatINR(-total(users.filter((u) => u.due < 0).map((u) => u.due)))}
+          </td>
+        </tr>
+      </tfoot>
     </Table>
   );
 }
 
-function exportDetail(kind: DetailKind, report: Report) {
-  const d = report.detail;
-  const items = (xs: ReportItem[]) => [
-    ["Expense date", "Document no.", "User", "Category", "Description", "Status", "Amount (INR)"],
-    ...xs.map((i) => [
-      i.date,
-      i.documentNo ?? "",
-      i.employee,
-      i.category,
-      i.description ?? "",
-      STATUS_LABEL[i.status],
-      i.amount.toFixed(2),
-    ]),
-  ];
-  const entries = (xs: LedgerEntry[], paid: boolean) => [
-    [
-      "Posting date",
-      "Document no.",
-      "Type",
-      "User",
-      "Description",
-      "Reference",
-      "Amount (INR)",
-      "Entry no.",
-    ],
-    ...xs.map((e) => [
-      e.date.slice(0, 10),
-      e.documentNo,
-      LEDGER_TYPE_LABEL[e.type],
-      e.employee,
-      e.description,
-      e.reference ?? "",
-      (paid ? e.credit - e.debit : e.debit).toFixed(2),
-      String(e.entryNo),
-    ]),
-  ];
-  if (kind === "claimed") downloadCsv("claimed", items(d.claimed));
-  else if (kind === "approved")
-    downloadCsv(
-      "approved",
-      d.approvedEntries ? entries(d.approvedEntries, false) : items(d.approvedItems),
-    );
-  else if (kind === "paid") downloadCsv("paid", entries(d.paid, true));
-  else
-    downloadCsv("due-advance", [
-      ["User", "Approved (INR)", "Paid (INR)", "Due (+) / Advance (-) (INR)"],
-      ...(d.due ?? []).map((u) => [
-        u.label,
-        u.approved.toFixed(2),
-        u.paid.toFixed(2),
-        u.due.toFixed(2),
-      ]),
-    ]);
-}
+const itemsCsv = (xs: ReportItem[]) => [
+  ["Expense date", "Document no.", "Description", "Category", "User", "Status", "Amount (INR)"],
+  ...xs.map((i) => [
+    i.date,
+    i.documentNo ?? "",
+    i.description ?? "",
+    i.category,
+    i.employee,
+    STATUS_LABEL[i.status],
+    i.amount.toFixed(2),
+  ]),
+];
+const entriesCsv = (xs: LedgerEntry[], paid: boolean) => [
+  [
+    "Posting date",
+    "Document no.",
+    "Type",
+    "Description",
+    "Category",
+    "User",
+    "Reference",
+    "Amount (INR)",
+    "Entry no.",
+  ],
+  ...xs.map((e) => [
+    e.date.slice(0, 10),
+    e.documentNo,
+    LEDGER_TYPE_LABEL[e.type],
+    e.description,
+    e.category,
+    e.employee,
+    e.reference ?? "",
+    (paid ? e.credit - e.debit : e.debit).toFixed(2),
+    String(e.entryNo),
+  ]),
+];
+const dueCsv = (xs: UserRow[]) => [
+  ["User", "Approved (INR)", "Paid (INR)", "Due (INR)", "Advance (INR)"],
+  ...xs.map((u) => [
+    u.label,
+    u.approved.toFixed(2),
+    u.paid.toFixed(2),
+    u.due > 0 ? u.due.toFixed(2) : "",
+    u.due < 0 ? (-u.due).toFixed(2) : "",
+  ]),
+];
 
-const TITLE: Record<DetailKind, string> = {
-  claimed: "Claimed",
-  approved: "Approved",
-  paid: "Paid",
-  due: "Due and advance by user",
-};
+type ClaimedView = "all" | ClaimStatus;
+type PaidView = "all" | "payment" | "adjustment";
+type DueView = "all" | "due" | "advance";
 
-/** Side panel listing exactly what adds up to the Reports tile that was clicked. */
+/** A large window listing exactly what adds up to the Reports tile that was clicked. */
 export function ReportDetail({
   kind,
   report,
@@ -291,58 +297,163 @@ export function ReportDetail({
   onPickUser: (id: string) => void;
 }) {
   const d = report.detail;
-  const source =
-    kind === "claimed"
-      ? "Expense lines of submitted claims."
-      : kind === "approved"
-        ? d.approvedEntries
-          ? "Approval entries from the ledger."
-          : "Approved expense lines (the ledger is not split by category or month)."
-        : kind === "paid"
-          ? "Payment and adjustment entries from the ledger."
-          : "Approved minus paid per user, from the ledger.";
+  const [claimedView, setClaimedView] = useState<ClaimedView>("all");
+  const [paidView, setPaidView] = useState<PaidView>("all");
+  const [dueView, setDueView] = useState<DueView>("all");
+  // Each time a tile is opened it starts on "All".
+  useEffect(() => {
+    setClaimedView("all");
+    setPaidView("all");
+    setDueView("all");
+  }, [kind]);
+
+  const claimed = d.claimed.filter((i) => claimedView === "all" || i.status === claimedView);
+  const paid = d.paid.filter((e) => paidView === "all" || e.type === paidView);
+  const due = (d.due ?? []).filter(
+    (u) => dueView === "all" || (dueView === "due" ? u.due > 0 : u.due < 0),
+  );
+  const dueTotal = total((d.due ?? []).filter((u) => u.due > 0).map((u) => u.due));
+  const advanceTotal = -total((d.due ?? []).filter((u) => u.due < 0).map((u) => u.due));
+  const net = total([dueTotal, -advanceTotal]);
+
+  let title = "";
+  let source = "";
+  let csv: (() => void) | null = null;
+  let tabs: ReactNode = null;
+  let summary: ReactNode = null;
+  let body: ReactNode = null;
+
+  if (kind === "claimed") {
+    title = "Claimed";
+    source = "Expense lines of submitted claims";
+    const statuses = (["submitted", "approved", "rejected"] as ClaimStatus[]).filter((s) =>
+      d.claimed.some((i) => i.status === s),
+    );
+    tabs = (
+      <FilterTabs<ClaimedView>
+        value={claimedView}
+        onChange={setClaimedView}
+        tabs={[
+          { id: "all", label: "All", count: d.claimed.length },
+          ...statuses.map((s) => ({
+            id: s,
+            label: STATUS_LABEL[s],
+            count: d.claimed.filter((i) => i.status === s).length,
+          })),
+        ]}
+      />
+    );
+    csv = () => downloadCsv("claimed", itemsCsv(claimed));
+    body = <ItemsTable items={claimed} />;
+  } else if (kind === "approved") {
+    title = "Approved";
+    source = d.approvedEntries
+      ? "Approval entries from the ledger"
+      : "Approved expense lines (the ledger is not split by category or month)";
+    csv = () =>
+      downloadCsv(
+        "approved",
+        d.approvedEntries ? entriesCsv(d.approvedEntries, false) : itemsCsv(d.approvedItems),
+      );
+    body = d.approvedEntries ? (
+      <EntriesTable entries={d.approvedEntries} />
+    ) : (
+      <ItemsTable items={d.approvedItems} />
+    );
+  } else if (kind === "paid") {
+    title = "Paid";
+    source = "Payment and adjustment entries from the ledger";
+    tabs = (
+      <FilterTabs<PaidView>
+        value={paidView}
+        onChange={setPaidView}
+        tabs={[
+          { id: "all", label: "All", count: d.paid.length },
+          {
+            id: "payment",
+            label: "Payments",
+            count: d.paid.filter((e) => e.type === "payment").length,
+          },
+          {
+            id: "adjustment",
+            label: "Adjustments",
+            count: d.paid.filter((e) => e.type === "adjustment").length,
+          },
+        ]}
+      />
+    );
+    csv = () => downloadCsv("paid", entriesCsv(paid, true));
+    body = <EntriesTable entries={paid} paid />;
+  } else if (kind === "due") {
+    title = "Due and advance by user";
+    source = "Approved minus paid for each user, from the ledger";
+    if (d.due) {
+      summary = (
+        <div className="flex flex-wrap gap-3 px-4 pt-4 sm:px-6">
+          <Cue
+            label="Due to users"
+            value={formatINR(dueTotal)}
+            caption="approved, not yet paid"
+            tone={dueTotal > 0 ? "attention" : "default"}
+            onClick={() => setDueView("due")}
+          />
+          <Cue
+            label="Advance with users"
+            value={formatINR(advanceTotal)}
+            caption="paid ahead of approvals"
+            tone="good"
+            onClick={() => setDueView("advance")}
+          />
+          <Cue
+            label={net < 0 ? "Net advance" : "Net due"}
+            value={formatINR(Math.abs(net))}
+            caption="same as the Reports tile"
+            onClick={() => setDueView("all")}
+          />
+        </div>
+      );
+      tabs = (
+        <FilterTabs<DueView>
+          value={dueView}
+          onChange={setDueView}
+          tabs={[
+            { id: "all", label: "All", count: d.due.length },
+            { id: "due", label: "Due", count: d.due.filter((u) => u.due > 0).length },
+            { id: "advance", label: "Advance", count: d.due.filter((u) => u.due < 0).length },
+          ]}
+        />
+      );
+      csv = () => downloadCsv("due-advance", dueCsv(due));
+      body = <DueTable users={due} onPickUser={onPickUser} />;
+    } else {
+      body = (
+        <EmptyState>
+          Due and advance are not split by category or month. Clear those filters to see them by
+          user.
+        </EmptyState>
+      );
+    }
+  }
+
   return (
-    <Sheet open={kind !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-3 overflow-hidden sm:max-w-4xl"
-      >
-        {kind && (
-          <>
-            <SheetHeader className="pr-8">
-              <SheetTitle>{TITLE[kind]}</SheetTitle>
-              <SheetDescription>
-                {source} Filters: {filterText}.
-              </SheetDescription>
-            </SheetHeader>
-            <div>
-              <Button size="sm" variant="outline" onClick={() => exportDetail(kind, report)}>
-                <Download className="mr-1.5 size-4" />
-                Export (CSV)
-              </Button>
-            </div>
-            <div className="min-h-0 flex-1 overflow-auto border text-[13px]">
-              {kind === "claimed" && <ItemsTable items={d.claimed} />}
-              {kind === "approved" &&
-                (d.approvedEntries ? (
-                  <EntriesTable entries={d.approvedEntries} />
-                ) : (
-                  <ItemsTable items={d.approvedItems} />
-                ))}
-              {kind === "paid" && <EntriesTable entries={d.paid} paid />}
-              {kind === "due" &&
-                (d.due ? (
-                  <DueTable users={d.due} onPickUser={onPickUser} />
-                ) : (
-                  <EmptyState>
-                    Due and advance are not split by category or month. Clear those filters to see
-                    them by user.
-                  </EmptyState>
-                ))}
-            </div>
-          </>
-        )}
-      </SheetContent>
-    </Sheet>
+    <Dialog open={kind !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="flex max-h-[88vh] w-[96vw] max-w-6xl flex-col gap-0 overflow-hidden bg-bc-page p-0 sm:rounded-md">
+        {/* Screen readers get the title and source; the page header below shows them. */}
+        <DialogTitle className="sr-only">{title}</DialogTitle>
+        <DialogDescription className="sr-only">
+          {source}. Filters: {filterText}.
+        </DialogDescription>
+        <div className="bg-background">
+          <PageHeader title={title} subtitle={`${source} · ${filterText}`}>
+            <RibbonAction icon={Download} disabled={!csv} onClick={() => csv?.()}>
+              Export to Excel (CSV)
+            </RibbonAction>
+          </PageHeader>
+        </div>
+        {summary}
+        {tabs}
+        <div className="m-4 min-h-0 overflow-auto border bg-background sm:mx-6">{body}</div>
+      </DialogContent>
+    </Dialog>
   );
 }
