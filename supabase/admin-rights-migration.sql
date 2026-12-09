@@ -9,6 +9,9 @@
 
 alter table public.organizations
   add column if not exists disabled_features text[] not null default '{}';
+-- organizations uses column grants: without this every profile load failed with 403 and the app
+-- sent signed-in people to onboarding (applied as "org_disabled_features_grant").
+grant select (disabled_features) on public.organizations to authenticated;
 
 create table if not exists public.admin_rights (
   user_id uuid primary key references auth.users(id) on delete cascade,

@@ -111,7 +111,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       db.from("admin_rights").select("denied").eq("user_id", id).maybeSingle(),
     ]);
     setRoles(((r.data ?? []) as Array<{ role: AppRole }>).map((x) => x.role));
-    const profile = p.data as ProfileRow | null;
+    // If the full read fails (for example a new column not readable yet), load the basics so a
+    // signed-in person is never sent to onboarding by mistake.
+    const basic = p.error
+      ? await db
+          .from("profiles")
+          .select(
+            "org_id, full_name, organizations(name, org_code, receipt_threshold, auto_approve_limit)",
+          )
+          .eq("id", id)
+          .maybeSingle()
+      : null;
+    const profile = (basic ? basic.data : p.data) as ProfileRow | null;
     setOrgId(profile?.org_id ?? null);
     setOrgName(profile?.organizations?.name ?? null);
     setOrgCode(profile?.organizations?.org_code ?? null);
