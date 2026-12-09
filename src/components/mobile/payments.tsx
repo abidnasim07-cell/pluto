@@ -2,7 +2,7 @@ import { ArrowLeftRight, Wallet } from "lucide-react";
 import { useMemo } from "react";
 
 import { useAuth } from "@/lib/auth";
-import { jvRef, payRef } from "@/lib/ledger";
+import { adjRef, payRef } from "@/lib/ledger";
 import { useAdjustments, useEmployeePayments } from "@/lib/queries";
 import { formatDate, formatINR, sumAmounts } from "@/lib/reimbursement";
 import { EmptyNote, ListCard, ScreenHeader, Skeleton, card } from "@/components/mobile/ui";
@@ -15,12 +15,12 @@ export function MobilePayments() {
     () => (q.data ?? []).filter((p) => p.employee_id === userId),
     [q.data, userId],
   );
-  // Payments and adjustments (JV) together, newest first. Only payments count in "Received in total".
+  // Payments and adjustments together, newest first. Only payments count in "Received in total".
   const entries = useMemo(() => {
     type Entry = {
       id: string;
       at: string;
-      kind: "payment" | "jv";
+      kind: "payment" | "adjustment";
       title: string;
       sub: string;
       amount: number;
@@ -41,9 +41,9 @@ export function MobilePayments() {
       out.push({
         id: j.id,
         at: j.created_at,
-        kind: "jv",
+        kind: "adjustment",
         title: received ? `Adjustment from ${j.from}` : `Adjustment to ${j.to}`,
-        sub: `${jvRef(j.adjustment_number)} · ${formatDate(j.adjusted_on)}${j.note ? ` · ${j.note}` : ""}`,
+        sub: `${adjRef(j.adjustment_number)} · ${formatDate(j.adjusted_on)}${j.note ? ` · ${j.note}` : ""}`,
         amount: j.amount,
         sign: received ? 1 : -1,
       });
@@ -77,9 +77,9 @@ export function MobilePayments() {
             {entries.map((p) => (
               <div key={p.id} className="flex items-center gap-3 px-4 py-3">
                 <span
-                  className={`grid size-11 place-items-center rounded-full ${p.kind === "jv" ? "bg-sky-100 text-sky-600" : "bg-emerald-100 text-emerald-600"}`}
+                  className={`grid size-11 place-items-center rounded-full ${p.kind === "adjustment" ? "bg-sky-100 text-sky-600" : "bg-emerald-100 text-emerald-600"}`}
                 >
-                  {p.kind === "jv" ? (
+                  {p.kind === "adjustment" ? (
                     <ArrowLeftRight className="size-5" />
                   ) : (
                     <Wallet className="size-5" />

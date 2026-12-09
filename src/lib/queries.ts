@@ -163,7 +163,7 @@ interface AdjustmentRow {
   poster: { full_name: string | null; email: string | null } | null;
 }
 
-/** User to user adjustments (JV). Admins see the organisation, a user sees their own. */
+/** User to user adjustments. Admins see the organisation, a user sees their own. */
 export function useAdjustments(enabled: boolean) {
   return useQuery({
     queryKey: ["adjustments"],

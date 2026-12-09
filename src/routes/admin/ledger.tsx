@@ -176,7 +176,7 @@ function LedgerPage() {
           { id: "all", label: "All", count: count("all") },
           { id: "approved", label: "Approved (+)", count: count("approved") },
           { id: "payment", label: "Payments (−)", count: count("payment") },
-          { id: "adjustment", label: "JV", count: count("adjustment") },
+          { id: "adjustment", label: "Adjustments", count: count("adjustment") },
         ]}
       />
       <ListSurface>

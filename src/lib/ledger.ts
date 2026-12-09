@@ -36,7 +36,7 @@ export interface LedgerPayment {
   note: string | null;
 }
 
-/** A user to user adjustment (JV): `from` paid `to`. It touches the ledger and both users, never reports. */
+/** A user to user adjustment: `from` paid `to`. It touches the ledger and both users, never reports. */
 export interface LedgerAdjustment {
   id: string;
   adjustment_number: number;
@@ -57,7 +57,7 @@ export type LedgerType = "approved" | "payment" | "adjustment";
 export const LEDGER_TYPE_LABEL: Record<LedgerType, string> = {
   approved: "Approved",
   payment: "Payment",
-  adjustment: "Adjustment (JV)",
+  adjustment: "Adjustment",
 };
 
 export interface LedgerEntry {
@@ -84,7 +84,7 @@ export interface LedgerEntry {
 }
 
 export const payRef = (n: number) => `PAY-${String(n).padStart(4, "0")}`;
-export const jvRef = (n: number) => `JV-${String(n).padStart(4, "0")}`;
+export const adjRef = (n: number) => `ADJ-${String(n).padStart(4, "0")}`;
 
 /**
  * Amount shown to people is signed: positive for a debit (approved), negative for a credit (payment).
@@ -140,7 +140,7 @@ export function buildLedger(
         credit: p.amount,
       },
     })),
-    // A JV is two lines: the user who paid is debited, the user who received is credited.
+    // An adjustment is two lines: the user who paid is debited, the user who received is credited.
     ...adjustments.flatMap<Row>((j) => {
       const line = (side: "from" | "to"): Row => ({
         at: j.created_at,
@@ -148,7 +148,7 @@ export function buildLedger(
         entry: {
           date: j.adjusted_on,
           type: "adjustment",
-          documentNo: jvRef(j.adjustment_number),
+          documentNo: adjRef(j.adjustment_number),
           claimId: null,
           description:
             (side === "from" ? `Paid to ${j.to}` : `Received from ${j.from}`) +
