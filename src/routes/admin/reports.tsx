@@ -18,6 +18,7 @@ import { Cue, EmptyState, PageHeader, RibbonAction } from "@/components/bc/page"
 import { ReportDetail, type DetailKind } from "@/components/report-detail";
 import { CueRowSkeleton, DashboardSkeleton, TableSkeleton } from "@/components/skeletons";
 import { downloadCsv, printPage } from "@/lib/export";
+import { NoAccess } from "@/components/no-access";
 import { useAuth } from "@/lib/auth";
 import { buildLedger } from "@/lib/ledger";
 import {
@@ -173,7 +174,7 @@ function SliceBars({
 }
 
 function Reports() {
-  const { isAdmin, loading } = useAuth();
+  const { isAdmin, loading, can, featureOn } = useAuth();
   const q = useReportItems(isAdmin);
   const payQ = useEmployeePayments(isAdmin, true);
   // All time by default: due and advance are only a true balance over the whole history.
@@ -203,6 +204,7 @@ function Reports() {
 
   if (loading) return <DashboardSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!can("ledger_reports")) return <NoAccess right="ledger_reports" featureOn={featureOn} />;
 
   const pick = (dim: "category" | "employee" | "month") => (key: string) =>
     setF((cur) => ({ ...cur, [dim]: cur[dim] === key ? undefined : key }));

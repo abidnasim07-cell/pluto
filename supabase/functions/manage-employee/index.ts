@@ -34,6 +34,13 @@ Deno.serve(async (req) => {
   const { data: role } = await admin
     .from("user_roles").select("role").eq("user_id", u.user.id).in("role", ["admin", "super_admin"]).maybeSingle();
   if (!me?.org_id || !role) return reply({ error: "Only organisation admins can do this" }, 403);
+  // The super admin can take the "Manage users" right away from an admin (Admins → setup).
+  if (role.role === "admin") {
+    const { data: rights } = await admin
+      .from("admin_rights").select("denied").eq("user_id", u.user.id).maybeSingle();
+    if ((rights?.denied ?? []).includes("users"))
+      return reply({ error: "You don't have the right to manage users. Ask the super admin." }, 403);
+  }
 
   let body: Record<string, string>;
   try { body = await req.json(); } catch { return reply({ error: "Bad request" }, 400); }

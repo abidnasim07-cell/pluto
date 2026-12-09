@@ -25,6 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { NoAccess } from "@/components/no-access";
 import { useAuth } from "@/lib/auth";
 import { downloadCsv } from "@/lib/export";
 import { adjRef } from "@/lib/ledger";
@@ -46,7 +47,7 @@ const selectClass =
   "h-9 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function Adjustments() {
-  const { isAdmin, loading } = useAuth();
+  const { isAdmin, loading, can, featureOn } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const list = useAdjustments(isAdmin);
@@ -90,6 +91,7 @@ function Adjustments() {
 
   if (loading) return <ListPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!can("adjustments")) return <NoAccess right="adjustments" featureOn={featureOn} />;
 
   const rows = list.data ?? [];
 

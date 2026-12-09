@@ -29,6 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { NoAccess } from "@/components/no-access";
 import { useAuth } from "@/lib/auth";
 import { downloadText, printPage } from "@/lib/export";
 import { cn } from "@/lib/utils";
@@ -67,7 +68,7 @@ export const Route = createFileRoute("/admin/ledger")({
 type View = "all" | LedgerType | "reversal";
 
 function LedgerPage() {
-  const { isAdmin, loading } = useAuth();
+  const { isAdmin, loading, can, featureOn } = useAuth();
   const [view, setView] = useState<View>("all");
   const [employee, setEmployee] = useState("");
   const [from, setFrom] = useState("");
@@ -151,6 +152,7 @@ function LedgerPage() {
 
   if (loading) return <ListPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!can("ledger_reports")) return <NoAccess right="ledger_reports" featureOn={featureOn} />;
 
   const net = sumAmounts(shown.map((e) => ({ amount: e.debit - e.credit })));
   const count = (t: View) =>
@@ -330,6 +332,7 @@ function LedgerPage() {
             ? adjustments.data?.find((j) => j.id === openDoc.id)
             : undefined
         }
+        canReverse={can("reverse")}
         onClose={() => setOpenDoc(null)}
       />
     </>
@@ -353,11 +356,13 @@ function DocumentCard({
   source,
   lines,
   adjustment,
+  canReverse,
   onClose,
 }: {
   source: { type: LedgerSource; id: string } | null;
   lines: LedgerEntry[];
   adjustment: { from: string; to: string; amount: number } | undefined;
+  canReverse: boolean;
   onClose: () => void;
 }) {
   const [target, setTarget] = useState<ReverseTarget | null>(null);
@@ -484,7 +489,7 @@ function DocumentCard({
             <Button variant="outline" onClick={onClose}>
               Close
             </Button>
-            {first && source && !reversed && (
+            {first && source && !reversed && canReverse && (
               <Button
                 variant="destructive"
                 className="gap-1.5"

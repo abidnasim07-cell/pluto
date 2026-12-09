@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { KeyRound, ShieldPlus, UserMinus } from "lucide-react";
+import { KeyRound, ShieldPlus, SlidersHorizontal, UserMinus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -11,6 +11,7 @@ import {
   RibbonAction,
   RibbonSeparator,
 } from "@/components/bc/page";
+import { AdminRightsDialog } from "@/components/admin-rights-dialog";
 import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,9 @@ import {
 } from "@/components/ui/table";
 import { useAuth } from "@/lib/auth";
 import { db, errMsg, type AppRole } from "@/lib/reimbursement";
+import { RIGHTS, cleanRights, type Right } from "@/lib/rights";
+
+const NO_RIGHTS_DENIED: Right[] = [];
 
 export const Route = createFileRoute("/admin/admins")({
   head: () => ({ meta: [{ title: "Admins — Pluto" }] }),
@@ -45,13 +49,15 @@ interface AdminRow {
   full_name: string | null;
   email: string | null;
   role: AppRole;
+  denied: Right[];
 }
 
 type DialogKind = "add" | "reset" | "remove" | null;
 
 /** Only the super admin can open this page: it creates admins, resets their passwords and removes them. */
 function Admins() {
-  const { isSuperAdmin, loading, userId } = useAuth();
+  const { isSuperAdmin, loading, userId, disabledFeatures } = useAuth();
+  const [setupId, setSetupId] = useState<string | null>(null);
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogKind>(null);
@@ -63,12 +69,20 @@ function Admins() {
     queryKey: ["admin", "admins"],
     enabled: isSuperAdmin,
     queryFn: async () => {
-      const [p, r] = await Promise.all([
+      const [p, r, ar] = await Promise.all([
         db.from("profiles").select("id, full_name, email").order("created_at"),
         db.from("user_roles").select("user_id, role").in("role", ["admin", "super_admin"]),
+        db.from("admin_rights").select("user_id, denied"),
       ]);
       if (p.error) throw p.error;
       if (r.error) throw r.error;
+      if (ar.error) throw ar.error;
+      const denied = new Map(
+        ((ar.data ?? []) as Array<{ user_id: string; denied: string[] }>).map((x) => [
+          x.user_id,
+          cleanRights(x.denied),
+        ]),
+      );
       const roles = new Map(
         ((r.data ?? []) as Array<{ user_id: string; role: AppRole }>).map((x) => [
           x.user_id,
@@ -77,7 +91,11 @@ function Admins() {
       );
       return ((p.data ?? []) as Array<Omit<AdminRow, "role">>)
         .filter((u) => roles.has(u.id))
-        .map<AdminRow>((u) => ({ ...u, role: roles.get(u.id) as AppRole }));
+        .map<AdminRow>((u) => ({
+          ...u,
+          role: roles.get(u.id) as AppRole,
+          denied: denied.get(u.id) ?? [],
+        }));
     },
   });
 
@@ -121,6 +139,7 @@ function Admins() {
 
   const rows = q.data ?? [];
   const sel = rows.find((u) => u.id === selectedId);
+  const setupRow = rows.find((u) => u.id === setupId);
   const canChange = !!sel && sel.role === "admin" && sel.id !== userId;
   const canReset = !!sel && (sel.id === userId || sel.role === "admin");
 
@@ -148,6 +167,15 @@ function Admins() {
         >
           Remove admin
         </RibbonAction>
+        <RibbonSeparator />
+        <RibbonAction
+          icon={SlidersHorizontal}
+          disabled={!sel}
+          title={sel ? undefined : "Select an admin in the list first"}
+          onClick={() => sel && setSetupId(sel.id)}
+        >
+          Rights
+        </RibbonAction>
       </PageHeader>
       <ListSurface>
         {q.isLoading ? (
@@ -161,6 +189,7 @@ function Admins() {
                 <TableHead>Name</TableHead>
                 <TableHead>Login email</TableHead>
                 <TableHead>Role</TableHead>
+                <TableHead>Rights</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -169,7 +198,11 @@ function Admins() {
                   key={u.id}
                   className="cursor-pointer"
                   data-state={u.id === selectedId ? "selected" : undefined}
-                  onClick={() => setSelectedId(u.id)}
+                  title="Open this admin's setup"
+                  onClick={() => {
+                    setSelectedId(u.id);
+                    setSetupId(u.id);
+                  }}
                 >
                   <TableCell>{u.full_name ?? "—"}</TableCell>
                   <TableCell>{u.email}</TableCell>
@@ -178,12 +211,31 @@ function Admins() {
                       {u.role === "super_admin" ? "Super admin" : "Admin"}
                     </Badge>
                   </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {u.role === "super_admin" || u.denied.length === 0
+                      ? "All rights"
+                      : `${RIGHTS.length - u.denied.length} of ${RIGHTS.length} rights`}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         )}
       </ListSurface>
+      <AdminRightsDialog
+        admin={
+          setupRow
+            ? {
+                id: setupRow.id,
+                name: setupRow.full_name ?? setupRow.email ?? "Admin",
+                isSuper: setupRow.role === "super_admin",
+              }
+            : null
+        }
+        denied={setupRow?.denied ?? NO_RIGHTS_DENIED}
+        disabledFeatures={disabledFeatures}
+        onClose={() => setSetupId(null)}
+      />
       <Dialog open={dialog !== null} onOpenChange={(o) => !o && setDialog(null)}>
         <DialogContent>
           <form

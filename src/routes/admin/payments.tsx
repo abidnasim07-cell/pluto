@@ -31,6 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { NoAccess } from "@/components/no-access";
 import { useAuth } from "@/lib/auth";
 import { downloadCsv } from "@/lib/export";
 import { employeeBalances, payRef } from "@/lib/ledger";
@@ -63,7 +64,7 @@ function today(): string {
 }
 
 function Payments() {
-  const { isAdmin, loading } = useAuth();
+  const { isAdmin, loading, can, featureOn } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const claims = useAllClaims(isAdmin);
@@ -136,6 +137,7 @@ function Payments() {
 
   if (loading) return <ListPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!can("payments")) return <NoAccess right="payments" featureOn={featureOn} />;
 
   function pick(id: string, outstanding: number) {
     setSelectedId(id);

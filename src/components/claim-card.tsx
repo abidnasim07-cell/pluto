@@ -86,7 +86,7 @@ type Dialogs = "approve" | "reject" | "revise" | null;
 export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { userId, isApprover, isAdmin, receiptThreshold } = useAuth();
+  const { userId, isApprover, isAdmin, receiptThreshold, can } = useAuth();
   const [dialog, setDialog] = useState<Dialogs>(null);
   const [reversing, setReversing] = useState<ReverseTarget | null>(null);
 
@@ -192,7 +192,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const isOwner = claim.user_id === userId;
   const editable = isOwner && claim.status === "draft";
   const check = checkSubmittable(items, receiptThreshold, catsQ.data);
-  const canReview = isApprover && !isOwner && claim.status === "submitted";
+  const canReview = isApprover && can("approve") && !isOwner && claim.status === "submitted";
   const needsOne = (i: ClaimItem) =>
     needsReceipt(Number(i.amount), effectiveThreshold(i.category_id, catsQ.data, receiptThreshold));
   const receiptsNeeded = items.filter(needsOne).length;
@@ -203,11 +203,13 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const approvalReversed = !!claim.approval_reversed_at;
   // Show claimed next to approved once anything differs, or once the claim was revised.
   const showApproved = partial || revisions.length > 0;
-  const canRevise =
+  const standingApproval =
     isAdmin &&
     !isOwner &&
     !approvalReversed &&
     (claim.status === "approved" || claim.status === "paid");
+  const canRevise = standingApproval && can("revise");
+  const canReverse = standingApproval && can("reverse");
   const approvedTotal = claimAmount(claim);
   // Reversals happen here, from the claim's own card, with a warning first.
   const userName = personName(claim.profiles);
@@ -217,7 +219,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
       .sort()
       .at(-1) ?? claim.created_at;
   const approvalEvent = (eventsQ.data ?? []).filter((e) => e.to_status === "approved").at(-1);
-  const canReverseApproval = canRevise && !!approvalEvent;
+  const canReverseApproval = canReverse && !!approvalEvent;
   const reverseApproval = () => {
     if (!approvalEvent) return;
     if (lastRevision) {
@@ -542,7 +544,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                             Reversed {formatDate(rv.reversed_at)}
                           </span>
                         )}
-                        {canRevise && rv.id === lastRevision?.id && (
+                        {canReverse && rv.id === lastRevision?.id && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -653,6 +655,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
         onOpenChange={(o) => !o && setDialog(null)}
         title={`Approve ${claimRef(claim.claim_number)} · ${claim.title}`}
         items={items}
+        allowCuts={can("partial_approve")}
         busy={rpc.isPending}
         onConfirm={(p) =>
           rpc.mutate({

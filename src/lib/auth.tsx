@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { RECEIPT_THRESHOLD, db, type AppRole } from "@/lib/reimbursement";
+import { holdsRight, type Feature, type Right } from "@/lib/rights";
 
 interface AuthState {
   session: Session | null;
@@ -29,6 +30,13 @@ interface AuthState {
   isAdmin: boolean;
   /** The organisation owner: the only one who can create and remove admins. */
   isSuperAdmin: boolean;
+  /** Features the super admin turned off for the organisation. */
+  disabledFeatures: string[];
+  /** Rights the super admin took away from this admin. */
+  deniedRights: string[];
+  /** The feature is on and this person holds the right. */
+  can: (right: Right) => boolean;
+  featureOn: (feature: Feature) => boolean;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -43,6 +51,7 @@ interface ProfileRow {
     org_code: string;
     receipt_threshold: number | string;
     auto_approve_limit: number | string;
+    disabled_features: string[] | null;
   } | null;
 }
 
@@ -55,6 +64,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [receiptThreshold, setReceiptThreshold] = useState(RECEIPT_THRESHOLD);
   const [autoApproveLimit, setAutoApproveLimit] = useState(0);
   const [fullName, setFullName] = useState<string | null>(null);
+  const [disabledFeatures, setDisabledFeatures] = useState<string[]>([]);
+  const [deniedRights, setDeniedRights] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -74,6 +85,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setReceiptThreshold(RECEIPT_THRESHOLD);
         setAutoApproveLimit(0);
         setFullName(null);
+        setDisabledFeatures([]);
+        setDeniedRights([]);
         setLoading(false);
       }
     });
@@ -86,15 +99,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userId = session?.user.id ?? null;
 
   const load = useCallback(async (id: string) => {
-    const [r, p] = await Promise.all([
+    const [r, p, ar] = await Promise.all([
       db.from("user_roles").select("role").eq("user_id", id),
       db
         .from("profiles")
         .select(
-          "org_id, full_name, organizations(name, org_code, receipt_threshold, auto_approve_limit)",
+          "org_id, full_name, organizations(name, org_code, receipt_threshold, auto_approve_limit, disabled_features)",
         )
         .eq("id", id)
         .maybeSingle(),
+      db.from("admin_rights").select("denied").eq("user_id", id).maybeSingle(),
     ]);
     setRoles(((r.data ?? []) as Array<{ role: AppRole }>).map((x) => x.role));
     const profile = p.data as ProfileRow | null;
@@ -104,6 +118,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setReceiptThreshold(Number(profile?.organizations?.receipt_threshold ?? RECEIPT_THRESHOLD));
     setAutoApproveLimit(Number(profile?.organizations?.auto_approve_limit ?? 0));
     setFullName(profile?.full_name ?? null);
+    setDisabledFeatures(profile?.organizations?.disabled_features ?? []);
+    setDeniedRights(((ar.data as { denied: string[] } | null)?.denied ?? []) as string[]);
   }, []);
 
   useEffect(() => {
@@ -138,6 +154,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isSuperAdmin: roles.includes("super_admin"),
       isApprover:
         roles.includes("approver") || roles.includes("admin") || roles.includes("super_admin"),
+      disabledFeatures,
+      deniedRights,
+      can: (right: Right) => holdsRight({ roles, denied: deniedRights, disabledFeatures }, right),
+      featureOn: (feature: Feature) => !disabledFeatures.includes(feature),
       refresh,
       signOut: async () => {
         await db.auth.signOut();
@@ -154,6 +174,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       autoApproveLimit,
       fullName,
       loading,
+      disabledFeatures,
+      deniedRights,
       refresh,
     ],
   );

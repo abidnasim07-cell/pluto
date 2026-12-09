@@ -25,6 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { NoAccess } from "@/components/no-access";
 import { useAuth } from "@/lib/auth";
 import { db, errMsg, type AppRole, type Profile } from "@/lib/reimbursement";
 
@@ -38,7 +39,7 @@ export const Route = createFileRoute("/admin/employees")({
 type UserRow = Emp & { roles: AppRole[] };
 
 function Users() {
-  const { isAdmin, loading, orgCode } = useAuth();
+  const { isAdmin, loading, orgCode, can, featureOn } = useAuth();
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"add" | "reset" | null>(null);
@@ -104,6 +105,7 @@ function Users() {
 
   if (loading) return <ListPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!can("users")) return <NoAccess right="users" featureOn={featureOn} />;
 
   // admin side accounts live on the Admins page; this list is employees only
   const rows = (q.data ?? []).filter((u) => u.roles.includes("employee"));
