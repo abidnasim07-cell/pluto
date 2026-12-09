@@ -35,7 +35,7 @@ const pay = (over: Partial<LedgerPayment>): LedgerPayment => ({
 });
 
 describe("ledger", () => {
-  it("debits approvals, credits employee payments and keeps a running balance", () => {
+  it("debits approvals, credits payments, no running balance", () => {
     const l = buildLedger(
       [
         appr({}),
@@ -49,10 +49,10 @@ describe("ledger", () => {
       ],
       [pay({})],
     );
-    expect(l.map((e) => [e.documentNo, e.debit, e.credit, e.balance])).toEqual([
-      ["RC-0001", 1000.1, 0, 1000.1],
-      ["RC-0002", 200.2, 0, 1200.3],
-      ["PAY-0001", 0, 600, 600.3],
+    expect(l.map((e) => [e.documentNo, e.debit, e.credit])).toEqual([
+      ["RC-0001", 1000.1, 0],
+      ["RC-0002", 200.2, 0],
+      ["PAY-0001", 0, 600],
     ]);
     expect(l[2]).toMatchObject({ type: "payment", claimId: null, reference: "UTR1" });
     expect(l.map((e) => e.approvedBy)).toEqual(["Admin", "Admin", ""]);
@@ -85,14 +85,14 @@ describe("ledger", () => {
 
   it("exports payments as negative amounts", () => {
     const csv = ledgerToCsv(buildLedger([appr({})], [pay({})]));
-    expect(csv.split("\n")[2]).toContain("-600.00,400.10");
+    expect(csv.split("\n")[2]).toContain("-600.00");
   });
 
   it("exports csv with quoting", () => {
     const csv = ledgerToCsv(buildLedger([appr({ title: 'Lunch, "team"' })], []));
     expect(csv.split("\n")[1]).toContain('"Lunch, ""team"""');
-    expect(csv.split("\n")[0]).toContain("Amount,Balance");
-    expect(csv.split("\n")[1]).toContain("1000.10,1000.10");
+    expect(csv.split("\n")[0]).not.toContain("Balance");
+    expect(csv.split("\n")[1]).toContain("1000.10");
   });
 });
 
@@ -133,5 +133,40 @@ describe("ledger dates", () => {
     });
     expect(l[1]).toMatchObject({ date: "2026-12-03", submittedAt: null, approvedAt: null });
     expect(ledgerToCsv(l).split("\n")[0]).toMatch(/Submission Date,Approval Date,Entry No\.$/);
+  });
+});
+
+describe("user to user adjustment (JV)", () => {
+  const jv = {
+    id: "j1",
+    adjustment_number: 1,
+    created_at: "2026-12-04T10:00:00Z",
+    adjusted_on: "2026-12-04",
+    actor: "Admin",
+    from_id: "e1",
+    from: "Asha",
+    to_id: "e2",
+    to: "Ravi",
+    amount: 300,
+    note: "Team lunch share",
+  };
+
+  it("debits the payer and credits the receiver as two lines of one JV", () => {
+    const l = buildLedger([], [], [jv]);
+    expect(l.map((e) => [e.documentNo, e.employee, e.debit, e.credit, e.type])).toEqual([
+      ["JV-0001", "Asha", 300, 0, "adjustment"],
+      ["JV-0001", "Ravi", 0, 300, "adjustment"],
+    ]);
+    expect(l[0]?.description).toBe("Paid to Ravi: Team lunch share");
+    expect(l[1]?.description).toBe("Received from Asha: Team lunch share");
+    // nets to zero across the organisation
+    expect(l.reduce((a, e) => a + e.debit - e.credit, 0)).toBe(0);
+  });
+
+  it("shows only one user's line in that user's ledger and exports the type", () => {
+    const l = buildLedger([], [], [jv], "e2");
+    expect(l.length).toBe(1);
+    expect(l[0]).toMatchObject({ employeeId: "e2", credit: 300 });
+    expect(ledgerToCsv(l)).toContain("Adjustment (JV)");
   });
 });

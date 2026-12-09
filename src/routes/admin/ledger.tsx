@@ -22,8 +22,14 @@ import {
 import { useAuth } from "@/lib/auth";
 import { downloadText, printPage } from "@/lib/export";
 import { cn } from "@/lib/utils";
-import { buildLedger, ledgerToCsv, type LedgerApproval, type LedgerType } from "@/lib/ledger";
-import { useEmployeePayments } from "@/lib/queries";
+import {
+  LEDGER_TYPE_LABEL,
+  buildLedger,
+  ledgerToCsv,
+  type LedgerApproval,
+  type LedgerType,
+} from "@/lib/ledger";
+import { useAdjustments, useEmployeePayments } from "@/lib/queries";
 import {
   db,
   formatDate,
@@ -57,6 +63,7 @@ function LedgerPage() {
   const [filter, setFilter] = useState("");
 
   const payments = useEmployeePayments(isAdmin);
+  const adjustments = useAdjustments(isAdmin);
   const approvals = useQuery({
     queryKey: ["admin", "ledger"],
     enabled: isAdmin,
@@ -92,28 +99,37 @@ function LedgerPage() {
         }));
     },
   });
-  const q = { isLoading: approvals.isLoading || payments.isLoading };
+  const q = {
+    isLoading: approvals.isLoading || payments.isLoading || adjustments.isLoading,
+  };
 
   const people = useMemo(() => {
     const m = new Map<string, string>();
     for (const a of approvals.data ?? []) m.set(a.employee_id, a.employee);
     for (const p of payments.data ?? []) m.set(p.employee_id, p.employee);
+    for (const j of adjustments.data ?? []) {
+      m.set(j.from_id, j.from);
+      m.set(j.to_id, j.to);
+    }
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  }, [approvals.data, payments.data]);
+  }, [approvals.data, payments.data, adjustments.data]);
 
-  // Choosing an employee gives that employee's own ledger. Other filters only hide rows, so the
-  // balance column always stays a true running balance.
+  // Choosing a user gives that user's own ledger; entry numbers follow that selection.
   const ledger = useMemo(
     () =>
       buildLedger(
         (approvals.data ?? []).filter((a) => !employee || a.employee_id === employee),
         (payments.data ?? []).filter((p) => !employee || p.employee_id === employee),
+        (adjustments.data ?? []).filter(
+          (j) => !employee || j.from_id === employee || j.to_id === employee,
+        ),
+        employee || undefined,
       ),
-    [approvals.data, payments.data, employee],
+    [approvals.data, payments.data, adjustments.data, employee],
   );
   const shown = useMemo(() => {
     const text = filter.trim().toLowerCase();
-    // Latest posting date on top. The balance stays the running balance in entry order.
+    // Latest posting date on top. Entry numbers stay in posting order.
     const newestFirst = [...ledger].sort(
       (a, b) => b.date.slice(0, 10).localeCompare(a.date.slice(0, 10)) || b.entryNo - a.entryNo,
     );
@@ -136,7 +152,6 @@ function LedgerPage() {
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
 
   const net = sumAmounts(shown.map((e) => ({ amount: e.debit - e.credit })));
-  const closing = ledger.at(-1)?.balance ?? 0;
   const count = (t: View) =>
     t === "all" ? ledger.length : ledger.filter((e) => e.type === t).length;
 
@@ -146,7 +161,7 @@ function LedgerPage() {
 
   return (
     <>
-      <PageHeader title="Ledger entries" subtitle={`Payable now: ${formatINR(closing)}`}>
+      <PageHeader title="Ledger entries">
         <RibbonAction icon={Download} disabled={shown.length === 0} onClick={exportCsv}>
           Export to Excel (CSV)
         </RibbonAction>
@@ -161,6 +176,7 @@ function LedgerPage() {
           { id: "all", label: "All", count: count("all") },
           { id: "approved", label: "Approved (+)", count: count("approved") },
           { id: "payment", label: "Payments (−)", count: count("payment") },
+          { id: "adjustment", label: "JV", count: count("adjustment") },
         ]}
       />
       <ListSurface>
@@ -223,7 +239,6 @@ function LedgerPage() {
                 <TableHead>Approved by</TableHead>
                 <TableHead>Reference</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
-                <TableHead className="text-right">Balance</TableHead>
                 <TableHead>Submission date</TableHead>
                 <TableHead>Approval date</TableHead>
                 <TableHead className="w-16">Entry</TableHead>
@@ -246,7 +261,7 @@ function LedgerPage() {
                       <span className="font-mono text-xs">{e.documentNo}</span>
                     )}
                   </TableCell>
-                  <TableCell>{e.type === "approved" ? "Approved" : "Payment"}</TableCell>
+                  <TableCell>{LEDGER_TYPE_LABEL[e.type]}</TableCell>
                   <TableCell className="max-w-64 truncate">{e.description}</TableCell>
                   <TableCell>{e.employee}</TableCell>
                   <TableCell>{e.approvedBy}</TableCell>
@@ -256,7 +271,6 @@ function LedgerPage() {
                   >
                     {formatINR(e.debit - e.credit)}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{formatINR(e.balance)}</TableCell>
                   <TableCell className="whitespace-nowrap">
                     {formatDateTime(e.submittedAt)}
                   </TableCell>
@@ -273,7 +287,6 @@ function LedgerPage() {
                   Total · {shown.length} {shown.length === 1 ? "entry" : "entries"}
                 </td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(net)}</td>
-                <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(closing)}</td>
                 <td className="px-3 py-1.5" colSpan={3} />
               </tr>
             </tfoot>

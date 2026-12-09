@@ -48,7 +48,7 @@ function DesktopClaims() {
     return !q || c.title.toLowerCase().includes(q) || docSearchText(c).includes(q);
   });
 
-  const statuses: ClaimStatus[] = ["draft", "submitted", "approved", "rejected", "paid"];
+  const statuses: ClaimStatus[] = ["draft", "submitted", "approved", "rejected"];
 
   return (
     <>

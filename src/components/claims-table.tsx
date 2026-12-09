@@ -21,7 +21,7 @@ import {
   type Panel,
 } from "@/lib/reimbursement";
 
-type DateKey = "created_at" | "submitted_at" | "reviewed_at" | "paid_at";
+type DateKey = "created_at" | "submitted_at" | "reviewed_at";
 
 export function ClaimsTable({
   claims,

@@ -15,12 +15,22 @@ import {
 } from "recharts";
 
 import { Cue, EmptyState, PageHeader, RibbonAction } from "@/components/bc/page";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { downloadCsv, printPage } from "@/lib/export";
 import { useAuth } from "@/lib/auth";
-import { useReportItems } from "@/lib/queries";
-import { STATUS_LABEL, formatINR, type ClaimStatus } from "@/lib/reimbursement";
+import { useEmployeePayments, useReportItems } from "@/lib/queries";
+import { STATUS_LABEL, formatINR, sumAmounts, type ClaimStatus } from "@/lib/reimbursement";
 import {
   buildReport,
+  type ReportPayment,
+  type UserRow,
   type Basis,
   type RangeKey,
   type ReportFilters,
@@ -160,12 +170,86 @@ function SliceBars({
   );
 }
 
+/** Claimed, approved, paid and due or advance for each user, with the overall total underneath. */
+function UserTable({
+  rows,
+  selected,
+  onPick,
+}: {
+  rows: UserRow[];
+  selected: string | undefined;
+  onPick: (key: string) => void;
+}) {
+  if (rows.length === 0) return <EmptyState>No users in this view.</EmptyState>;
+  const add = (k: "claimed" | "approved" | "paid" | "due") =>
+    sumAmounts(rows.map((r) => ({ amount: r[k] })));
+  const dueText = (n: number) => (n < 0 ? `${formatINR(-n)} advance` : formatINR(n));
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>User</TableHead>
+          <TableHead className="text-right">Claimed</TableHead>
+          <TableHead className="text-right">Approved</TableHead>
+          <TableHead className="text-right">Paid</TableHead>
+          <TableHead className="text-right">Due / Advance</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow
+            key={r.id}
+            className="cursor-pointer"
+            data-state={selected === r.id ? "selected" : undefined}
+            onClick={() => onPick(r.id)}
+          >
+            <TableCell>{r.label}</TableCell>
+            <TableCell className="text-right tabular-nums">{formatINR(r.claimed)}</TableCell>
+            <TableCell className="text-right tabular-nums">{formatINR(r.approved)}</TableCell>
+            <TableCell className="text-right tabular-nums">{formatINR(r.paid)}</TableCell>
+            <TableCell
+              className={cn(
+                "text-right tabular-nums",
+                r.due < 0 && "text-sky-700",
+                r.due > 0 && "font-medium",
+              )}
+            >
+              {dueText(r.due)}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+      <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
+        <tr>
+          <td className="px-3 py-1.5">Total · {rows.length} users</td>
+          <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(add("claimed"))}</td>
+          <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(add("approved"))}</td>
+          <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(add("paid"))}</td>
+          <td className="px-3 py-1.5 text-right tabular-nums">{dueText(add("due"))}</td>
+        </tr>
+      </tfoot>
+    </Table>
+  );
+}
+
 function Reports() {
   const { isAdmin, loading } = useAuth();
   const q = useReportItems(isAdmin);
-  const [f, setF] = useState<ReportFilters>({ basis: "approved", range: "90d" });
+  const payQ = useEmployeePayments(isAdmin);
+  // All time by default: due and advance are only a true balance over the whole history.
+  const [f, setF] = useState<ReportFilters>({ basis: "approved", range: "all" });
 
-  const report = useMemo(() => buildReport(q.data ?? [], f), [q.data, f]);
+  const payments = useMemo<ReportPayment[]>(
+    () =>
+      (payQ.data ?? []).map((p) => ({
+        amount: p.amount,
+        employeeId: p.employee_id,
+        employee: p.employee,
+        paidOn: p.paid_on,
+      })),
+    [payQ.data],
+  );
+  const report = useMemo(() => buildReport(q.data ?? [], f, payments), [q.data, f, payments]);
 
   if (loading) return null;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
@@ -202,6 +286,19 @@ function Reports() {
     ]);
   }
 
+  function exportUsers() {
+    downloadCsv("report-users", [
+      ["User", "Claimed (INR)", "Approved (INR)", "Paid (INR)", "Due (+) / Advance (-) (INR)"],
+      ...report.users.map((u) => [
+        u.label,
+        u.claimed.toFixed(2),
+        u.approved.toFixed(2),
+        u.paid.toFixed(2),
+        u.due.toFixed(2),
+      ]),
+    ]);
+  }
+
   const pct = report.autoApprovedShare;
   const hrs = report.avgReviewHours;
   const empty = !q.isLoading && report.rows.length === 0;
@@ -211,6 +308,9 @@ function Reports() {
       <PageHeader title="Reports">
         <RibbonAction icon={Download} disabled={report.rows.length === 0} onClick={exportRows}>
           Export to Excel (CSV)
+        </RibbonAction>
+        <RibbonAction icon={Download} disabled={report.users.length === 0} onClick={exportUsers}>
+          Export user summary (CSV)
         </RibbonAction>
         <RibbonAction icon={Printer} disabled={report.rows.length === 0} onClick={printPage}>
           Print / Save as PDF
@@ -245,7 +345,7 @@ function Reports() {
           >
             {(
               [
-                ["approved", "Approved and paid"],
+                ["approved", "Approved only"],
                 ["all", "All submitted"],
               ] as Array<[Basis, string]>
             ).map(([k, label]) => (
@@ -291,7 +391,19 @@ function Reports() {
                 caption={`${report.claimCount} claims`}
               />
               <Cue label="Approved" value={formatINR(report.approved)} tone="good" />
-              <Cue label="Paid out" value={formatINR(report.paid)} tone="good" />
+              <Cue label="Paid" value={formatINR(report.paid)} tone="good" />
+              <Cue
+                label={report.due !== null && report.due < 0 ? "Advance" : "Due"}
+                value={report.due === null ? "—" : formatINR(Math.abs(report.due))}
+                caption={
+                  report.due === null
+                    ? "not split by category or month"
+                    : report.due < 0
+                      ? "paid ahead of approvals"
+                      : "approved, not yet paid"
+                }
+                tone={report.due !== null && report.due > 0 ? "attention" : "default"}
+              />
               <Cue label="Waiting for review" value={formatINR(report.waiting)} tone="attention" />
               <Cue
                 label="Auto approved"
@@ -310,6 +422,14 @@ function Reports() {
                 caption="by a person"
               />
             </div>
+
+            <Panel
+              title="User wise"
+              hint="Selected period · click to filter"
+              className="overflow-x-auto"
+            >
+              <UserTable rows={report.users} selected={f.employee} onPick={pick("employee")} />
+            </Panel>
 
             <div className="grid gap-4 lg:grid-cols-2">
               <Panel title="Spend by month" hint="Click a month">

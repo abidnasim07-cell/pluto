@@ -15,6 +15,15 @@ One role per account.
 
 Admins and employees use separate panels. Users (employees) can never approve anything.
 
+## Money: claimed, approved, paid, due
+- A payment never changes a claim. Claims stay `approved`.
+- **Reports** shows Claimed, Approved, Paid and Due/Advance overall and per user (Due = approved minus paid; negative is an advance).
+- The ledger lists raw entries only (approvals as debits, payments as credits) with no running balance.
+
+## Adjustments (JV)
+Admin, Adjustments page: "A paid B ₹X" for money passed between users (for example one person was reimbursed for the whole team and shares it out).
+It posts two ledger lines (payer debit, receiver credit, document JV-0001...), shows in each user's Payments list, and is never read by Reports. Entries cannot be edited or deleted.
+
 ## Document numbers
 - **RC** is given when a claim is first submitted online.
 - **PRC** is given on approval.

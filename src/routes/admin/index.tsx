@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ClaimsTable } from "@/components/claims-table";
 import { Cue, EmptyState, PageHeader, SectionTitle } from "@/components/bc/page";
 import { useAuth } from "@/lib/auth";
-import { useAllClaims, usePendingApprovals } from "@/lib/queries";
+import { useAllClaims, useEmployeePayments, usePendingApprovals } from "@/lib/queries";
 import { formatINR, sumAmounts, type Claim, type ClaimStatus } from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/admin/")({
@@ -21,10 +21,15 @@ function Dashboard() {
   const { userId, orgName } = useAuth();
   const all = useAllClaims(true);
   const pending = usePendingApprovals(true);
+  const payments = useEmployeePayments(true);
 
   const claims = (all.data ?? []).filter((c) => c.status !== "draft");
   const toReview = (pending.data ?? []).filter((c) => c.user_id !== userId);
-  const paid = totals(claims, "paid");
+  const approved = totals(claims, "approved");
+  const paidOut = {
+    count: (payments.data ?? []).length,
+    amount: sumAmounts((payments.data ?? []).map((p) => ({ amount: p.amount }))),
+  };
   const rejected = totals(claims, "rejected");
 
   return (
@@ -48,11 +53,18 @@ function Dashboard() {
           <SectionTitle>Company overview</SectionTitle>
           <div className="flex flex-wrap gap-3">
             <Cue
-              label="Paid"
-              value={paid.count}
-              caption={formatINR(paid.amount)}
+              label="Approved"
+              value={approved.count}
+              caption={formatINR(approved.amount)}
               tone="good"
               onClick={() => void navigate({ to: "/admin/claims" })}
+            />
+            <Cue
+              label="Paid out"
+              value={paidOut.count}
+              caption={formatINR(paidOut.amount)}
+              tone="good"
+              onClick={() => void navigate({ to: "/admin/payments" })}
             />
             <Cue
               label="Rejected"

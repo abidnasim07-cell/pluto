@@ -267,12 +267,6 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                     {claim.review_comment}
                   </Field>
                 )}
-                {claim.status === "paid" && (
-                  <>
-                    <Field label="Paid on">{formatDate(claim.paid_at)}</Field>
-                    <Field label="Payment reference">{claim.payment_reference || "—"}</Field>
-                  </>
-                )}
               </FieldGrid>
             )}
           </FastTab>

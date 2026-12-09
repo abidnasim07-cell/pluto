@@ -36,7 +36,29 @@ export interface LedgerPayment {
   note: string | null;
 }
 
-export type LedgerType = "approved" | "payment";
+/** A user to user adjustment (JV): `from` paid `to`. It touches the ledger and both users, never reports. */
+export interface LedgerAdjustment {
+  id: string;
+  adjustment_number: number;
+  created_at: string;
+  /** Date of the adjustment (YYYY-MM-DD). */
+  adjusted_on: string;
+  actor: string;
+  from_id: string;
+  from: string;
+  to_id: string;
+  to: string;
+  amount: number;
+  note: string | null;
+}
+
+export type LedgerType = "approved" | "payment" | "adjustment";
+
+export const LEDGER_TYPE_LABEL: Record<LedgerType, string> = {
+  approved: "Approved",
+  payment: "Payment",
+  adjustment: "Adjustment (JV)",
+};
 
 export interface LedgerEntry {
   entryNo: number;
@@ -59,20 +81,24 @@ export interface LedgerEntry {
   submittedAt: string | null;
   /** When the claim was approved (with time). Empty for payments. */
   approvedAt: string | null;
-  /** Running balance after this entry: debits minus credits, i.e. approved but not yet paid. */
-  balance: number;
 }
 
 export const payRef = (n: number) => `PAY-${String(n).padStart(4, "0")}`;
+export const jvRef = (n: number) => `JV-${String(n).padStart(4, "0")}`;
 
 /**
  * Amount shown to people is signed: positive for a debit (approved), negative for a credit (payment).
- * Builds the ledger the way a general ledger works: approving a claim debits the expense, paying an
- * employee credits it. Entries run oldest first (by when they were posted) and the balance is
- * cumulative, so the closing balance is what has been approved but not yet paid.
+ * Raw ledger: approving a claim is a debit, a payment to a user is a credit. Entries run oldest first
+ * (by when they were posted). There is no running balance: due and advance are worked out in Reports.
  */
-export function buildLedger(approvals: LedgerApproval[], payments: LedgerPayment[]): LedgerEntry[] {
-  type Row = { at: string; seq: number; entry: Omit<LedgerEntry, "entryNo" | "balance"> };
+export function buildLedger(
+  approvals: LedgerApproval[],
+  payments: LedgerPayment[],
+  adjustments: LedgerAdjustment[] = [],
+  /** When set, an adjustment only shows the line of this user. */
+  onlyUser?: string,
+): LedgerEntry[] {
+  type Row = { at: string; seq: number; entry: Omit<LedgerEntry, "entryNo"> };
   const rows: Row[] = [
     ...approvals.map<Row>((a) => ({
       at: a.created_at,
@@ -114,17 +140,35 @@ export function buildLedger(approvals: LedgerApproval[], payments: LedgerPayment
         credit: p.amount,
       },
     })),
+    // A JV is two lines: the user who paid is debited, the user who received is credited.
+    ...adjustments.flatMap<Row>((j) => {
+      const line = (side: "from" | "to"): Row => ({
+        at: j.created_at,
+        seq: j.adjustment_number * 2 + (side === "to" ? 1 : 0),
+        entry: {
+          date: j.adjusted_on,
+          type: "adjustment",
+          documentNo: jvRef(j.adjustment_number),
+          claimId: null,
+          description:
+            (side === "from" ? `Paid to ${j.to}` : `Received from ${j.from}`) +
+            (j.note ? `: ${j.note}` : ""),
+          employeeId: side === "from" ? j.from_id : j.to_id,
+          employee: side === "from" ? j.from : j.to,
+          postedBy: j.actor,
+          approvedBy: "",
+          submittedAt: null,
+          approvedAt: null,
+          reference: null,
+          debit: side === "from" ? j.amount : 0,
+          credit: side === "to" ? j.amount : 0,
+        },
+      });
+      return [line("from"), line("to")].filter((r) => !onlyUser || r.entry.employeeId === onlyUser);
+    }),
   ];
   rows.sort((a, b) => a.at.localeCompare(b.at) || a.seq - b.seq);
-  let balance = 0;
-  return rows.map((r, i) => {
-    balance = sumAmounts([
-      { amount: balance },
-      { amount: r.entry.debit },
-      { amount: -r.entry.credit },
-    ]);
-    return { ...r.entry, entryNo: i + 1, balance };
-  });
+  return rows.map((r, i) => ({ ...r.entry, entryNo: i + 1 }));
 }
 
 export interface EmployeeBalance {
@@ -133,7 +177,7 @@ export interface EmployeeBalance {
   outstanding: number;
 }
 
-/** Per employee: total of approved (and already paid) claims, payments made, and what is still owed. */
+/** Per employee: total of approved claims, payments made, and what is still owed. */
 export function employeeBalances(
   claims: Array<{ user_id: string; total_amount: number | string }>,
   payments: Array<{ employee_id: string; amount: number | string }>,
@@ -174,7 +218,6 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
     "Approved By",
     "Reference",
     "Amount",
-    "Balance",
     "Posted By",
     "Submission Date",
     "Approval Date",
@@ -184,13 +227,12 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
     [
       e.date.slice(0, 10),
       e.documentNo,
-      e.type === "approved" ? "Approved" : "Payment",
+      LEDGER_TYPE_LABEL[e.type],
       e.description,
       e.employee,
       e.approvedBy,
       e.reference ?? "",
       (e.debit - e.credit).toFixed(2),
-      e.balance.toFixed(2),
       e.postedBy,
       e.submittedAt ?? "",
       e.approvedAt ?? "",
