@@ -154,6 +154,7 @@ function SliceBars({
             formatter={(v) => [formatINR(Number(v)), "Spend"]}
           />
           <Bar
+            isAnimationActive={false}
             dataKey="amount"
             radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]}
             cursor="pointer"
@@ -271,7 +272,16 @@ function Reports() {
 
   const pct = report.autoApprovedShare;
   const hrs = report.avgReviewHours;
-  const empty = !q.isLoading && report.rows.length === 0;
+  // Wait for the ledger too, so the money tiles never show a half-loaded figure.
+  const busy =
+    q.isLoading ||
+    payQ.isLoading ||
+    approvalsQ.isLoading ||
+    adjQ.isLoading ||
+    vendorQ.isLoading ||
+    revQ.isLoading ||
+    reversalQ.isLoading;
+  const empty = !busy && report.rows.length === 0 && report.directSpend.entries.length === 0;
 
   return (
     <>
@@ -348,7 +358,7 @@ function Reports() {
           ))}
         </div>
 
-        {q.isLoading ? (
+        {busy ? (
           <div className="space-y-6">
             <CueRowSkeleton />
             <div className="border bg-background">
@@ -359,35 +369,53 @@ function Reports() {
           <EmptyState>No claims match this view yet.</EmptyState>
         ) : (
           <>
-            <div className="flex flex-wrap gap-3">
+            {/* Money: what was claimed and approved, what was spent in total, and where users stand. */}
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
               <Cue
+                className="min-w-0"
                 label="Claimed"
                 value={formatINR(report.claimed)}
-                caption={`${report.claimCount} claims`}
+                caption={`${report.claimCount} ${report.claimCount === 1 ? "claim" : "claims"}`}
                 onClick={() => setDetail("claimed")}
               />
               <Cue
+                className="min-w-0"
                 label="Approved"
                 value={formatINR(report.approved)}
+                caption="claims, after cuts and revisions"
                 tone="good"
                 onClick={() => setDetail("approved")}
               />
-              {report.notApproved > 0 && (
-                <Cue
-                  label="Not approved"
-                  value={formatINR(report.notApproved)}
-                  caption={`cut on ${report.detail.cut.length} ${report.detail.cut.length === 1 ? "line" : "lines"}`}
-                  tone="attention"
-                  onClick={() => setDetail("cut")}
-                />
-              )}
               <Cue
+                className="min-w-0"
+                label="Direct spend"
+                value={f.employee ? "—" : formatINR(report.directSpend.total)}
+                caption={
+                  f.employee
+                    ? "not tied to a user"
+                    : `${report.directSpend.entries.length} vendor ${
+                        report.directSpend.entries.length === 1 ? "payment" : "payments"
+                      }`
+                }
+                onClick={() => setDetail("direct")}
+              />
+              <Cue
+                className="min-w-0"
+                label="Total spend"
+                value={formatINR(report.totalSpend)}
+                caption={f.employee ? "approved for this user" : "approved + direct spend"}
+                tone="good"
+                onClick={() => setDetail("total")}
+              />
+              <Cue
+                className="min-w-0"
                 label="Paid"
                 value={formatINR(report.paid)}
-                tone="good"
+                caption="to users, incl. adjustments"
                 onClick={() => setDetail("paid")}
               />
               <Cue
+                className="min-w-0"
                 onClick={() => setDetail("due")}
                 label={report.due !== null && report.due < 0 ? "Advance" : "Due"}
                 value={report.due === null ? "—" : formatINR(Math.abs(report.due))}
@@ -400,13 +428,24 @@ function Reports() {
                 }
                 tone={report.due !== null && report.due > 0 ? "attention" : "default"}
               />
-              <Cue label="Waiting for review" value={formatINR(report.waiting)} tone="attention" />
+            </div>
+            {/* Workflow: how claims move through approval. */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <Cue
+                className="min-w-0 min-h-20"
+                label="Waiting for review"
+                value={formatINR(report.waiting)}
+                caption="submitted, not yet decided"
+                tone={report.waiting > 0 ? "attention" : "default"}
+              />
+              <Cue
+                className="min-w-0 min-h-20"
                 label="Auto approved"
                 value={pct === null ? "—" : `${Math.round(pct * 100)}%`}
                 caption="of approved claims"
               />
               <Cue
+                className="min-w-0 min-h-20"
                 label="Average review time"
                 value={
                   hrs === null
@@ -448,6 +487,7 @@ function Reports() {
                       <ResponsiveContainer>
                         <PieChart>
                           <Pie
+                            isAnimationActive={false}
                             data={report.byStatus}
                             dataKey="amount"
                             nameKey="label"
@@ -487,42 +527,22 @@ function Reports() {
                   </div>
                 )}
               </Panel>
+              {report.directSpend.byCategory.length > 0 && !f.employee && (
+                <Panel
+                  title="Direct spend by category"
+                  hint="Vendor payments, not tied to any user · click a category"
+                  className="lg:col-span-2"
+                >
+                  <SliceBars
+                    data={report.directSpend.byCategory}
+                    selected={f.category}
+                    onPick={pick("category")}
+                    horizontal
+                  />
+                </Panel>
+              )}
             </div>
           </>
-        )}
-
-        {/* Vendor payments: company spend that belongs to no user, so it stays out of every
-            figure above (claimed, approved, paid, due). Only shown once there are any. */}
-        {(vendorQ.data ?? []).length > 0 && (
-          <section className="space-y-3 border-t pt-4 print:break-inside-avoid">
-            <div>
-              <h2 className="text-sm font-semibold">Direct spend</h2>
-              <p className="text-xs text-muted-foreground">
-                Paid straight to vendors. Not part of any user&apos;s claimed, approved, paid or
-                due. The user filter does not apply.
-              </p>
-            </div>
-            <div className="grid items-start gap-4 lg:grid-cols-[minmax(14rem,18rem)_1fr]">
-              <div className="flex">
-                <Cue
-                  label="Direct spend"
-                  value={formatINR(report.directSpend.total)}
-                  caption={`${report.directSpend.entries.length} vendor ${
-                    report.directSpend.entries.length === 1 ? "payment" : "payments"
-                  }`}
-                  onClick={() => setDetail("direct")}
-                />
-              </div>
-              <Panel title="Direct spend by category" hint="Click a category">
-                <SliceBars
-                  data={report.directSpend.byCategory}
-                  selected={f.category}
-                  onPick={pick("category")}
-                  horizontal
-                />
-              </Panel>
-            </div>
-          </section>
         )}
       </div>
       <ReportDetail

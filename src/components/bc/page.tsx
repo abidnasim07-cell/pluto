@@ -160,18 +160,21 @@ export function Cue({
   caption,
   tone = "default",
   onClick,
+  className,
 }: {
   label: string;
   value: ReactNode;
   caption?: ReactNode;
   tone?: "default" | "attention" | "good";
   onClick?: () => void;
+  className?: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
+        className,
         "group flex min-h-24 min-w-44 flex-1 flex-col justify-between border border-l-4 bg-bc-tile px-4 py-3 text-left transition-shadow hover:shadow-md",
         tone === "default" && "border-l-bc-accent",
         tone === "attention" && "border-l-orange-600",
