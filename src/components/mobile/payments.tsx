@@ -1,19 +1,55 @@
-import { Wallet } from "lucide-react";
+import { ArrowLeftRight, Wallet } from "lucide-react";
 import { useMemo } from "react";
 
 import { useAuth } from "@/lib/auth";
-import { payRef } from "@/lib/ledger";
-import { useEmployeePayments } from "@/lib/queries";
+import { jvRef, payRef } from "@/lib/ledger";
+import { useAdjustments, useEmployeePayments } from "@/lib/queries";
 import { formatDate, formatINR, sumAmounts } from "@/lib/reimbursement";
 import { EmptyNote, ListCard, ScreenHeader, Skeleton, card } from "@/components/mobile/ui";
 
 export function MobilePayments() {
   const { userId } = useAuth();
   const q = useEmployeePayments(true);
+  const adj = useAdjustments(true);
   const mine = useMemo(
-    () => [...(q.data ?? [])].filter((p) => p.employee_id === userId).reverse(),
+    () => (q.data ?? []).filter((p) => p.employee_id === userId),
     [q.data, userId],
   );
+  // Payments and adjustments (JV) together, newest first. Only payments count in "Received in total".
+  const entries = useMemo(() => {
+    type Entry = {
+      id: string;
+      at: string;
+      kind: "payment" | "jv";
+      title: string;
+      sub: string;
+      amount: number;
+      sign: 1 | -1;
+    };
+    const out: Entry[] = mine.map((p) => ({
+      id: p.id,
+      at: p.created_at,
+      kind: "payment",
+      title: p.note || "Reimbursement",
+      sub: `${payRef(p.payment_number)} · ${formatDate(p.paid_on)}${p.reference ? ` · ${p.reference}` : ""}`,
+      amount: p.amount,
+      sign: 1,
+    }));
+    for (const j of adj.data ?? []) {
+      if (j.from_id !== userId && j.to_id !== userId) continue;
+      const received = j.to_id === userId;
+      out.push({
+        id: j.id,
+        at: j.created_at,
+        kind: "jv",
+        title: received ? `Adjustment from ${j.from}` : `Adjustment to ${j.to}`,
+        sub: `${jvRef(j.adjustment_number)} · ${formatDate(j.adjusted_on)}${j.note ? ` · ${j.note}` : ""}`,
+        amount: j.amount,
+        sign: received ? 1 : -1,
+      });
+    }
+    return out.sort((a, b) => b.at.localeCompare(a.at));
+  }, [mine, adj.data, userId]);
   const total = sumAmounts(mine.map((p) => ({ amount: p.amount })));
 
   return (
@@ -26,9 +62,9 @@ export function MobilePayments() {
             {formatINR(total)}
           </p>
         </div>
-        {q.isLoading ? (
+        {q.isLoading || adj.isLoading ? (
           <Skeleton className="h-[68px]" />
-        ) : mine.length === 0 ? (
+        ) : entries.length === 0 ? (
           <div className={card}>
             <EmptyNote
               icon={<Wallet className="size-6" />}
@@ -38,22 +74,28 @@ export function MobilePayments() {
           </div>
         ) : (
           <ListCard>
-            {mine.map((p) => (
+            {entries.map((p) => (
               <div key={p.id} className="flex items-center gap-3 px-4 py-3">
-                <span className="grid size-11 place-items-center rounded-full bg-emerald-100 text-emerald-600">
-                  <Wallet className="size-5" />
+                <span
+                  className={`grid size-11 place-items-center rounded-full ${p.kind === "jv" ? "bg-sky-100 text-sky-600" : "bg-emerald-100 text-emerald-600"}`}
+                >
+                  {p.kind === "jv" ? (
+                    <ArrowLeftRight className="size-5" />
+                  ) : (
+                    <Wallet className="size-5" />
+                  )}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-semibold text-foreground">
-                    {p.note || "Reimbursement"}
+                    {p.title}
                   </span>
-                  <span className="block truncate text-[13px] text-muted-foreground">
-                    {payRef(p.payment_number)} · {formatDate(p.paid_on)}
-                    {p.reference ? ` · ${p.reference}` : ""}
-                  </span>
+                  <span className="block truncate text-[13px] text-muted-foreground">{p.sub}</span>
                 </span>
-                <span className="text-[15px] font-semibold tabular-nums text-emerald-600">
-                  +{formatINR(p.amount)}
+                <span
+                  className={`text-[15px] font-semibold tabular-nums ${p.sign > 0 ? "text-emerald-600" : "text-amber-600"}`}
+                >
+                  {p.sign > 0 ? "+" : "−"}
+                  {formatINR(p.amount)}
                 </span>
               </div>
             ))}

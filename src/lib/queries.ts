@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 
-import type { LedgerPayment } from "@/lib/ledger";
+import type { LedgerAdjustment, LedgerPayment } from "@/lib/ledger";
 import type { ReportItem } from "@/lib/report";
 import { db, errMsg, personName, type Category, type Claim } from "@/lib/reimbursement";
 
@@ -145,6 +145,71 @@ export function useEmployeePayments(enabled: boolean) {
         reference: r.reference,
         note: r.note,
       }));
+    },
+  });
+}
+
+interface AdjustmentRow {
+  id: string;
+  adjustment_number: number;
+  from_user: string;
+  to_user: string;
+  amount: number;
+  adjusted_on: string;
+  note: string | null;
+  created_at: string;
+  from_p: { full_name: string | null; email: string | null } | null;
+  to_p: { full_name: string | null; email: string | null } | null;
+  poster: { full_name: string | null; email: string | null } | null;
+}
+
+/** User to user adjustments (JV). Admins see the organisation, a user sees their own. */
+export function useAdjustments(enabled: boolean) {
+  return useQuery({
+    queryKey: ["adjustments"],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("user_adjustments")
+        .select(
+          "id, adjustment_number, from_user, to_user, amount, adjusted_on, note, created_at, from_p:profiles!user_adjustments_from_user_fkey(full_name, email), to_p:profiles!user_adjustments_to_user_fkey(full_name, email), poster:profiles!user_adjustments_created_by_fkey(full_name, email)",
+        )
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return ((data ?? []) as unknown as AdjustmentRow[]).map<LedgerAdjustment>((r) => ({
+        id: r.id,
+        adjustment_number: r.adjustment_number,
+        created_at: r.created_at,
+        adjusted_on: r.adjusted_on,
+        actor: personName(r.poster),
+        from_id: r.from_user,
+        from: personName(r.from_p),
+        to_id: r.to_user,
+        to: personName(r.to_p),
+        amount: Number(r.amount),
+        note: r.note,
+      }));
+    },
+  });
+}
+
+/** Everyone who can be paid or adjusted: the organisation's users (they have a login name). */
+export function useOrgUsers(enabled: boolean) {
+  return useQuery({
+    queryKey: ["admin", "payable-users"],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("profiles")
+        .select("id, full_name, email, username")
+        .not("username", "is", null);
+      if (error) throw error;
+      return (data ?? []) as Array<{
+        id: string;
+        full_name: string | null;
+        email: string | null;
+        username: string | null;
+      }>;
     },
   });
 }

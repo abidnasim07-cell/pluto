@@ -25,6 +25,7 @@ type AdminPath =
   | "/admin/approvals"
   | "/admin/payments"
   | "/admin/ledger"
+  | "/admin/adjustments"
   | "/admin/reports"
   | "/admin/employees"
   | "/admin/admins"
@@ -89,6 +90,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
     if (isAdmin) {
       list.push(
         { path: "/admin/ledger", label: "Ledger" },
+        { path: "/admin/adjustments", label: "Adjustments" },
         { path: "/admin/reports", label: "Reports" },
         { path: "/admin/employees", label: "Users", setup: true },
         ...(isSuperAdmin
@@ -162,6 +164,12 @@ export function PanelShell({ panel }: { panel: Panel }) {
           hint: "Action",
           keywords: "new payment post pay employee user",
           run: () => void navigate({ to: "/admin/payments", search: { new: true } }),
+        },
+        {
+          label: "Adjustments (JV)",
+          hint: "Page",
+          keywords: "adjustment jv journal voucher transfer user to user team",
+          run: () => void navigate({ to: "/admin/adjustments" }),
         },
         {
           label: "Ledger entries",

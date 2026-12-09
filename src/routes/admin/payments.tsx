@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { BookOpen, Download, Plus } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -33,7 +33,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { downloadCsv } from "@/lib/export";
 import { employeeBalances, payRef } from "@/lib/ledger";
-import { useAllClaims, useEmployeePayments } from "@/lib/queries";
+import { useAllClaims, useEmployeePayments, useOrgUsers } from "@/lib/queries";
 import { db, errMsg, formatDate, formatINR, parseAmount, personName } from "@/lib/reimbursement";
 
 /** Positive: still owed. Negative: paid in advance. */
@@ -70,23 +70,7 @@ function Payments() {
   const [note, setNote] = useState("");
 
   // Every user can be paid, even with nothing approved yet: a payment above what is owed is an advance.
-  const people = useQuery({
-    queryKey: ["admin", "payable-users"],
-    enabled: isAdmin,
-    queryFn: async () => {
-      const { data, error } = await db
-        .from("profiles")
-        .select("id, full_name, email, username")
-        .not("username", "is", null);
-      if (error) throw error;
-      return (data ?? []) as Array<{
-        id: string;
-        full_name: string | null;
-        email: string | null;
-        username: string | null;
-      }>;
-    },
-  });
+  const people = useOrgUsers(isAdmin);
 
   const rows = useMemo(() => {
     const approved = (claims.data ?? []).filter((c) => c.status === "approved");
@@ -151,7 +135,8 @@ function Payments() {
     setOpen(true);
   }
 
-  const history = [...(payments.data ?? [])].reverse();
+  // already newest first from the query
+  const history = payments.data ?? [];
   const payable = rows.filter((r) =>
     r.name.toLowerCase().includes(pickFilter.trim().toLowerCase()),
   );

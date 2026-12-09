@@ -22,8 +22,14 @@ import {
 import { useAuth } from "@/lib/auth";
 import { downloadText, printPage } from "@/lib/export";
 import { cn } from "@/lib/utils";
-import { buildLedger, ledgerToCsv, type LedgerApproval, type LedgerType } from "@/lib/ledger";
-import { useEmployeePayments } from "@/lib/queries";
+import {
+  LEDGER_TYPE_LABEL,
+  buildLedger,
+  ledgerToCsv,
+  type LedgerApproval,
+  type LedgerType,
+} from "@/lib/ledger";
+import { useAdjustments, useEmployeePayments } from "@/lib/queries";
 import {
   db,
   formatDate,
@@ -57,6 +63,7 @@ function LedgerPage() {
   const [filter, setFilter] = useState("");
 
   const payments = useEmployeePayments(isAdmin);
+  const adjustments = useAdjustments(isAdmin);
   const approvals = useQuery({
     queryKey: ["admin", "ledger"],
     enabled: isAdmin,
@@ -92,14 +99,20 @@ function LedgerPage() {
         }));
     },
   });
-  const q = { isLoading: approvals.isLoading || payments.isLoading };
+  const q = {
+    isLoading: approvals.isLoading || payments.isLoading || adjustments.isLoading,
+  };
 
   const people = useMemo(() => {
     const m = new Map<string, string>();
     for (const a of approvals.data ?? []) m.set(a.employee_id, a.employee);
     for (const p of payments.data ?? []) m.set(p.employee_id, p.employee);
+    for (const j of adjustments.data ?? []) {
+      m.set(j.from_id, j.from);
+      m.set(j.to_id, j.to);
+    }
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  }, [approvals.data, payments.data]);
+  }, [approvals.data, payments.data, adjustments.data]);
 
   // Choosing a user gives that user's own ledger; entry numbers follow that selection.
   const ledger = useMemo(
@@ -107,8 +120,12 @@ function LedgerPage() {
       buildLedger(
         (approvals.data ?? []).filter((a) => !employee || a.employee_id === employee),
         (payments.data ?? []).filter((p) => !employee || p.employee_id === employee),
+        (adjustments.data ?? []).filter(
+          (j) => !employee || j.from_id === employee || j.to_id === employee,
+        ),
+        employee || undefined,
       ),
-    [approvals.data, payments.data, employee],
+    [approvals.data, payments.data, adjustments.data, employee],
   );
   const shown = useMemo(() => {
     const text = filter.trim().toLowerCase();
@@ -159,6 +176,7 @@ function LedgerPage() {
           { id: "all", label: "All", count: count("all") },
           { id: "approved", label: "Approved (+)", count: count("approved") },
           { id: "payment", label: "Payments (−)", count: count("payment") },
+          { id: "adjustment", label: "JV", count: count("adjustment") },
         ]}
       />
       <ListSurface>
@@ -243,7 +261,7 @@ function LedgerPage() {
                       <span className="font-mono text-xs">{e.documentNo}</span>
                     )}
                   </TableCell>
-                  <TableCell>{e.type === "approved" ? "Approved" : "Payment"}</TableCell>
+                  <TableCell>{LEDGER_TYPE_LABEL[e.type]}</TableCell>
                   <TableCell className="max-w-64 truncate">{e.description}</TableCell>
                   <TableCell>{e.employee}</TableCell>
                   <TableCell>{e.approvedBy}</TableCell>

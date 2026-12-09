@@ -135,3 +135,38 @@ describe("ledger dates", () => {
     expect(ledgerToCsv(l).split("\n")[0]).toMatch(/Submission Date,Approval Date,Entry No\.$/);
   });
 });
+
+describe("user to user adjustment (JV)", () => {
+  const jv = {
+    id: "j1",
+    adjustment_number: 1,
+    created_at: "2026-12-04T10:00:00Z",
+    adjusted_on: "2026-12-04",
+    actor: "Admin",
+    from_id: "e1",
+    from: "Asha",
+    to_id: "e2",
+    to: "Ravi",
+    amount: 300,
+    note: "Team lunch share",
+  };
+
+  it("debits the payer and credits the receiver as two lines of one JV", () => {
+    const l = buildLedger([], [], [jv]);
+    expect(l.map((e) => [e.documentNo, e.employee, e.debit, e.credit, e.type])).toEqual([
+      ["JV-0001", "Asha", 300, 0, "adjustment"],
+      ["JV-0001", "Ravi", 0, 300, "adjustment"],
+    ]);
+    expect(l[0]?.description).toBe("Paid to Ravi: Team lunch share");
+    expect(l[1]?.description).toBe("Received from Asha: Team lunch share");
+    // nets to zero across the organisation
+    expect(l.reduce((a, e) => a + e.debit - e.credit, 0)).toBe(0);
+  });
+
+  it("shows only one user's line in that user's ledger and exports the type", () => {
+    const l = buildLedger([], [], [jv], "e2");
+    expect(l.length).toBe(1);
+    expect(l[0]).toMatchObject({ employeeId: "e2", credit: 300 });
+    expect(ledgerToCsv(l)).toContain("Adjustment (JV)");
+  });
+});
