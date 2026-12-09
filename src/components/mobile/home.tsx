@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Receipt, Send } from "lucide-react";
 import { useMemo } from "react";
 
-import { MobileNotificationBell } from "@/components/notification-bell";
 import { useAuth } from "@/lib/auth";
 import { employeeBalances } from "@/lib/ledger";
 import { haptic, useClaimActions, useClaimItems } from "@/lib/mobile";
@@ -90,7 +89,6 @@ export function MobileHome() {
           <span className="max-w-[9rem] truncate rounded-full bg-card px-3 py-1 text-[12px] font-medium text-muted-foreground ring-1 ring-border">
             {orgName}
           </span>
-          <MobileNotificationBell />
         </div>
       </div>
 

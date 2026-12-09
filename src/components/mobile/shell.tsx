@@ -1,7 +1,6 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { Home, ListChecks, Plus, User, Wallet } from "lucide-react";
 
-import { NotificationLive } from "@/components/notification-bell";
 import { useAuth } from "@/lib/auth";
 import { haptic } from "@/lib/mobile";
 import { cn } from "@/lib/utils";
@@ -17,7 +16,6 @@ export function MobileShell() {
   const immersive = path === "/app/new";
   return (
     <div className="min-h-dvh bg-bc-page text-foreground antialiased [-webkit-tap-highlight-color:transparent]">
-      <NotificationLive />
       <main className={cn(!immersive && "pb-[calc(env(safe-area-inset-bottom)+5.5rem)]")}>
         <Outlet />
       </main>

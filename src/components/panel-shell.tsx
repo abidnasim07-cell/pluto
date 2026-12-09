@@ -15,7 +15,6 @@ import { MobileShell } from "@/components/mobile/shell";
 import { useIsMobile } from "@/lib/mobile";
 import { useCreateClaim } from "@/lib/queries";
 import { APP_NAME, type Panel } from "@/lib/reimbursement";
-import { NotificationBell, NotificationLive } from "@/components/notification-bell";
 import { cn } from "@/lib/utils";
 
 type EmployeePath = "/app" | "/app/claims";
@@ -349,8 +348,6 @@ export function PanelShell({ panel }: { panel: Panel }) {
               </ul>
             )}
           </form>
-          <NotificationLive />
-          <NotificationBell className={isAdminPanel ? "hover:bg-white/10" : "hover:bg-black/10"} />
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label="Account"
