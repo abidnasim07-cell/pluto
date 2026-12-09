@@ -28,6 +28,7 @@ function Onboarding() {
   const meta = (session?.user.user_metadata ?? {}) as SignupMeta;
   const [orgName, setOrgName] = useState("");
   const [code, setCode] = useState("");
+  const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
   const autoRan = useRef(false);
 
@@ -40,11 +41,13 @@ function Onboarding() {
   async function create(name: string, orgCode: string) {
     setBusy(true);
     try {
-      const { error } = await db.rpc("create_organization", {
+      const { data, error } = await db.rpc("create_organization", {
         p_name: name.trim(),
         p_code: normalizeOrgCode(orgCode),
+        p_secret: secret.replace(/\D/g, ""),
       });
       if (error) throw error;
+      if (!data) throw new Error("Wrong registration code");
       await refresh();
     } catch (err) {
       toast.error(errMsg(err));
@@ -60,8 +63,8 @@ function Onboarding() {
     if (meta.org_name?.trim() && meta.org_code) {
       autoRan.current = true;
       setOrgName(meta.org_name);
+      // Only fill the form: creating an organisation needs the registration code.
       setCode(meta.org_code);
-      void create(meta.org_name, meta.org_code);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, session, orgId]);
@@ -109,7 +112,26 @@ function Onboarding() {
             required
           />
         </div>
-        <Button type="submit" className={authButton} disabled={busy}>
+        <div className="space-y-2">
+          <Label htmlFor="secret">Registration code</Label>
+          <Input
+            id="secret"
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="16 digits"
+            className={authInput}
+            value={secret}
+            onChange={(e) => setSecret(e.target.value)}
+            required
+          />
+          <p className="text-[12px] opacity-70">New organisations need the 16-digit code.</p>
+        </div>
+        <Button
+          type="submit"
+          className={authButton}
+          disabled={busy || secret.replace(/\D/g, "").length !== 16}
+        >
           {busy ? "Setting things up…" : "Create organisation"}
         </Button>
       </form>
