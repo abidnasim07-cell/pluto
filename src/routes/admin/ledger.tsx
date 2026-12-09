@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { Download, Printer } from "lucide-react";
+import { Download, Printer, Undo2 } from "lucide-react";
+import { toast } from "sonner";
 import { useMemo, useState } from "react";
 
 import {
@@ -9,8 +10,10 @@ import {
   ListSurface,
   PageHeader,
   RibbonAction,
+  TextDialog,
 } from "@/components/bc/page";
 import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -26,18 +29,23 @@ import { cn } from "@/lib/utils";
 import {
   LEDGER_TYPE_LABEL,
   buildLedger,
+  createdBy,
   ledgerToCsv,
   type LedgerApproval,
+  type LedgerEntry,
   type LedgerType,
 } from "@/lib/ledger";
 import {
   useAdjustments,
   useEmployeePayments,
   useLedgerApprovals,
+  useLedgerReversals,
+  useLedgerRevisions,
   useVendorPayments,
 } from "@/lib/queries";
 import {
   db,
+  errMsg,
   formatDate,
   formatDateTime,
   formatINR,
@@ -51,7 +59,7 @@ export const Route = createFileRoute("/admin/ledger")({
   component: LedgerPage,
 });
 
-type View = "all" | LedgerType;
+type View = "all" | LedgerType | "reversal";
 
 function LedgerPage() {
   const { isAdmin, loading } = useAuth();
@@ -61,13 +69,40 @@ function LedgerPage() {
   const [to, setTo] = useState("");
   const [filter, setFilter] = useState("");
 
-  const payments = useEmployeePayments(isAdmin);
-  const adjustments = useAdjustments(isAdmin);
-  const vendors = useVendorPayments(isAdmin);
+  // The ledger shows reversed entries too, next to their reversal lines.
+  const payments = useEmployeePayments(isAdmin, true);
+  const adjustments = useAdjustments(isAdmin, true);
+  const vendors = useVendorPayments(isAdmin, true);
+  const reversals = useLedgerReversals(isAdmin);
+  const qc = useQueryClient();
+  const [reversing, setReversing] = useState<LedgerEntry | null>(null);
+  const reverse = useMutation({
+    mutationFn: async (a: { entry: LedgerEntry; reason: string }) => {
+      const { error } = await db.rpc("reverse_ledger_entry", {
+        p_type: a.entry.source!.type,
+        p_id: a.entry.source!.id,
+        p_reason: a.reason,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Entry reversed");
+      setReversing(null);
+      for (const key of ["admin", "payments", "adjustments", "vendor-payments", "claim", "claims"])
+        void qc.invalidateQueries({ queryKey: [key] });
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
   const approvals = useLedgerApprovals(isAdmin);
+  const revisions = useLedgerRevisions(isAdmin);
   const q = {
     isLoading:
-      approvals.isLoading || payments.isLoading || adjustments.isLoading || vendors.isLoading,
+      approvals.isLoading ||
+      payments.isLoading ||
+      adjustments.isLoading ||
+      vendors.isLoading ||
+      revisions.isLoading ||
+      reversals.isLoading,
   };
 
   const people = useMemo(() => {
@@ -92,8 +127,18 @@ function LedgerPage() {
         ),
         employee || undefined,
         vendors.data ?? [],
+        revisions.data ?? [],
+        reversals.data ?? [],
       ),
-    [approvals.data, payments.data, adjustments.data, vendors.data, employee],
+    [
+      approvals.data,
+      payments.data,
+      adjustments.data,
+      vendors.data,
+      revisions.data,
+      reversals.data,
+      employee,
+    ],
   );
   const shown = useMemo(() => {
     const text = filter.trim().toLowerCase();
@@ -103,7 +148,7 @@ function LedgerPage() {
     );
     return newestFirst.filter((e) => {
       const day = e.date.slice(0, 10);
-      if (view !== "all" && e.type !== view) return false;
+      if (view === "reversal" ? !e.reversal : view !== "all" && e.type !== view) return false;
       if (from && day < from) return false;
       if (to && day > to) return false;
       return (
@@ -122,7 +167,11 @@ function LedgerPage() {
 
   const net = sumAmounts(shown.map((e) => ({ amount: e.debit - e.credit })));
   const count = (t: View) =>
-    t === "all" ? ledger.length : ledger.filter((e) => e.type === t).length;
+    t === "all"
+      ? ledger.length
+      : t === "reversal"
+        ? ledger.filter((e) => e.reversal).length
+        : ledger.filter((e) => e.type === t).length;
 
   function exportCsv() {
     downloadText(`pluto-ledger-${new Date().toISOString().slice(0, 10)}.csv`, ledgerToCsv(shown));
@@ -144,9 +193,11 @@ function LedgerPage() {
         tabs={[
           { id: "all", label: "All", count: count("all") },
           { id: "approved", label: "Approved (+)", count: count("approved") },
+          { id: "revision", label: "Claim revisions (±)", count: count("revision") },
           { id: "payment", label: "Payments (−)", count: count("payment") },
           { id: "adjustment", label: "Adjustments", count: count("adjustment") },
           { id: "vendor", label: "Vendor payments (−)", count: count("vendor") },
+          { id: "reversal", label: "Reversals", count: count("reversal") },
         ]}
       />
       <ListSurface>
@@ -203,12 +254,13 @@ function LedgerPage() {
                 <TableHead>Description</TableHead>
                 <TableHead>Category</TableHead>
                 <TableHead>User</TableHead>
-                <TableHead>Approved by</TableHead>
+                <TableHead>Created by</TableHead>
                 <TableHead>Reference</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
                 <TableHead>Submission date</TableHead>
                 <TableHead>Approval date</TableHead>
                 <TableHead className="w-16">Entry</TableHead>
+                <TableHead className="w-24 print:hidden" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -229,10 +281,22 @@ function LedgerPage() {
                     )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{LEDGER_TYPE_LABEL[e.type]}</TableCell>
-                  <TableCell className="max-w-64 truncate">{e.description}</TableCell>
+                  <TableCell className="max-w-64 truncate" title={e.description}>
+                    {e.reversal && (
+                      <span className="mr-1.5 rounded-sm bg-red-100 px-1 py-px text-[11px] font-medium text-red-900">
+                        Reversal
+                      </span>
+                    )}
+                    {e.reversed && (
+                      <span className="mr-1.5 rounded-sm bg-muted px-1 py-px text-[11px] font-medium text-muted-foreground">
+                        Reversed
+                      </span>
+                    )}
+                    {e.description}
+                  </TableCell>
                   <TableCell className="max-w-48 truncate">{e.category}</TableCell>
                   <TableCell>{e.employee}</TableCell>
-                  <TableCell>{e.approvedBy}</TableCell>
+                  <TableCell>{createdBy(e)}</TableCell>
                   <TableCell>{e.reference ?? ""}</TableCell>
                   <TableCell
                     className={cn(
@@ -249,6 +313,18 @@ function LedgerPage() {
                     {formatDateTime(e.approvedAt)}
                   </TableCell>
                   <TableCell className="tabular-nums text-muted-foreground">{e.entryNo}</TableCell>
+                  <TableCell className="print:hidden">
+                    {e.source && !e.reversed && !e.reversal && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 gap-1 px-2 text-[12px]"
+                        onClick={() => setReversing(e)}
+                      >
+                        <Undo2 className="size-3.5" /> Reverse
+                      </Button>
+                    )}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -258,12 +334,42 @@ function LedgerPage() {
                   Total · {shown.length} {shown.length === 1 ? "entry" : "entries"}
                 </td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(net)}</td>
-                <td className="px-3 py-1.5" colSpan={3} />
+                <td className="px-3 py-1.5" colSpan={4} />
               </tr>
             </tfoot>
           </Table>
         )}
       </ListSurface>
+      <TextDialog
+        open={reversing !== null}
+        onOpenChange={(o) => !o && setReversing(null)}
+        title={reversing ? `Reverse ${reversing.documentNo}` : "Reverse"}
+        description={reversing ? reverseNote(reversing) : undefined}
+        label="Reason"
+        required
+        danger
+        confirmLabel="Post reversal"
+        busy={reverse.isPending}
+        onConfirm={(reason) => reversing && reverse.mutate({ entry: reversing, reason })}
+      />
     </>
   );
+}
+
+/** What reversing this entry does, in one or two sentences. */
+function reverseNote(e: LedgerEntry): string {
+  const amount = formatINR(Math.abs(e.debit - e.credit));
+  const base = `Posts the exact opposite (${amount}) under ${e.documentNo} with the same posting date. It cannot be undone.`;
+  switch (e.source?.type) {
+    case "approval":
+      return `${base} The claim itself stays as it is and can no longer be revised. Reverse its claim revisions first.`;
+    case "revision":
+      return `${base} The claim's line amounts go back to what they were before this revision. Reverse later revisions first.`;
+    case "adjustment":
+      return `${base} Both lines of the adjustment are reversed.`;
+    case "payment":
+      return `${base} The payment no longer counts as paid to the user.`;
+    default:
+      return base;
+  }
 }

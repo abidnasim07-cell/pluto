@@ -22,6 +22,8 @@ export interface ReportItem {
   approvedAmount?: number;
   /** Why the line was approved for less than claimed. */
   cutReason?: string | null;
+  /** The claim's approval was reversed in the ledger: the line no longer counts as approved. */
+  approvalReversed?: boolean;
   /** RC / PRC number of the claim, for the detail lists. */
   documentNo?: string;
   /** What the expense line was for. */
@@ -78,11 +80,14 @@ export function rangeStart(range: RangeKey, now: Date = new Date()): string | nu
  * the approver cut it), otherwise the claimed amount.
  */
 export const spendOf = (i: ReportItem) =>
-  i.status === "approved" ? (i.approvedAmount ?? i.amount) : i.amount;
+  i.status === "approved" ? (i.approvalReversed ? 0 : (i.approvedAmount ?? i.amount)) : i.amount;
+
+/** Approved, and the approval was not reversed in the ledger. */
+const approvedLine = (i: ReportItem) => i.status === "approved" && !i.approvalReversed;
 
 /** Claimed minus approved for an approved line (0 when approved in full or not approved yet). */
 export const cutOf = (i: ReportItem) =>
-  i.status === "approved" ? money(paise(i.amount) - paise(i.approvedAmount ?? i.amount)) : 0;
+  approvedLine(i) ? money(paise(i.amount) - paise(i.approvedAmount ?? i.amount)) : 0;
 
 function rollup(items: ReportItem[], key: (i: ReportItem) => [string, string]): Slice[] {
   const m = new Map<string, { label: string; p: number }>();
@@ -116,6 +121,8 @@ export function monthLabel(ym: string): string {
 
 /** A line that changes a user's paid: payments and adjustments (not approvals, not vendor payments). */
 const isPaid = (e: LedgerEntry) => e.type === "payment" || e.type === "adjustment";
+/** Approval lines and claim revisions: together they are what was approved. */
+const isApproval = (e: LedgerEntry) => e.type === "approved" || e.type === "revision";
 
 /** Newest first by date, then by entry number for ledger lines, like the Ledger page. */
 function newestFirst<T extends { date: string; entryNo?: number }>(xs: T[]): T[] {
@@ -186,7 +193,7 @@ export function buildReport(
   const start = rangeStart(f.range, now);
   const inScope = all.filter((i) => i.status !== "draft" && (!start || i.date >= start));
   const basisOk = (i: ReportItem) =>
-    f.basis === "all" ? i.status !== "rejected" : i.status === "approved";
+    f.basis === "all" ? i.status !== "rejected" : approvedLine(i);
   const by = (skip: "category" | "employee" | "month" | null) => (i: ReportItem) =>
     (skip === "category" ||
       !f.category ||
@@ -220,15 +227,15 @@ export function buildReport(
   const noSplit = !f.category && !f.month;
   const ledgerApproved = money(
     ledgerIn
-      .filter((e) => e.type === "approved" && forUser(e))
-      .reduce((a, e) => a + paise(e.debit), 0),
+      .filter((e) => isApproval(e) && forUser(e))
+      .reduce((a, e) => a + paise(e.debit) - paise(e.credit), 0),
   );
   const paidTotal = money(
     ledgerIn
       .filter((e) => isPaid(e) && forUser(e))
       .reduce((a, e) => a + paise(e.credit) - paise(e.debit), 0),
   );
-  const approvedItems = rows.filter((i) => i.status === "approved");
+  const approvedItems = rows.filter(approvedLine);
   const approvedTotal = noSplit
     ? ledgerApproved
     : money(approvedItems.reduce((a, i) => a + paise(spendOf(i)), 0));
@@ -250,7 +257,7 @@ export function buildReport(
   for (const e of ledgerIn) {
     if (e.type === "vendor") continue; // belongs to no user
     const u = user(e.employeeId, e.employee);
-    if (e.type === "approved") u.approved += paise(e.debit);
+    if (isApproval(e)) u.approved += paise(e.debit) - paise(e.credit);
     else u.paid += paise(e.credit) - paise(e.debit);
   }
 
@@ -268,7 +275,7 @@ export function buildReport(
   for (const e of direct) {
     const k = e.categoryId ?? "none";
     const cur = directByCat.get(k) ?? { label: e.category, p: 0 };
-    cur.p += paise(e.credit);
+    cur.p += paise(e.credit) - paise(e.debit); // a reversal takes it back
     directByCat.set(k, cur);
   }
   const users = [...perUser.entries()]
@@ -293,7 +300,7 @@ export function buildReport(
     detail: {
       claimed: newestFirst(rows),
       approvedEntries: noSplit
-        ? newestFirst(ledgerIn.filter((e) => e.type === "approved" && forUser(e)))
+        ? newestFirst(ledgerIn.filter((e) => isApproval(e) && forUser(e)))
         : null,
       approvedItems: newestFirst(approvedItems),
       cut: newestFirst(cutItems),
@@ -303,7 +310,7 @@ export function buildReport(
         : null,
     },
     directSpend: {
-      total: money(direct.reduce((a, e) => a + paise(e.credit), 0)),
+      total: money(direct.reduce((a, e) => a + paise(e.credit) - paise(e.debit), 0)),
       entries: direct,
       byCategory: [...directByCat.entries()]
         .map(([key, v]) => ({ key, label: v.label, amount: money(v.p) }))

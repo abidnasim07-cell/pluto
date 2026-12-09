@@ -29,3 +29,27 @@ export function PartBadge({ className }: { className?: string }) {
     </Badge>
   );
 }
+
+/** Shown next to the status when an admin revised the approved amount after approval. */
+export function RevisedBadge({ className }: { className?: string }) {
+  return (
+    <Badge
+      variant="outline"
+      className={cn("border-transparent bg-sky-100 font-medium text-sky-900", className)}
+    >
+      Revised
+    </Badge>
+  );
+}
+
+/** Shown when the claim's approval was reversed in the ledger (the claim itself is unchanged). */
+export function ReversedBadge({ className }: { className?: string }) {
+  return (
+    <Badge
+      variant="outline"
+      className={cn("border-transparent bg-red-100 font-medium text-red-900", className)}
+    >
+      Approval reversed
+    </Badge>
+  );
+}

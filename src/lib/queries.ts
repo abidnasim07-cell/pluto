@@ -5,11 +5,22 @@ import { toast } from "sonner";
 import type {
   LedgerAdjustment,
   LedgerApproval,
+  LedgerRevision,
+  LedgerReversal,
+  LedgerSource,
   LedgerPayment,
   LedgerVendorPayment,
 } from "@/lib/ledger";
 import type { ReportItem } from "@/lib/report";
-import { db, docRef, errMsg, personName, type Category, type Claim } from "@/lib/reimbursement";
+import {
+  db,
+  docRef,
+  errMsg,
+  personName,
+  type Category,
+  type Claim,
+  type ClaimRevision,
+} from "@/lib/reimbursement";
 
 const WITH_CLAIMANT = "*, profiles!claims_user_id_fkey(full_name, email)";
 
@@ -126,17 +137,20 @@ interface PaymentRow {
 }
 
 /** Payments made to employees (admins see the whole organisation). */
-export function useEmployeePayments(enabled: boolean) {
+/** Reversed rows are left out unless `includeReversed` (the ledger shows both lines). */
+export function useEmployeePayments(enabled: boolean, includeReversed = false) {
   return useQuery({
-    queryKey: ["payments"],
+    queryKey: ["payments", includeReversed],
     enabled,
     queryFn: async () => {
-      const { data, error } = await db
+      let query = db
         .from("employee_payments")
         .select(
           "id, payment_number, employee_id, amount, paid_on, reference, note, created_at, employee:profiles!employee_payments_employee_id_fkey(full_name, email), poster:profiles!employee_payments_created_by_fkey(full_name, email)",
         )
         .order("created_at", { ascending: false });
+      if (!includeReversed) query = query.is("reversed_at", null);
+      const { data, error } = await query;
       if (error) throw error;
       return ((data ?? []) as unknown as PaymentRow[]).map<LedgerPayment>((r) => ({
         id: r.id,
@@ -227,18 +241,135 @@ export function useLedgerApprovals(enabled: boolean) {
   });
 }
 
-/** User to user adjustments. Admins see the organisation, a user sees their own. */
-export function useAdjustments(enabled: boolean) {
+interface RevisionRow {
+  id: string;
+  claim_id: string;
+  old_total: number;
+  new_total: number;
+  comment: string | null;
+  created_at: string;
+  profiles: { full_name: string | null; email: string | null } | null;
+  claims: {
+    claim_number: number | null;
+    posted_number: number | null;
+    title: string;
+    user_id: string;
+    submitted_at: string | null;
+    claim_items: Array<{
+      expense_date: string;
+      expense_categories: { name: string } | null;
+    }> | null;
+    profiles: { full_name: string | null; email: string | null } | null;
+  } | null;
+}
+
+/** Revisions of approved claims: extra ledger lines under the claim's same PRC number. */
+export function useLedgerRevisions(enabled: boolean) {
   return useQuery({
-    queryKey: ["adjustments"],
+    queryKey: ["admin", "ledger-revisions"],
     enabled,
     queryFn: async () => {
       const { data, error } = await db
+        .from("claim_revisions")
+        .select(
+          "id, claim_id, old_total, new_total, comment, created_at, profiles!claim_revisions_created_by_fkey(full_name, email), claims(claim_number, posted_number, title, user_id, submitted_at, claim_items(expense_date, expense_categories(name)), profiles!claims_user_id_fkey(full_name, email))",
+        )
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return ((data ?? []) as unknown as RevisionRow[])
+        .filter((r) => r.claims)
+        .map<LedgerRevision>((r) => ({
+          id: r.id,
+          created_at: r.created_at,
+          actor: personName(r.profiles),
+          claim_id: r.claim_id,
+          claim_number: r.claims!.claim_number,
+          posted_number: r.claims!.posted_number ?? null,
+          title: r.claims!.title,
+          employee_id: r.claims!.user_id,
+          employee: personName(r.claims!.profiles),
+          old_total: Number(r.old_total),
+          new_total: Number(r.new_total),
+          comment: r.comment,
+          submitted_at: r.claims!.submitted_at,
+          expense_date:
+            (r.claims!.claim_items ?? [])
+              .map((i) => i.expense_date)
+              .sort()
+              .at(-1) ?? null,
+          categories: (r.claims!.claim_items ?? []).map(
+            (i) => i.expense_categories?.name ?? "Uncategorised",
+          ),
+        }));
+    },
+  });
+}
+
+/** Reversals of ledger entries (admins). */
+export function useLedgerReversals(enabled: boolean) {
+  return useQuery({
+    queryKey: ["admin", "ledger-reversals"],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("ledger_reversals")
+        .select(
+          "id, source_type, source_id, reason, created_at, profiles!ledger_reversals_created_by_fkey(full_name, email)",
+        )
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return (
+        (data ?? []) as unknown as Array<{
+          id: string;
+          source_type: LedgerSource;
+          source_id: string;
+          reason: string;
+          created_at: string;
+          profiles: { full_name: string | null; email: string | null } | null;
+        }>
+      ).map<LedgerReversal>((r) => ({
+        id: r.id,
+        source_type: r.source_type,
+        source_id: r.source_id,
+        reason: r.reason,
+        created_at: r.created_at,
+        actor: personName(r.profiles),
+      }));
+    },
+  });
+}
+
+/** Revisions of one claim, oldest first, with who made them. */
+export function useClaimRevisions(claimId: string) {
+  return useQuery({
+    queryKey: ["claim-revisions", claimId],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("claim_revisions")
+        .select("*, profiles!claim_revisions_created_by_fkey(full_name, email)")
+        .eq("claim_id", claimId)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as ClaimRevision[];
+    },
+  });
+}
+
+/** User to user adjustments. Admins see the organisation, a user sees their own. */
+/** Reversed rows are left out unless `includeReversed` (the ledger shows both lines). */
+export function useAdjustments(enabled: boolean, includeReversed = false) {
+  return useQuery({
+    queryKey: ["adjustments", includeReversed],
+    enabled,
+    queryFn: async () => {
+      let query = db
         .from("user_adjustments")
         .select(
           "id, adjustment_number, from_user, to_user, amount, adjusted_on, note, created_at, from_p:profiles!user_adjustments_from_user_fkey(full_name, email), to_p:profiles!user_adjustments_to_user_fkey(full_name, email), poster:profiles!user_adjustments_created_by_fkey(full_name, email)",
         )
         .order("created_at", { ascending: false });
+      if (!includeReversed) query = query.is("reversed_at", null);
+      const { data, error } = await query;
       if (error) throw error;
       return ((data ?? []) as unknown as AdjustmentRow[]).map<LedgerAdjustment>((r) => ({
         id: r.id,
@@ -272,17 +403,20 @@ interface VendorPaymentRow {
 }
 
 /** Payments made straight to vendors. Admins only (the table is admin-only in the database). */
-export function useVendorPayments(enabled: boolean) {
+/** Reversed rows are left out unless `includeReversed` (the ledger shows both lines). */
+export function useVendorPayments(enabled: boolean, includeReversed = false) {
   return useQuery({
-    queryKey: ["vendor-payments"],
+    queryKey: ["vendor-payments", includeReversed],
     enabled,
     queryFn: async () => {
-      const { data, error } = await db
+      let query = db
         .from("vendor_payments")
         .select(
           "id, payment_number, payee, paid_on, amount, category_id, reference, note, created_at, expense_categories(name), poster:profiles!vendor_payments_created_by_fkey(full_name, email)",
         )
         .order("created_at", { ascending: false });
+      if (!includeReversed) query = query.is("reversed_at", null);
+      const { data, error } = await query;
       if (error) throw error;
       return ((data ?? []) as unknown as VendorPaymentRow[]).map<LedgerVendorPayment>((r) => ({
         id: r.id,
@@ -357,6 +491,7 @@ interface ReportRow {
     auto_approved: boolean | null;
     submitted_at: string | null;
     reviewed_at: string | null;
+    approval_reversed_at?: string | null;
     profiles: { full_name: string | null; email: string | null } | null;
   };
 }
@@ -373,7 +508,7 @@ export function useReportItems(enabled: boolean) {
         const { data, error } = await db
           .from("claim_items")
           .select(
-            "amount, approved_amount, cut_reason, description, expense_date, category_id, expense_categories(name), claims!inner(id, claim_number, posted_number, status, user_id, auto_approved, submitted_at, reviewed_at, profiles!claims_user_id_fkey(full_name, email))",
+            "amount, approved_amount, cut_reason, description, expense_date, category_id, expense_categories(name), claims!inner(id, claim_number, posted_number, status, user_id, auto_approved, submitted_at, reviewed_at, approval_reversed_at, profiles!claims_user_id_fkey(full_name, email))",
           )
           .neq("claims.status", "draft")
           .order("expense_date", { ascending: true })
@@ -393,6 +528,7 @@ export function useReportItems(enabled: boolean) {
             autoApproved: !!r.claims.auto_approved,
             submittedAt: r.claims.submitted_at,
             reviewedAt: r.claims.reviewed_at,
+            approvalReversed: !!r.claims.approval_reversed_at,
             documentNo: docRef(r.claims),
             approvedAmount:
               r.claims.status === "approved"

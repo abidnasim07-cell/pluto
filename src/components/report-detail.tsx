@@ -14,7 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { downloadCsv } from "@/lib/export";
-import { LEDGER_TYPE_LABEL, type LedgerEntry } from "@/lib/ledger";
+import { LEDGER_TYPE_LABEL, createdBy, type LedgerEntry } from "@/lib/ledger";
 import { STATUS_LABEL, formatDate, formatINR, type ClaimStatus } from "@/lib/reimbursement";
 import { cutOf, spendOf, type Report, type ReportItem, type UserRow } from "@/lib/report";
 import { cn } from "@/lib/utils";
@@ -186,10 +186,10 @@ function EntriesTable({
   direct?: boolean;
 }) {
   if (entries.length === 0) return <EmptyState>No ledger entries in this view.</EmptyState>;
-  const value = (e: LedgerEntry) => (direct ? e.credit : paid ? e.credit - e.debit : e.debit);
+  const value = (e: LedgerEntry) =>
+    direct ? e.credit - e.debit : paid ? e.credit - e.debit : e.debit - e.credit;
   const showCategory = !paid || direct;
   const showUser = !direct;
-  const posted = paid || direct;
   return (
     <Table>
       <TableHeader>
@@ -200,7 +200,7 @@ function EntriesTable({
           <TableHead>Description</TableHead>
           {showCategory && <TableHead>Category</TableHead>}
           {showUser && <TableHead>User</TableHead>}
-          <TableHead>{posted ? "Posted by" : "Approved by"}</TableHead>
+          <TableHead>Created by</TableHead>
           <TableHead>Reference</TableHead>
           <TableHead className="text-right">Amount</TableHead>
           <TableHead className="w-16">Entry</TableHead>
@@ -219,7 +219,7 @@ function EntriesTable({
             </TableCell>
             {showCategory && <TableCell className="max-w-48 truncate">{e.category}</TableCell>}
             {showUser && <TableCell>{e.employee}</TableCell>}
-            <TableCell>{posted ? e.postedBy : e.approvedBy}</TableCell>
+            <TableCell>{createdBy(e)}</TableCell>
             <TableCell>{e.reference ?? ""}</TableCell>
             <TableCell className={cn(num, value(e) < 0 && "text-destructive")}>
               {formatINR(value(e))}
@@ -349,7 +349,7 @@ const entriesCsv = (xs: LedgerEntry[], paid: boolean) => [
     e.category,
     e.employee,
     e.reference ?? "",
-    (paid ? e.credit - e.debit : e.debit).toFixed(2),
+    (paid ? e.credit - e.debit : e.debit - e.credit).toFixed(2),
     String(e.entryNo),
   ]),
 ];
@@ -437,7 +437,7 @@ export function ReportDetail({
   } else if (kind === "approved") {
     title = "Approved";
     source = d.approvedEntries
-      ? "Approval entries from the ledger"
+      ? "Approval and claim revision entries from the ledger"
       : "Approved expense lines (the ledger is not split by category or month)";
     csv = () =>
       downloadCsv(

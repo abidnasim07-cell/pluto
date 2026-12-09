@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildCuts,
+  buildRevision,
   categoryCap,
   claimAmount,
+  countsAsApproved,
   isPartlyApproved,
   itemApproved,
   recentlyCut,
@@ -246,5 +248,80 @@ describe("partial approval", () => {
       now,
     );
     expect(out.map((x) => x.id)).toEqual(["b", "a"]);
+  });
+});
+
+describe("claim revision", () => {
+  const lines = [
+    { id: "a", amount: 400, approved_amount: 200 },
+    { id: "b", amount: 100, approved_amount: 100 },
+    { id: "c", amount: 50 }, // approved before line amounts existed: counts in full
+  ];
+
+  it("raises a line up to what was claimed", () => {
+    expect(buildRevision(lines, { a: { approved: "400", reason: "Bill found" } })).toEqual({
+      ok: true,
+      changes: [{ item_id: "a", approved_amount: 400, reason: "Bill found" }],
+      oldTotal: 350,
+      newTotal: 550,
+    });
+  });
+
+  it("lowers the whole claim to zero", () => {
+    const r = buildRevision(lines, {
+      a: { approved: "0", reason: "x" },
+      b: { approved: "0", reason: "x" },
+      c: { approved: "0", reason: "x" },
+    });
+    expect(r.ok && r.newTotal).toBe(0);
+  });
+
+  it("checks amounts, reasons and that something changed", () => {
+    expect(buildRevision(lines, { a: { approved: "401", reason: "x" } })).toMatchObject({
+      ok: false,
+      itemId: "a",
+      error: "Approved amount cannot be more than claimed",
+    });
+    expect(buildRevision(lines, { a: { approved: "300", reason: " " } })).toMatchObject({
+      ok: false,
+      error: "Give a reason for every line you change",
+    });
+    expect(buildRevision(lines, {})).toMatchObject({
+      ok: false,
+      error: "Change at least one line",
+    });
+    expect(buildRevision(lines, { a: { approved: "200", reason: "" } })).toMatchObject({
+      ok: false,
+      error: "Change at least one line",
+    });
+    expect(
+      buildRevision(lines, {
+        a: { approved: "250", reason: "x" },
+        b: { approved: "50", reason: "y" },
+      }),
+    ).toMatchObject({ ok: false, error: "The changes cancel out: the approved total is the same" });
+  });
+
+  it("revised claims count as recently changed, from the revision date", () => {
+    const now = new Date("2026-12-09T10:00:00Z");
+    const c = {
+      status: "approved" as const,
+      total_amount: 100,
+      approved_amount: 100,
+      reviewed_at: "2026-09-01T10:00:00Z",
+      revised_at: "2026-12-08T10:00:00Z",
+    };
+    expect(recentlyCut([c], now)).toHaveLength(1);
+    expect(recentlyCut([{ ...c, revised_at: null }], now)).toHaveLength(0);
+  });
+});
+
+describe("approval reversal", () => {
+  it("a claim whose approval was reversed no longer counts as approved", () => {
+    expect(countsAsApproved({ status: "approved" })).toBe(true);
+    expect(countsAsApproved({ status: "approved", approval_reversed_at: "2026-12-09" })).toBe(
+      false,
+    );
+    expect(countsAsApproved({ status: "submitted" })).toBe(false);
   });
 });

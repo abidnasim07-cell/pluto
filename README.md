@@ -30,6 +30,12 @@ Admin, search "Vendor payment": money the office pays straight to a vendor (paye
 ## Partial approval
 An approver can approve a claim waiting for approval for less than claimed, line by line (claim card, Approve). Each line starts approved in full; a lowered line (down to ₹0) needs a reason. If every line is ₹0 the claim must be rejected instead. The cut is final, and the claim stays a normal PRC. The ledger, the user's due and Reports use the approved amount; Claimed keeps what was claimed, and Reports show the difference as **Not approved**. The user sees the claimed and approved amounts and the reason on each line, plus a notice on Home for 30 days. Bulk approve on Approvals always approves in full. Approved claims from before this change have no approved amount, and the app counts them in full. RPC `review_claim_lines(claim, decision, comment, cuts)`; SQL: `supabase/partial-approval-migration.sql`.
 
+## Revising an approved claim
+Admins (not on their own claim) can revise an approved claim from its card: "Revise approved amount" changes any line, up to what was claimed or down to ₹0 (also for the whole claim), with a reason for every change. Revisions are append-only (`claim_revisions`). The original approval line in the ledger stays as it was, and each revision adds a **Claim revision** line under the claim's same PRC number: a debit when raised, a credit when lowered. Its posting date is the claim's expense date, its submission date is the claim's, and its approval date is the revision date. Approved and Due in Reports follow these lines, so lowering a claim that has already been paid shows an advance. The user sees a "Revised" badge, the history with reasons, and the Home notice. RPC `revise_claim(claim, changes, comment)`; SQL: `supabase/claim-revisions-migration.sql`.
+
+## Reversing a ledger entry
+Admins can reverse any ledger entry from the Ledger page (Reverse, with a required reason). A reversal posts the exact opposite of the entry (both lines of an adjustment) with the **same posting date, document number and type**. Its Created By, Submission Date and Approval Date are the admin and the time of the reversal. An entry can only be reversed once, and a reversal can't be reversed. Reversing a claim **approval** changes only the ledger: the claim keeps its status and amounts, shows "Approval reversed", no longer counts towards Due, and can't be revised (its revisions must be reversed first). Reversing a **revision** (newest first) also puts the claim's line amounts back. Reversed payments, adjustments and vendor payments stop counting everywhere except the ledger. The Ledger column "Approved by" is now **Created by** (the approver for claims, otherwise who posted it). A guard trigger lets users change only the title and description of their own draft claims. SQL: `supabase/ledger-reversals-migration.sql`.
+
 ## Document numbers
 - **RC** is given when a claim is first submitted online.
 - **PRC** is given on approval.
@@ -65,3 +71,7 @@ bun run dev      # local
 bun run test     # vitest
 bun run build
 ```
+
+## Installed app (PWA) and receipt capture
+- Launch: the manifest uses the brand yellow as background, plus maskable icons and shortcuts (New expense, My claims), so Android shows a native-looking launch screen. The app continues it with an inline animated launch screen (installed app only), which fades out as soon as sign-in is known (`BOOT_CSS` in `src/routes/__root.tsx`). Page changes cross-fade (view transitions), and pull-to-refresh is off in the installed app.
+- Receipts on phones: "Snap receipt" opens an in-app camera (`src/components/mobile/camera.tsx`) instead of the phone's camera app, because Android often kills the browser behind the camera app, which loses the photo and restarts the app. If camera permission is refused, it falls back to the phone's camera. The chosen receipt and its finished upload are kept in IndexedDB until the expense is saved (`src/lib/pending-receipt.ts`), and the typed form is kept for a day, so a restart picks up where the user left off. Uploads retry up to 3 times, and again when the phone comes back online.

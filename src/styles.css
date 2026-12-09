@@ -187,3 +187,25 @@ html {
     }
   }
 }
+
+/* App feel: no grey tap flash, short page cross-fade, and in the installed app no pull-to-refresh
+   bounce (it reloads the whole app by accident). */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 140ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+}

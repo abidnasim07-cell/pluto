@@ -47,6 +47,10 @@ export interface Claim {
    * Lower than total_amount when the approver cut some lines (partial approval).
    */
   approved_amount?: number | null;
+  /** When an admin last revised the approved amount of this approved claim. */
+  revised_at?: string | null;
+  /** When an admin reversed this claim's approval in the ledger (the claim itself is unchanged). */
+  approval_reversed_at?: string | null;
   currency: string;
   submitted_at: string | null;
   reviewed_by: string | null;
@@ -86,6 +90,11 @@ export function claimAmount(c: {
     : Number(c.total_amount);
 }
 
+/** Approved, and its approval was not reversed in the ledger: it counts towards what is due. */
+export function countsAsApproved(c: { status: ClaimStatus; approval_reversed_at?: string | null }) {
+  return (c.status === "approved" || c.status === "paid") && !c.approval_reversed_at;
+}
+
 /** True when an approved claim was approved for less than claimed. */
 export function isPartlyApproved(c: {
   status: ClaimStatus;
@@ -107,19 +116,98 @@ export function itemApproved(i: {
   return i.approved_amount != null ? Number(i.approved_amount) : Number(i.amount);
 }
 
-/** Claims part-approved in the last `days` days, newest first: the user is told about these. */
+/**
+ * Claims whose approved amount the user should hear about, newest first: part approved or revised
+ * in the last `days` days.
+ */
 export function recentlyCut<
   T extends {
     status: ClaimStatus;
     total_amount: number | string;
     approved_amount?: number | string | null;
     reviewed_at: string | null;
+    revised_at?: string | null;
   },
 >(claims: T[], now: Date = new Date(), days = 30): T[] {
   const since = now.getTime() - days * 86_400_000;
+  const when = (c: T) =>
+    c.revised_at
+      ? Date.parse(c.revised_at)
+      : isPartlyApproved(c) && c.reviewed_at
+        ? Date.parse(c.reviewed_at)
+        : NaN;
   return claims
-    .filter((c) => isPartlyApproved(c) && c.reviewed_at && Date.parse(c.reviewed_at) >= since)
-    .sort((a, b) => Date.parse(b.reviewed_at ?? "") - Date.parse(a.reviewed_at ?? ""));
+    .filter((c) => (c.status === "approved" || c.status === "paid") && when(c) >= since)
+    .sort((a, b) => when(b) - when(a));
+}
+
+/** One revision of an approved claim, as stored (append-only). */
+export interface ClaimRevision {
+  id: string;
+  claim_id: string;
+  old_total: number;
+  new_total: number;
+  lines: Array<{
+    item_id: string;
+    description: string;
+    claimed: number;
+    old: number;
+    new: number;
+    reason: string;
+  }>;
+  comment: string | null;
+  created_at: string;
+  created_by: string | null;
+  /** Set when an admin reversed this revision in the ledger (the lines went back). */
+  reversed_at?: string | null;
+  profiles?: { full_name: string | null; email: string | null } | null;
+}
+
+/**
+ * Turns an admin's edits of an approved claim into the changes sent to revise_claim. Each line
+ * starts at its current approved amount; a changed line needs a reason and cannot go above what
+ * was claimed. ₹0 is allowed, also for the whole claim. The total must change.
+ */
+export function buildRevision(
+  items: Array<{ id: string; amount: number | string; approved_amount?: number | string | null }>,
+  edits: Record<string, CutInput | undefined>,
+):
+  | {
+      ok: true;
+      changes: Array<{ item_id: string; approved_amount: number; reason: string }>;
+      oldTotal: number;
+      newTotal: number;
+    }
+  | { ok: false; error: string; itemId?: string } {
+  const changes: Array<{ item_id: string; approved_amount: number; reason: string }> = [];
+  let oldP = 0;
+  let newP = 0;
+  for (const it of items) {
+    const claimed = Math.round(Number(it.amount) * 100);
+    const cur = Math.round(itemApproved(it) * 100);
+    oldP += cur;
+    const e = edits[it.id];
+    const raw = (e?.approved ?? "").replace(/[₹,\s]/g, "");
+    if (raw === "") {
+      newP += cur;
+      continue;
+    }
+    if (!/^\d+(\.\d{1,2})?$/.test(raw))
+      return { ok: false, error: "Enter a valid approved amount", itemId: it.id };
+    const p = Math.round(Number(raw) * 100);
+    if (p > claimed)
+      return { ok: false, error: "Approved amount cannot be more than claimed", itemId: it.id };
+    newP += p;
+    if (p === cur) continue;
+    const reason = (e?.reason ?? "").trim();
+    if (!reason)
+      return { ok: false, error: "Give a reason for every line you change", itemId: it.id };
+    changes.push({ item_id: it.id, approved_amount: p / 100, reason });
+  }
+  if (changes.length === 0) return { ok: false, error: "Change at least one line" };
+  if (newP === oldP)
+    return { ok: false, error: "The changes cancel out: the approved total is the same" };
+  return { ok: true, changes, oldTotal: oldP / 100, newTotal: newP / 100 };
 }
 
 export interface CutInput {

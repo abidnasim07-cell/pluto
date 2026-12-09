@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   buildLedger,
   employeeBalances,
+  createdBy,
   ledgerToCsv,
   type LedgerApproval,
   type LedgerPayment,
+  type LedgerReversal,
+  type LedgerRevision,
   type LedgerVendorPayment,
 } from "./ledger";
 
@@ -260,5 +263,159 @@ describe("partial approval", () => {
     ).get("u1")!;
     expect(b.approved).toBe(800);
     expect(b.outstanding).toBe(300);
+  });
+});
+
+describe("claim revision", () => {
+  const rev = (over: Partial<LedgerRevision>): LedgerRevision => ({
+    id: "r1",
+    created_at: "2026-12-05T10:00:00Z",
+    actor: "Boss",
+    claim_id: "c1",
+    claim_number: 1,
+    posted_number: 3,
+    title: "Client visit",
+    employee_id: "u1",
+    employee: "Abid",
+    old_total: 1000,
+    new_total: 700,
+    comment: null,
+    expense_date: "2026-11-28",
+    submitted_at: "2026-11-29T09:00:00Z",
+    ...over,
+  });
+  const approval = appr({
+    amount: 900, // what is approved now, after both revisions
+    claimed: 1000,
+    posted_number: 3,
+    expense_date: "2026-11-28",
+    submitted_at: "2026-11-29T09:00:00Z",
+  });
+  const revisions = [
+    rev({}),
+    rev({
+      id: "r2",
+      created_at: "2026-12-06T10:00:00Z",
+      old_total: 700,
+      new_total: 900,
+      comment: "Bill found",
+    }),
+  ];
+
+  it("keeps the original approval and posts each revision under the same document number", () => {
+    const l = buildLedger([approval], [], [], undefined, [], revisions);
+    expect(l.map((e) => [e.type, e.documentNo, e.debit, e.credit])).toEqual([
+      ["approved", "PRC-0003", 1000, 0],
+      ["revision", "PRC-0003", 0, 300],
+      ["revision", "PRC-0003", 200, 0],
+    ]);
+    // net of the claim's lines is what is approved now
+    expect(l.reduce((a, e) => a + e.debit - e.credit, 0)).toBe(900);
+  });
+
+  it("posts on the expense date with the submission date, approved on the revision date", () => {
+    const r = buildLedger([approval], [], [], undefined, [], revisions)[1]!;
+    expect(r.date).toBe("2026-11-28");
+    expect(r.submittedAt).toBe("2026-11-29T09:00:00Z");
+    expect(r.approvedAt).toBe("2026-12-05T10:00:00Z");
+    expect(r.approvedBy).toBe("Boss");
+    expect(r.claimId).toBe("c1");
+    expect(r.description).toBe("Client visit: approved revised from 1000.00 to 700.00");
+  });
+
+  it("shows only that user's revisions in a user's ledger", () => {
+    const l = buildLedger([], [], [], "u2", [], revisions);
+    expect(l).toEqual([]);
+  });
+
+  it("a claim with no revisions keeps its approved amount", () => {
+    const l = buildLedger([approval], [], [], undefined, [], []);
+    expect(l[0]!.debit).toBe(900);
+  });
+});
+
+describe("reversal", () => {
+  const rv = (over: Partial<LedgerReversal>): LedgerReversal => ({
+    id: "x1",
+    source_type: "payment",
+    source_id: "p",
+    reason: "Bounced",
+    actor: "Boss",
+    created_at: "2026-12-08T10:00:00Z",
+    ...over,
+  });
+
+  it("posts the exact opposite with the same posting date and document number", () => {
+    const l = buildLedger([appr({})], [pay({})], [], undefined, [], [], [rv({})]);
+    const orig = l.find((e) => e.type === "payment" && !e.reversal)!;
+    const rev = l.find((e) => e.reversal)!;
+    expect(orig.reversed).toBe(true);
+    expect(rev.type).toBe("payment");
+    expect(rev.documentNo).toBe(orig.documentNo);
+    expect(rev.date).toBe(orig.date);
+    expect([rev.debit, rev.credit]).toEqual([orig.credit, orig.debit]);
+    expect(createdBy(rev)).toBe("Boss");
+    expect(rev.submittedAt).toBe("2026-12-08T10:00:00Z");
+    expect(rev.approvedAt).toBe("2026-12-08T10:00:00Z");
+    expect(rev.description).toBe("Reversal of Payment to Abid: Bounced");
+    // the payment and its reversal cancel out
+    expect(l.reduce((a, e) => a + e.debit - e.credit, 0)).toBeCloseTo(1000.1);
+  });
+
+  it("reverses both lines of an adjustment", () => {
+    const l = buildLedger(
+      [],
+      [],
+      [
+        {
+          id: "j",
+          adjustment_number: 1,
+          created_at: "2026-12-02T10:00:00Z",
+          adjusted_on: "2026-12-02",
+          actor: "Admin",
+          from_id: "u1",
+          from: "Abid",
+          to_id: "u2",
+          to: "Ravi",
+          amount: 300,
+          note: null,
+        },
+      ],
+      undefined,
+      [],
+      [],
+      [rv({ source_type: "adjustment", source_id: "j" })],
+    );
+    expect(l.filter((e) => e.reversal)).toHaveLength(2);
+    expect(l.filter((e) => e.reversed)).toHaveLength(2);
+    expect(l.filter((e) => e.employeeId === "u1").reduce((a, e) => a + e.debit - e.credit, 0)).toBe(
+      0,
+    );
+  });
+
+  it("reverses an approval line under the same PRC and keeps a reversal unreversable", () => {
+    const l = buildLedger(
+      [appr({ id: "ev", posted_number: 4, expense_date: "2026-11-30" })],
+      [],
+      [],
+      undefined,
+      [],
+      [],
+      [rv({ source_type: "approval", source_id: "ev", reason: "Posted twice" })],
+    );
+    expect(l.map((e) => [e.documentNo, e.date, e.debit, e.credit, !!e.reversal])).toEqual([
+      ["PRC-0004", "2026-11-30", 1000.1, 0, false],
+      ["PRC-0004", "2026-11-30", 0, 1000.1, true],
+    ]);
+    expect(l[1]!.reversed).toBe(false);
+  });
+
+  it("created by is the approver for claims and the poster otherwise", () => {
+    const l = buildLedger([appr({ actor: "Asha" })], [pay({ actor: "Admin" })]);
+    expect(l.map(createdBy)).toEqual(["Asha", "Admin"]);
+  });
+
+  it("the CSV says Created By", () => {
+    expect(ledgerToCsv([]).split("\n")[0]).toContain("Created By");
   });
 });

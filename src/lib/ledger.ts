@@ -77,10 +77,51 @@ export interface LedgerVendorPayment {
   note: string | null;
 }
 
-export type LedgerType = "approved" | "payment" | "adjustment" | "vendor";
+/**
+ * A revision of an approved claim: the approved amount of some lines changed afterwards. It posts
+ * one extra line under the claim's same document number (debit when raised, credit when lowered),
+ * with the claim's posting and submission dates; its approval date is when it was revised.
+ */
+export interface LedgerRevision {
+  id: string;
+  created_at: string;
+  actor: string;
+  claim_id: string;
+  claim_number: number | null;
+  posted_number?: number | null;
+  title: string;
+  employee_id: string;
+  employee: string;
+  old_total: number;
+  new_total: number;
+  comment: string | null;
+  expense_date?: string | null;
+  submitted_at?: string | null;
+  categories?: string[];
+}
+
+/** What a ledger line comes from: the row a reversal points at. */
+export type LedgerSource = "approval" | "revision" | "payment" | "adjustment" | "vendor";
+
+/**
+ * A reversal of a ledger entry: posts the exact opposite of every line of that entry (both lines of
+ * an adjustment) with the same posting date and document number. Created by, submission date and
+ * approval date are the admin and the time of the reversal.
+ */
+export interface LedgerReversal {
+  id: string;
+  source_type: LedgerSource;
+  source_id: string;
+  reason: string;
+  actor: string;
+  created_at: string;
+}
+
+export type LedgerType = "approved" | "revision" | "payment" | "adjustment" | "vendor";
 
 export const LEDGER_TYPE_LABEL: Record<LedgerType, string> = {
   approved: "Approved",
+  revision: "Claim revision",
   payment: "Payment",
   adjustment: "Adjustment",
   vendor: "Vendor payment",
@@ -111,7 +152,16 @@ export interface LedgerEntry {
   submittedAt: string | null;
   /** When the claim was approved (with time). Empty for payments. */
   approvedAt: string | null;
+  /** The row this line comes from, so it can be reversed. */
+  source?: { type: LedgerSource; id: string };
+  /** This line has been reversed by a later reversal line. */
+  reversed?: boolean;
+  /** This line is a reversal of an earlier line (and cannot itself be reversed). */
+  reversal?: boolean;
 }
+
+/** Who created the line: the approver of a claim, otherwise who posted it. */
+export const createdBy = (e: LedgerEntry) => e.approvedBy || e.postedBy;
 
 export const payRef = (n: number) => `PAY-${String(n).padStart(4, "0")}`;
 export const adjRef = (n: number) => `ADJ-${String(n).padStart(4, "0")}`;
@@ -129,33 +179,73 @@ export function buildLedger(
   /** When set, an adjustment only shows the line of this user, and vendor payments are left out. */
   onlyUser?: string,
   vendorPayments: LedgerVendorPayment[] = [],
+  revisions: LedgerRevision[] = [],
+  reversals: LedgerReversal[] = [],
 ): LedgerEntry[] {
   type Row = { at: string; seq: number; entry: Omit<LedgerEntry, "entryNo"> };
+  // The approval line keeps what was first approved: before the first revision of the claim.
+  const firstRevision = new Map<string, LedgerRevision>();
+  for (const r of [...revisions].sort((a, b) => a.created_at.localeCompare(b.created_at)))
+    if (!firstRevision.has(r.claim_id)) firstRevision.set(r.claim_id, r);
   const rows: Row[] = [
-    ...approvals.map<Row>((a) => ({
-      at: a.created_at,
-      seq: a.posted_number ?? a.claim_number ?? 0,
-      entry: {
-        date: a.expense_date || a.created_at,
-        type: "approved",
-        documentNo: a.posted_number ? postedRef(a.posted_number) : claimRef(a.claim_number),
-        claimId: a.claim_id,
-        description:
-          a.claimed !== undefined && Math.round(a.claimed * 100) > Math.round(a.amount * 100)
-            ? `${a.title} (part approved, claimed ${a.claimed.toFixed(2)})`
-            : a.title,
-        category: [...new Set(a.categories ?? [])].sort().join(", "),
-        employeeId: a.employee_id,
-        employee: a.employee,
-        postedBy: a.actor,
-        approvedBy: a.auto_approved ? "Auto approve" : a.actor,
-        submittedAt: a.submitted_at ?? null,
-        approvedAt: a.created_at,
-        reference: null,
-        debit: a.amount,
-        credit: 0,
+    ...approvals.map<Row>((raw) => {
+      const first = firstRevision.get(raw.claim_id);
+      const a = first ? { ...raw, amount: first.old_total } : raw;
+      return {
+        at: a.created_at,
+        seq: a.posted_number ?? a.claim_number ?? 0,
+        entry: {
+          date: a.expense_date || a.created_at,
+          type: "approved",
+          documentNo: a.posted_number ? postedRef(a.posted_number) : claimRef(a.claim_number),
+          claimId: a.claim_id,
+          description:
+            a.claimed !== undefined && Math.round(a.claimed * 100) > Math.round(a.amount * 100)
+              ? `${a.title} (part approved, claimed ${a.claimed.toFixed(2)})`
+              : a.title,
+          category: [...new Set(a.categories ?? [])].sort().join(", "),
+          employeeId: a.employee_id,
+          employee: a.employee,
+          postedBy: a.actor,
+          approvedBy: a.auto_approved ? "Auto approve" : a.actor,
+          submittedAt: a.submitted_at ?? null,
+          approvedAt: a.created_at,
+          reference: null,
+          debit: a.amount,
+          credit: 0,
+          source: { type: "approval", id: a.id },
+        },
+      };
+    }),
+    ...(onlyUser ? revisions.filter((r) => r.employee_id === onlyUser) : revisions).map<Row>(
+      (r) => {
+        const change = Math.round((r.new_total - r.old_total) * 100) / 100;
+        return {
+          at: r.created_at,
+          seq: r.posted_number ?? r.claim_number ?? 0,
+          entry: {
+            date: r.expense_date || r.created_at,
+            type: "revision",
+            documentNo: r.posted_number ? postedRef(r.posted_number) : claimRef(r.claim_number),
+            claimId: r.claim_id,
+            description:
+              `${r.title}: approved revised from ${r.old_total.toFixed(2)} to ${r.new_total.toFixed(2)}` +
+              (r.comment ? ` (${r.comment})` : ""),
+            category: [...new Set(r.categories ?? [])].sort().join(", "),
+            employeeId: r.employee_id,
+            employee: r.employee,
+            postedBy: r.actor,
+            approvedBy: r.actor,
+            submittedAt: r.submitted_at ?? null,
+            approvedAt: r.created_at,
+            reference: null,
+            debit: change > 0 ? change : 0,
+            credit: change < 0 ? -change : 0,
+            source: { type: "revision", id: r.id },
+          },
+        };
       },
-    })),
+    ),
     ...payments.map<Row>((p) => ({
       at: p.created_at,
       seq: p.payment_number,
@@ -175,6 +265,7 @@ export function buildLedger(
         reference: p.reference,
         debit: 0,
         credit: p.amount,
+        source: { type: "payment", id: p.id },
       },
     })),
     // An adjustment is two lines: the user who paid is debited, the user who received is credited.
@@ -200,6 +291,7 @@ export function buildLedger(
           reference: null,
           debit: side === "from" ? j.amount : 0,
           credit: side === "to" ? j.amount : 0,
+          source: { type: "adjustment", id: j.id },
         },
       });
       return [line("from"), line("to")].filter((r) => !onlyUser || r.entry.employeeId === onlyUser);
@@ -225,9 +317,40 @@ export function buildLedger(
         reference: v.reference,
         debit: 0,
         credit: v.amount,
+        source: { type: "vendor", id: v.id },
       },
     })),
   ];
+  // Each reversal mirrors every line of its entry: same posting date, document number and type,
+  // debit and credit swapped, created and dated by the reversal.
+  const bySource = new Map<string, Row[]>();
+  for (const r of rows) {
+    const s = r.entry.source;
+    if (!s) continue;
+    const k = `${s.type}:${s.id}`;
+    bySource.set(k, [...(bySource.get(k) ?? []), r]);
+  }
+  for (const v of reversals) {
+    for (const orig of bySource.get(`${v.source_type}:${v.source_id}`) ?? []) {
+      orig.entry.reversed = true;
+      rows.push({
+        at: v.created_at,
+        seq: orig.seq,
+        entry: {
+          ...orig.entry,
+          description: `Reversal of ${orig.entry.description}: ${v.reason}`,
+          postedBy: v.actor,
+          approvedBy: v.actor,
+          submittedAt: v.created_at,
+          approvedAt: v.created_at,
+          debit: orig.entry.credit,
+          credit: orig.entry.debit,
+          reversed: false,
+          reversal: true,
+        },
+      });
+    }
+  }
   rows.sort((a, b) => a.at.localeCompare(b.at) || a.seq - b.seq);
   return rows.map((r, i) => ({ ...r.entry, entryNo: i + 1 }));
 }
@@ -288,7 +411,7 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
     "Description",
     "Category",
     "User",
-    "Approved By",
+    "Created By",
     "Reference",
     "Amount",
     "Posted By",
@@ -304,7 +427,7 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
       e.description,
       e.category,
       e.employee,
-      e.approvedBy,
+      createdBy(e),
       e.reference ?? "",
       (e.debit - e.credit).toFixed(2),
       e.postedBy,

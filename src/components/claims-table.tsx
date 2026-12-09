@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 
-import { PartBadge, StatusBadge } from "@/components/status-badge";
+import { PartBadge, ReversedBadge, RevisedBadge, StatusBadge } from "@/components/status-badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
@@ -147,7 +147,13 @@ export function ClaimsTable({
             <TableCell>
               <span className="flex flex-wrap items-center gap-1">
                 <StatusBadge status={c.status} />
-                {isPartlyApproved(c) && <PartBadge />}
+                {c.approval_reversed_at ? (
+                  <ReversedBadge />
+                ) : c.revised_at ? (
+                  <RevisedBadge />
+                ) : (
+                  isPartlyApproved(c) && <PartBadge />
+                )}
               </span>
             </TableCell>
           </TableRow>

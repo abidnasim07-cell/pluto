@@ -1,11 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { MessageSquareWarning, Paperclip, Plus, Scissors, Send, Trash2, Undo2 } from "lucide-react";
+import {
+  History,
+  MessageSquareWarning,
+  Paperclip,
+  Plus,
+  Scissors,
+  Send,
+  Trash2,
+  Undo2,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
 import { haptic, statusTone, useClaimActions, useClaimItems } from "@/lib/mobile";
-import { useCategories } from "@/lib/queries";
+import { useCategories, useClaimRevisions } from "@/lib/queries";
 import { openReceipt as openReceiptFile } from "@/lib/receipts";
 import {
   STATUS_LABEL,
@@ -112,6 +121,7 @@ export function MobileClaim({ id }: { id: string }) {
     },
   });
   const itemsQ = useClaimItems(id);
+  const revisionsQ = useClaimRevisions(id);
   const cats = useCategories();
   const eventsQ = useQuery({
     queryKey: ["claim-events", id],
@@ -153,6 +163,7 @@ export function MobileClaim({ id }: { id: string }) {
 
   const isDraft = claim.status === "draft";
   const partial = isPartlyApproved(claim);
+  const revisions = revisionsQ.data ?? [];
   const events = [...(eventsQ.data ?? [])].reverse();
 
   return (
@@ -174,6 +185,39 @@ export function MobileClaim({ id }: { id: string }) {
               : `${items.length} ${items.length === 1 ? "expense" : "expenses"}`}
           </p>
         </section>
+
+        {claim.approval_reversed_at && (
+          <div className="rounded-2xl bg-red-50 p-4 text-[14px] text-red-800 ring-1 ring-red-100 dark:bg-red-950/30 dark:text-red-200 dark:ring-red-900">
+            The approval of this claim was reversed on {formatDate(claim.approval_reversed_at)}.
+            Nothing is due for it.
+          </div>
+        )}
+
+        {revisions.length > 0 && (
+          <div className="flex gap-3 rounded-2xl bg-sky-50 p-4 ring-1 ring-sky-200 dark:bg-sky-950/30 dark:ring-sky-900">
+            <History className="mt-0.5 size-5 shrink-0 text-sky-600" />
+            <div className="min-w-0 space-y-2">
+              <p className="text-[14px] font-semibold text-sky-900 dark:text-sky-100">
+                Approved amount revised
+              </p>
+              {[...revisions].reverse().map((rv) => (
+                <div key={rv.id} className="text-[13px] text-sky-900 dark:text-sky-100">
+                  <p className="font-medium tabular-nums">
+                    {formatDate(rv.created_at)}: {formatINR(rv.old_total)} →{" "}
+                    {formatINR(rv.new_total)}
+                    {rv.reversed_at ? " (reversed)" : ""}
+                  </p>
+                  {rv.lines.map((ln) => (
+                    <p key={ln.item_id} className="text-sky-800 dark:text-sky-200">
+                      {ln.description}: {formatINR(ln.old)} → {formatINR(ln.new)} · {ln.reason}
+                    </p>
+                  ))}
+                  {rv.comment && <p className="text-sky-800 dark:text-sky-200">{rv.comment}</p>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {partial && (
           <div className="flex gap-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200 dark:bg-amber-950/30 dark:ring-amber-900">

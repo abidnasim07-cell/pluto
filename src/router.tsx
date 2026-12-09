@@ -24,6 +24,8 @@ export const getRouter = () => {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
+    // Native-feeling page changes where the browser supports view transitions (a short cross-fade).
+    defaultViewTransition: true,
     // Lets Query own freshness; set caching defaults on the QueryClient, not the router.
     defaultPreloadStaleTime: 0,
     // Fetch a page's code when the pointer rests on its link, so the click switches at once.
