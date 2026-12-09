@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { Right } from "@/lib/rights";
 import { useAuth } from "@/lib/auth";
 import { MobileShell } from "@/components/mobile/shell";
 import { MobileScreenSkeleton, ShellSkeleton } from "@/components/skeletons";
@@ -57,11 +58,41 @@ function initials(name: string): string {
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
 }
 
+/** Pages and search actions an admin only sees with the matching right (and feature on). */
+const PAGE_RIGHT: Partial<Record<string, Right>> = {
+  "/admin/ledger": "ledger_reports",
+  "/admin/reports": "ledger_reports",
+  "/admin/employees": "users",
+  "/admin/categories": "setup",
+  "/admin/organisation": "setup",
+};
+const COMMAND_RIGHT: Partial<Record<string, Right>> = {
+  Payments: "payments",
+  "Record payment": "payments",
+  Adjustment: "adjustments",
+  "Vendor payment": "vendor_payments",
+  "Ledger entries": "ledger_reports",
+  Reports: "ledger_reports",
+  Users: "users",
+  Categories: "setup",
+  Organisation: "setup",
+};
+
 /** Shared Business Central style frame for both panels. Guards access and builds the menu per panel. */
 export function PanelShell({ panel }: { panel: Panel }) {
   const navigate = useNavigate();
-  const { session, loading, orgId, orgName, fullName, isApprover, isAdmin, isSuperAdmin, signOut } =
-    useAuth();
+  const {
+    session,
+    loading,
+    orgId,
+    orgName,
+    fullName,
+    isApprover,
+    isAdmin,
+    isSuperAdmin,
+    signOut,
+    can,
+  } = useAuth();
   const [query, setQuery] = useState("");
   const isAdminPanel = panel === "admin";
   const isMobile = useIsMobile();
@@ -100,8 +131,12 @@ export function PanelShell({ panel }: { panel: Panel }) {
         { path: "/admin/organisation", label: "Organisation", setup: true },
       );
     }
-    return list;
-  }, [isAdminPanel, isAdmin, isSuperAdmin]);
+    return list.filter((i) => {
+      const right = PAGE_RIGHT[i.path];
+      // The super admin always reaches Organisation (for the Developer tab).
+      return !right || can(right) || (i.path === "/admin/organisation" && isSuperAdmin);
+    });
+  }, [isAdminPanel, isAdmin, isSuperAdmin, can]);
 
   const createClaim = useCreateClaim();
   const [focused, setFocused] = useState(false);
@@ -219,8 +254,11 @@ export function PanelShell({ panel }: { panel: Panel }) {
         },
       );
     }
-    return list;
-  }, [isAdminPanel, isAdmin, isSuperAdmin, navigate, createClaim]);
+    return list.filter((c) => {
+      const right = COMMAND_RIGHT[c.label];
+      return !right || can(right) || (c.label === "Organisation" && isSuperAdmin);
+    });
+  }, [isAdminPanel, isAdmin, isSuperAdmin, navigate, createClaim, can]);
 
   const matches = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);

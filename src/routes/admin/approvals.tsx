@@ -26,7 +26,7 @@ export const Route = createFileRoute("/admin/approvals")({
 type View = "pending" | "reviewed" | "auto";
 
 function Approvals() {
-  const { isApprover, userId, loading } = useAuth();
+  const { isApprover, userId, loading, can } = useAuth();
   const [view, setView] = useState<View>("pending");
   const pending = usePendingApprovals(isApprover);
   const reviewed = useReviewedClaims(isApprover);
@@ -93,7 +93,7 @@ function Approvals() {
         <RibbonAction
           icon={CheckCheck}
           tone="primary"
-          disabled={selected.length === 0 || bulk.isPending}
+          disabled={selected.length === 0 || bulk.isPending || !can("approve")}
           onClick={() => bulk.mutate({ decision: "approved", comment: null })}
           title="Approves every line in full. To approve less on a line, open the claim."
         >
@@ -103,7 +103,7 @@ function Approvals() {
         </RibbonAction>
         <RibbonAction
           icon={XCircle}
-          disabled={selected.length === 0 || bulk.isPending}
+          disabled={selected.length === 0 || bulk.isPending || !can("approve")}
           onClick={() => setRejecting(true)}
         >
           Reject selected

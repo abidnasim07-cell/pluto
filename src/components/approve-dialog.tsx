@@ -38,6 +38,7 @@ export function ApproveDialog({
   title,
   items,
   busy,
+  allowCuts = true,
   onConfirm,
 }: {
   open: boolean;
@@ -45,6 +46,8 @@ export function ApproveDialog({
   title: string;
   items: ClaimItem[];
   busy?: boolean;
+  /** Partial approval is on and this approver holds the right; otherwise lines are approved in full. */
+  allowCuts?: boolean;
   onConfirm: (p: ApprovePayload) => void;
 }) {
   const [edits, setEdits] = useState<Record<string, CutInput>>({});
@@ -90,8 +93,9 @@ export function ApproveDialog({
         <DialogHeader className="border-b px-6 py-4">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            Every line is approved in full unless you lower it. A lowered line needs a reason, and
-            the user will see it. The approved amount is what goes to the ledger.
+            {allowCuts
+              ? "Every line is approved in full unless you lower it. A lowered line needs a reason, and the user will see it. The approved amount is what goes to the ledger."
+              : "Every line is approved in full. Partial approval is turned off or not one of your rights."}
           </DialogDescription>
         </DialogHeader>
 
@@ -136,6 +140,7 @@ export function ApproveDialog({
                         className={cn("h-8 text-right tabular-nums", bad && "border-destructive")}
                         placeholder={Number(it.amount).toFixed(2)}
                         value={e?.approved ?? ""}
+                        disabled={!allowCuts}
                         onChange={(ev) => set(it.id, { approved: ev.target.value })}
                       />
                     </td>

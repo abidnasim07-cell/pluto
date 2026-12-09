@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NoAccess } from "@/components/no-access";
 import { useAuth } from "@/lib/auth";
 import { useCategories } from "@/lib/queries";
 import { db, errMsg, formatINR, parseAmount, type Category } from "@/lib/reimbursement";
@@ -42,7 +43,7 @@ export const Route = createFileRoute("/admin/categories")({
 });
 
 function Categories() {
-  const { isAdmin, loading } = useAuth();
+  const { isAdmin, loading, can, featureOn } = useAuth();
   const qc = useQueryClient();
   const q = useCategories(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -99,6 +100,7 @@ function Categories() {
 
   if (loading) return <ListPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!can("setup")) return <NoAccess right="setup" featureOn={featureOn} />;
 
   const rows = q.data ?? [];
   const sel = rows.find((c) => c.id === selectedId);

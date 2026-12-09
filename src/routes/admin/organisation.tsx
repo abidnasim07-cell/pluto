@@ -5,8 +5,11 @@ import { toast } from "sonner";
 
 import { FastTab, Field, FieldGrid, PageHeader, RibbonAction } from "@/components/bc/page";
 import { CardPageSkeleton } from "@/components/skeletons";
+import { NoAccess } from "@/components/no-access";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/auth";
+import { FEATURES } from "@/lib/rights";
 import { db, errMsg, formatINR, normalizeOrgCode } from "@/lib/reimbursement";
 
 function parseMoney(v: string): number | null {
@@ -20,8 +23,20 @@ export const Route = createFileRoute("/admin/organisation")({
 });
 
 function OrganisationPage() {
-  const { isAdmin, loading, orgName, orgCode, orgId, refresh, receiptThreshold, autoApproveLimit } =
-    useAuth();
+  const {
+    isAdmin,
+    isSuperAdmin,
+    loading,
+    orgName,
+    orgCode,
+    orgId,
+    refresh,
+    receiptThreshold,
+    autoApproveLimit,
+    can,
+    featureOn,
+    disabledFeatures,
+  } = useAuth();
   const [receiptAt, setReceiptAt] = useState(String(receiptThreshold));
   const [autoUpTo, setAutoUpTo] = useState(String(autoApproveLimit));
   const [code, setCode] = useState(orgCode ?? "");
@@ -66,6 +81,20 @@ function OrganisationPage() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
+  const features = useMutation({
+    mutationFn: async (disabled: string[]) => {
+      const { error } = await db.rpc("set_org_features", { p_disabled: disabled });
+      if (error) throw error;
+    },
+    onSuccess: async (_r, disabled) => {
+      await refresh();
+      toast.success(
+        disabled.length === 0 ? "All features are on" : `${disabled.length} feature(s) turned off`,
+      );
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
   const policies = useMutation({
     mutationFn: async () => {
       const receipt = parseMoney(receiptAt);
@@ -86,6 +115,7 @@ function OrganisationPage() {
 
   if (loading) return <CardPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!can("setup")) return <NoAccess right="setup" featureOn={featureOn} />;
 
   const changed = name.trim() !== (orgName ?? "") && name.trim().length > 1;
 
@@ -163,6 +193,45 @@ function OrganisationPage() {
             </Field>
           </FieldGrid>
         </FastTab>
+        {isSuperAdmin && (
+          <FastTab
+            title="Developer"
+            summary={
+              disabledFeatures.length === 0 ? "All features on" : `${disabledFeatures.length} off`
+            }
+          >
+            <p className="mb-3 text-[13px] text-muted-foreground">
+              Turn optional features on or off for the whole organisation. When a feature is off,
+              its buttons are hidden and the database refuses it. Entries already posted stay in the
+              Ledger and Reports. Only the super admin sees this tab.
+            </p>
+            <ul className="divide-y rounded-md border">
+              {FEATURES.map((f) => {
+                const on = !disabledFeatures.includes(f.key);
+                return (
+                  <li key={f.key} className="flex items-center justify-between gap-4 px-3 py-2.5">
+                    <label htmlFor={`feat-${f.key}`} className="min-w-0 cursor-pointer">
+                      <span className="block text-[13px] font-medium">{f.label}</span>
+                      <span className="block text-[12px] text-muted-foreground">{f.hint}</span>
+                    </label>
+                    <Switch
+                      id={`feat-${f.key}`}
+                      checked={on}
+                      disabled={features.isPending}
+                      onCheckedChange={(v) =>
+                        features.mutate(
+                          v
+                            ? disabledFeatures.filter((x) => x !== f.key)
+                            : [...disabledFeatures, f.key],
+                        )
+                      }
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          </FastTab>
+        )}
         <FastTab title="User sign-in">
           <p className="text-[13px] text-muted-foreground">
             Users sign in as <b>name@{orgCode}</b>.

@@ -25,6 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { NoAccess } from "@/components/no-access";
 import { useAuth } from "@/lib/auth";
 import { downloadCsv } from "@/lib/export";
 import { vpRef } from "@/lib/ledger";
@@ -48,7 +49,7 @@ const selectClass =
 
 /** Payments the office makes straight to vendors. Reached from search only. */
 function VendorPayments() {
-  const { isAdmin, loading } = useAuth();
+  const { isAdmin, loading, can, featureOn } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const list = useVendorPayments(isAdmin);
@@ -101,6 +102,7 @@ function VendorPayments() {
 
   if (loading) return <ListPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!can("vendor_payments")) return <NoAccess right="vendor_payments" featureOn={featureOn} />;
 
   function start() {
     setPayee("");
