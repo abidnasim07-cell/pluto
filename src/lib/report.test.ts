@@ -195,4 +195,52 @@ describe("report", () => {
     const cat = buildReport(data, { basis: "approved", range: "all", category: "food" }, led, NOW);
     expect(cat.due).toBeNull();
   });
+  it("tile details add up to the tiles and follow the filters", () => {
+    const led = ledgerOf(data, [
+      pay(1, "e1", "Asha", 100, "2026-11-10"),
+      pay(2, "e2", "Ravi", 500, "2026-11-11"),
+    ]);
+    const total = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 100;
+    const r = buildReport(data, { basis: "approved", range: "all" }, led, NOW);
+    expect(total(r.detail.claimed.map((i) => i.amount))).toBe(r.claimed);
+    expect(total(r.detail.approvedEntries!.map((e) => e.debit))).toBe(r.approved);
+    expect(total(r.detail.paid.map((e) => e.credit - e.debit))).toBe(r.paid);
+    expect(total(r.detail.due!.map((u) => u.due))).toBe(r.due);
+    // newest first
+    const dates = r.detail.claimed.map((i) => i.date);
+    expect([...dates].sort().reverse()).toEqual(dates);
+
+    // one user: every list narrows to that user
+    const one = buildReport(data, { basis: "approved", range: "all", employee: "e2" }, led, NOW);
+    expect(one.detail.paid.every((e) => e.employeeId === "e2")).toBe(true);
+    expect(one.detail.due!.map((u) => u.id)).toEqual(["e2"]);
+    expect(total(one.detail.due!.map((u) => u.due))).toBe(one.due);
+
+    // a category: approved comes from expense lines and the due list is hidden
+    const cat = buildReport(data, { basis: "approved", range: "all", category: "food" }, led, NOW);
+    expect(cat.detail.approvedEntries).toBeNull();
+    expect(total(cat.detail.approvedItems.map((i) => i.amount))).toBe(cat.approved);
+    expect(cat.detail.due).toBeNull();
+  });
+
+  it("the due list skips users who are square and includes both lines of an adjustment", () => {
+    const adj: LedgerAdjustment = {
+      id: "a1",
+      adjustment_number: 1,
+      created_at: "2026-11-15T10:00:00Z",
+      adjusted_on: "2026-11-15",
+      actor: "Admin",
+      from_id: "e1",
+      from: "Asha",
+      to_id: "e2",
+      to: "Ravi",
+      amount: 40,
+      note: null,
+    };
+    // Asha: approved 140, paid 180 - 40 = 140 -> square. Ravi: approved 250.5, paid 40 -> due 210.5.
+    const led = ledgerOf(data, [pay(1, "e1", "Asha", 180, "2026-11-10")], [adj]);
+    const r = buildReport(data, { basis: "approved", range: "all" }, led, NOW);
+    expect(r.detail.due!.map((u) => [u.id, u.due])).toEqual([["e2", 210.5]]);
+    expect(r.detail.paid.filter((e) => e.type === "adjustment")).toHaveLength(2);
+  });
 });

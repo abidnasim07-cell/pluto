@@ -4,7 +4,7 @@ import { toast } from "sonner";
 
 import type { LedgerAdjustment, LedgerApproval, LedgerPayment } from "@/lib/ledger";
 import type { ReportItem } from "@/lib/report";
-import { db, errMsg, personName, type Category, type Claim } from "@/lib/reimbursement";
+import { db, docRef, errMsg, personName, type Category, type Claim } from "@/lib/reimbursement";
 
 const WITH_CLAIMANT = "*, profiles!claims_user_id_fkey(full_name, email)";
 
@@ -291,11 +291,14 @@ export function useAutoApprovedClaims(enabled: boolean) {
 
 interface ReportRow {
   amount: number;
+  description: string;
   expense_date: string;
   category_id: string | null;
   expense_categories: { name: string } | null;
   claims: {
     id: string;
+    claim_number: number | null;
+    posted_number: number | null;
     status: Claim["status"];
     user_id: string;
     auto_approved: boolean | null;
@@ -317,7 +320,7 @@ export function useReportItems(enabled: boolean) {
         const { data, error } = await db
           .from("claim_items")
           .select(
-            "amount, expense_date, category_id, expense_categories(name), claims!inner(id, status, user_id, auto_approved, submitted_at, reviewed_at, profiles!claims_user_id_fkey(full_name, email))",
+            "amount, description, expense_date, category_id, expense_categories(name), claims!inner(id, claim_number, posted_number, status, user_id, auto_approved, submitted_at, reviewed_at, profiles!claims_user_id_fkey(full_name, email))",
           )
           .neq("claims.status", "draft")
           .order("expense_date", { ascending: true })
@@ -337,6 +340,8 @@ export function useReportItems(enabled: boolean) {
             autoApproved: !!r.claims.auto_approved,
             submittedAt: r.claims.submitted_at,
             reviewedAt: r.claims.reviewed_at,
+            documentNo: docRef(r.claims),
+            description: r.description,
           });
         }
         if (rows.length < page) break;

@@ -15,6 +15,10 @@ export interface ReportItem {
   autoApproved: boolean;
   submittedAt: string | null;
   reviewedAt: string | null;
+  /** RC / PRC number of the claim, for the detail lists. */
+  documentNo?: string;
+  /** What the expense line was for. */
+  description?: string;
 }
 
 /** One line of the user-wise table. */
@@ -92,6 +96,14 @@ export function monthLabel(ym: string): string {
   return `${names[Number(m) - 1] ?? ym} ${String(y).slice(2)}`;
 }
 
+/** Newest first by date, then by entry number for ledger lines, like the Ledger page. */
+function newestFirst<T extends { date: string; entryNo?: number }>(xs: T[]): T[] {
+  return [...xs].sort(
+    (a, b) =>
+      b.date.slice(0, 10).localeCompare(a.date.slice(0, 10)) || (b.entryNo ?? 0) - (a.entryNo ?? 0),
+  );
+}
+
 export interface Report {
   /** Lines after every filter (what the numbers below are computed from). */
   rows: ReportItem[];
@@ -106,6 +118,20 @@ export interface Report {
   due: number | null;
   /** Claimed, approved, paid and due for every user in the period. */
   users: UserRow[];
+  /**
+   * What sits behind each headline tile, so clicking a tile lists exactly what adds up to it.
+   * Approved lists ledger approval lines, unless a category or month is picked: then the ledger
+   * cannot be split and the approved expense lines are listed instead (approvedItems).
+   */
+  detail: {
+    claimed: ReportItem[];
+    approvedEntries: LedgerEntry[] | null;
+    approvedItems: ReportItem[];
+    /** Payments and adjustment lines (credit minus debit is what each line adds to paid). */
+    paid: LedgerEntry[];
+    /** Users with something due (positive) or an advance (negative). Null when due is hidden. */
+    due: UserRow[] | null;
+  };
   waiting: number;
   rejected: number;
   claimCount: number;
@@ -175,7 +201,8 @@ export function buildReport(
       .filter((e) => e.type !== "approved" && forUser(e))
       .reduce((a, e) => a + paise(e.credit) - paise(e.debit), 0),
   );
-  const approvedTotal = noSplit ? ledgerApproved : sum(rows.filter((i) => i.status === "approved"));
+  const approvedItems = rows.filter((i) => i.status === "approved");
+  const approvedTotal = noSplit ? ledgerApproved : sum(approvedItems);
 
   // User-wise table: every user, whatever category, month or user is picked.
   const perUser = new Map<
@@ -212,6 +239,17 @@ export function buildReport(
     paid: paidTotal,
     due: noSplit ? money(paise(approvedTotal) - paise(paidTotal)) : null,
     users,
+    detail: {
+      claimed: newestFirst(rows),
+      approvedEntries: noSplit
+        ? newestFirst(ledgerIn.filter((e) => e.type === "approved" && forUser(e)))
+        : null,
+      approvedItems: newestFirst(approvedItems),
+      paid: newestFirst(ledgerIn.filter((e) => e.type !== "approved" && forUser(e))),
+      due: noSplit
+        ? users.filter((u) => (!f.employee || u.id === f.employee) && paise(u.due) !== 0)
+        : null,
+    },
     waiting: sum(rows.filter((i) => i.status === "submitted")),
     rejected: sum(rows.filter((i) => i.status === "rejected")),
     claimCount: claims.size,
