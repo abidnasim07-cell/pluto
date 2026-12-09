@@ -6,7 +6,7 @@ import { MobileNotificationBell } from "@/components/notification-bell";
 import { useAuth } from "@/lib/auth";
 import { employeeBalances } from "@/lib/ledger";
 import { haptic, useClaimActions, useClaimItems } from "@/lib/mobile";
-import { useEmployeePayments, useMyClaims } from "@/lib/queries";
+import { useAdjustments, useEmployeePayments, useMyClaims } from "@/lib/queries";
 import { formatINR, sumAmounts, type Claim } from "@/lib/reimbursement";
 import { ClaimRow, EmptyNote, ListCard, Skeleton, card } from "@/components/mobile/ui";
 import { cn } from "@/lib/utils";
@@ -54,12 +54,14 @@ export function MobileHome() {
   const { userId, fullName, orgName } = useAuth();
   const claimsQ = useMyClaims(userId);
   const paymentsQ = useEmployeePayments(true);
+  const adjQ = useAdjustments(true);
   const claims = useMemo(() => claimsQ.data ?? [], [claimsQ.data]);
 
   const stats = useMemo(() => {
     const owed = employeeBalances(
       claims.filter((c) => c.status === "approved"),
       paymentsQ.data ?? [],
+      adjQ.data ?? [],
     ).get(userId ?? "");
     const sum = (s: Claim["status"]) =>
       sumAmounts(claims.filter((c) => c.status === s).map((c) => ({ amount: c.total_amount })));
@@ -69,7 +71,7 @@ export function MobileHome() {
       pendingCount: claims.filter((c) => c.status === "submitted").length,
       received: owed?.paid ?? 0,
     };
-  }, [claims, paymentsQ.data, userId]);
+  }, [claims, paymentsQ.data, adjQ.data, userId]);
 
   const draft = claims.find((c) => c.status === "draft" && Number(c.total_amount) > 0);
   const first = (fullName ?? "").split(" ")[0];

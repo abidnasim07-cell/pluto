@@ -19,6 +19,8 @@ export interface LedgerApproval {
   expense_date?: string | null;
   /** When the claim was submitted. */
   submitted_at?: string | null;
+  /** Categories of the claim's expense lines. */
+  categories?: string[];
 }
 
 /** A payment made to an employee (not to one claim): this is what credits the ledger. */
@@ -69,6 +71,8 @@ export interface LedgerEntry {
   documentNo: string;
   claimId: string | null;
   description: string;
+  /** Categories of the claim's expense lines, joined with ", ". Empty for payments and adjustments. */
+  category: string;
   employeeId: string;
   employee: string;
   postedBy: string;
@@ -109,6 +113,7 @@ export function buildLedger(
         documentNo: a.posted_number ? postedRef(a.posted_number) : claimRef(a.claim_number),
         claimId: a.claim_id,
         description: a.title,
+        category: [...new Set(a.categories ?? [])].sort().join(", "),
         employeeId: a.employee_id,
         employee: a.employee,
         postedBy: a.actor,
@@ -129,6 +134,7 @@ export function buildLedger(
         documentNo: payRef(p.payment_number),
         claimId: null,
         description: p.note || `Payment to ${p.employee}`,
+        category: "",
         employeeId: p.employee_id,
         employee: p.employee,
         postedBy: p.actor,
@@ -150,6 +156,7 @@ export function buildLedger(
           type: "adjustment",
           documentNo: adjRef(j.adjustment_number),
           claimId: null,
+          category: "",
           description:
             (side === "from" ? `Paid to ${j.to}` : `Received from ${j.from}`) +
             (j.note ? `: ${j.note}` : ""),
@@ -181,6 +188,8 @@ export interface EmployeeBalance {
 export function employeeBalances(
   claims: Array<{ user_id: string; total_amount: number | string }>,
   payments: Array<{ employee_id: string; amount: number | string }>,
+  /** An adjustment moves paid money: the payer's paid goes down, the receiver's goes up. */
+  adjustments: Array<{ from_id: string; to_id: string; amount: number | string }> = [],
 ): Map<string, EmployeeBalance> {
   const out = new Map<string, EmployeeBalance>();
   const get = (id: string) => {
@@ -198,6 +207,10 @@ export function employeeBalances(
       { amount: get(p.employee_id).paid },
       { amount: p.amount },
     ]);
+  for (const j of adjustments) {
+    get(j.from_id).paid = sumAmounts([{ amount: get(j.from_id).paid }, { amount: -j.amount }]);
+    get(j.to_id).paid = sumAmounts([{ amount: get(j.to_id).paid }, { amount: j.amount }]);
+  }
   for (const b of out.values())
     b.outstanding = sumAmounts([{ amount: b.approved }, { amount: -b.paid }]);
   return out;
@@ -214,6 +227,7 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
     "Document No.",
     "Type",
     "Description",
+    "Category",
     "User",
     "Approved By",
     "Reference",
@@ -229,6 +243,7 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
       e.documentNo,
       LEDGER_TYPE_LABEL[e.type],
       e.description,
+      e.category,
       e.employee,
       e.approvedBy,
       e.reference ?? "",

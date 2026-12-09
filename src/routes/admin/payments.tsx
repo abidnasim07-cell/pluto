@@ -33,7 +33,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { downloadCsv } from "@/lib/export";
 import { employeeBalances, payRef } from "@/lib/ledger";
-import { useAllClaims, useEmployeePayments, useOrgUsers } from "@/lib/queries";
+import { useAdjustments, useAllClaims, useEmployeePayments, useOrgUsers } from "@/lib/queries";
 import { db, errMsg, formatDate, formatINR, parseAmount, personName } from "@/lib/reimbursement";
 
 /** Positive: still owed. Negative: paid in advance. */
@@ -59,6 +59,7 @@ function Payments() {
   const qc = useQueryClient();
   const claims = useAllClaims(isAdmin);
   const payments = useEmployeePayments(isAdmin);
+  const adjustments = useAdjustments(isAdmin);
   const search = Route.useSearch();
   const [picking, setPicking] = useState(false);
   const [pickFilter, setPickFilter] = useState("");
@@ -77,7 +78,7 @@ function Payments() {
     const names = new Map<string, string>();
     for (const c of approved) names.set(c.user_id, personName(c.profiles));
     for (const p of payments.data ?? []) names.set(p.employee_id, p.employee);
-    const balances = employeeBalances(approved, payments.data ?? []);
+    const balances = employeeBalances(approved, payments.data ?? [], adjustments.data ?? []);
     for (const u of people.data ?? []) {
       names.set(u.id, personName(u));
       if (!balances.has(u.id)) balances.set(u.id, { approved: 0, paid: 0, outstanding: 0 });
@@ -85,7 +86,7 @@ function Payments() {
     return [...balances.entries()]
       .map(([id, b]) => ({ id, name: names.get(id) ?? "Unknown", ...b }))
       .sort((a, b) => b.outstanding - a.outstanding || a.name.localeCompare(b.name));
-  }, [claims.data, payments.data, people.data]);
+  }, [claims.data, payments.data, adjustments.data, people.data]);
 
   useEffect(() => {
     if (search.new) {

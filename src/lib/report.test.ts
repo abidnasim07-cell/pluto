@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import {
+  buildLedger,
+  type LedgerAdjustment,
+  type LedgerApproval,
+  type LedgerPayment,
+} from "@/lib/ledger";
 import { buildReport, monthLabel, rangeStart, type ReportItem } from "@/lib/report";
 
 const base = {
@@ -22,6 +28,43 @@ const item = (o: Partial<ReportItem>): ReportItem => ({
 
 const NOW = new Date("2026-12-06T10:00:00");
 
+/** The ledger a set of report lines would produce: one approval per approved claim. */
+function ledgerOf(
+  items: ReportItem[],
+  payments: LedgerPayment[] = [],
+  adjustments: LedgerAdjustment[] = [],
+) {
+  const byClaim = new Map<string, ReportItem[]>();
+  for (const i of items.filter((x) => x.status === "approved"))
+    byClaim.set(i.claimId, [...(byClaim.get(i.claimId) ?? []), i]);
+  const approvals = [...byClaim.entries()].map<LedgerApproval>(([claimId, rows], n) => ({
+    id: claimId,
+    created_at: rows[0]!.reviewedAt ?? "2026-11-01T10:00:00Z",
+    actor: "Admin",
+    claim_id: claimId,
+    claim_number: n + 1,
+    title: claimId,
+    employee_id: rows[0]!.employeeId,
+    employee: rows[0]!.employee,
+    amount: rows.reduce((a, r) => a + r.amount, 0),
+    expense_date: rows[0]!.date,
+    categories: rows.map((r) => r.category),
+  }));
+  return buildLedger(approvals, payments, adjustments);
+}
+const pay = (n: number, id: string, name: string, amount: number, on: string): LedgerPayment => ({
+  id: `p${n}`,
+  payment_number: n,
+  created_at: `${on}T10:00:00Z`,
+  paid_on: on,
+  actor: "Admin",
+  employee_id: id,
+  employee: name,
+  amount,
+  reference: null,
+  note: null,
+});
+
 describe("report", () => {
   const data = [
     item({ amount: 100, claimId: "c1" }),
@@ -42,7 +85,7 @@ describe("report", () => {
   ];
 
   it("computes headline numbers without drafts", () => {
-    const r = buildReport(data, { basis: "approved", range: "all" }, [], NOW);
+    const r = buildReport(data, { basis: "approved", range: "all" }, ledgerOf(data), NOW);
     expect(r.claimed).toBe(530.5);
     expect(r.approved).toBe(390.5);
     expect(r.paid).toBe(0);
@@ -53,20 +96,25 @@ describe("report", () => {
   });
 
   it("shares auto approval and review time", () => {
-    const r = buildReport(data, { basis: "approved", range: "all" }, [], NOW);
+    const r = buildReport(data, { basis: "approved", range: "all" }, ledgerOf(data), NOW);
     expect(r.autoApprovedShare).toBeCloseTo(1 / 3);
     expect(r.avgReviewHours).toBeCloseTo(4);
   });
 
   it("charts only approved spend by default and months are sorted", () => {
-    const r = buildReport(data, { basis: "approved", range: "all" }, [], NOW);
+    const r = buildReport(data, { basis: "approved", range: "all" }, ledgerOf(data), NOW);
     expect(r.byMonth.map((m) => m.key)).toEqual(["2026-10", "2026-11"]);
     expect(r.byCategory[0]).toMatchObject({ label: "Travel", amount: 250.5 });
     expect(r.byEmployee.map((e) => e.label)).toEqual(["Ravi", "Asha"]);
   });
 
   it("cross-filters: picking a category narrows numbers but keeps sibling bars", () => {
-    const r = buildReport(data, { basis: "approved", range: "all", category: "travel" }, [], NOW);
+    const r = buildReport(
+      data,
+      { basis: "approved", range: "all", category: "travel" },
+      ledgerOf(data),
+      NOW,
+    );
     expect(r.claimed).toBe(250.5);
     expect(r.byCategory.map((c) => c.label).sort()).toEqual(["Food", "Travel"]);
     expect(r.byEmployee.map((e) => e.label)).toEqual(["Ravi"]);
@@ -74,7 +122,7 @@ describe("report", () => {
 
   it("filters by date range", () => {
     const recent = [...data, item({ amount: 10, claimId: "c7", date: "2026-11-20" })];
-    const r = buildReport(recent, { basis: "approved", range: "30d" }, [], NOW);
+    const r = buildReport(recent, { basis: "approved", range: "30d" }, ledgerOf(data), NOW);
     expect(r.byMonth.map((m) => m.key)).toEqual(["2026-11"]);
     expect(r.claimed).toBe(10);
     expect(rangeStart("fy", NOW)).toBe("2026-04-01");
@@ -83,32 +131,68 @@ describe("report", () => {
     expect(monthLabel("2026-04")).toBe("Apr 26");
   });
 
-  it("works out paid, due and advance per user from payments, not claim status", () => {
-    const pays = [
-      { amount: 100, employeeId: "e1", employee: "Asha", paidOn: "2026-11-10" },
-      { amount: 500, employeeId: "e2", employee: "Ravi", paidOn: "2026-11-11" },
-      { amount: 70, employeeId: "e3", employee: "Meera", paidOn: "2026-11-12" },
-    ];
-    const r = buildReport(data, { basis: "approved", range: "all" }, pays, NOW);
+  it("works out paid, due and advance per user from the ledger lines", () => {
+    const led = ledgerOf(data, [
+      pay(1, "e1", "Asha", 100, "2026-11-10"),
+      pay(2, "e2", "Ravi", 500, "2026-11-11"),
+      pay(3, "e3", "Meera", 70, "2026-11-12"),
+    ]);
+    const r = buildReport(data, { basis: "approved", range: "all" }, led, NOW);
+    expect(r.approved).toBe(390.5);
     expect(r.paid).toBe(670);
     expect(r.due).toBe(-279.5);
     const by = Object.fromEntries(r.users.map((u) => [u.id, u]));
     expect(by["e1"]).toMatchObject({ claimed: 280, approved: 140, paid: 100, due: 40 });
     expect(by["e2"]).toMatchObject({ claimed: 250.5, approved: 250.5, paid: 500, due: -249.5 });
     expect(by["e3"]).toMatchObject({ claimed: 0, approved: 0, paid: 70, due: -70 });
-    // largest due first
     expect(r.users[0]?.id).toBe("e1");
   });
 
-  it("limits paid to the chosen user and hides due when a category is picked", () => {
-    const pays = [
-      { amount: 100, employeeId: "e1", employee: "Asha", paidOn: "2026-11-10" },
-      { amount: 500, employeeId: "e2", employee: "Ravi", paidOn: "2026-11-11" },
-    ];
-    const one = buildReport(data, { basis: "approved", range: "all", employee: "e2" }, pays, NOW);
-    expect(one.paid).toBe(500);
-    expect(one.users.length).toBe(2);
-    const cat = buildReport(data, { basis: "approved", range: "all", category: "food" }, pays, NOW);
+  it("an adjustment moves paid from the payer to the receiver and leaves the company total alone", () => {
+    const payments = [pay(1, "e1", "Asha", 400, "2026-11-10")];
+    const before = buildReport(
+      data,
+      { basis: "approved", range: "all" },
+      ledgerOf(data, payments),
+      NOW,
+    );
+    const adj: LedgerAdjustment = {
+      id: "a1",
+      adjustment_number: 1,
+      created_at: "2026-11-15T10:00:00Z",
+      adjusted_on: "2026-11-15",
+      actor: "Admin",
+      from_id: "e1",
+      from: "Asha",
+      to_id: "e2",
+      to: "Ravi",
+      amount: 150,
+      note: null,
+    };
+    const after = buildReport(
+      data,
+      { basis: "approved", range: "all" },
+      ledgerOf(data, payments, [adj]),
+      NOW,
+    );
+    expect(after.paid).toBe(before.paid);
+    expect(after.due).toBe(before.due);
+    const by = Object.fromEntries(after.users.map((u) => [u.id, u]));
+    expect(by["e1"]).toMatchObject({ paid: 250, due: -110 });
+    expect(by["e2"]).toMatchObject({ paid: 150, due: 100.5 });
+    // picking a user shows that user's paid
+    const one = buildReport(
+      data,
+      { basis: "approved", range: "all", employee: "e2" },
+      ledgerOf(data, payments, [adj]),
+      NOW,
+    );
+    expect(one.paid).toBe(150);
+  });
+
+  it("hides due when a category is picked", () => {
+    const led = ledgerOf(data, [pay(1, "e1", "Asha", 100, "2026-11-10")]);
+    const cat = buildReport(data, { basis: "approved", range: "all", category: "food" }, led, NOW);
     expect(cat.due).toBeNull();
   });
 });

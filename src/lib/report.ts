@@ -1,3 +1,4 @@
+import type { LedgerEntry } from "@/lib/ledger";
 import type { ClaimStatus } from "@/lib/reimbursement";
 
 /** One expense line of a submitted claim, flattened for reporting. */
@@ -14,15 +15,6 @@ export interface ReportItem {
   autoApproved: boolean;
   submittedAt: string | null;
   reviewedAt: string | null;
-}
-
-/** A payment made to a user. Paid is counted from these, never from a claim's status. */
-export interface ReportPayment {
-  amount: number;
-  employeeId: string;
-  employee: string;
-  /** Day the money was sent, YYYY-MM-DD. */
-  paidOn: string;
 }
 
 /** One line of the user-wise table. */
@@ -134,7 +126,8 @@ export interface Report {
 export function buildReport(
   all: ReportItem[],
   f: ReportFilters,
-  payments: ReportPayment[] = [],
+  /** The ledger: approvals (debit), payments and adjustments (credit or debit). */
+  ledger: LedgerEntry[] = [],
   now: Date = new Date(),
 ): Report {
   const start = rangeStart(f.range, now);
@@ -166,15 +159,23 @@ export function buildReport(
     inScope.filter(by(skip)).filter(basisOk);
   const top = (s: Slice[], n: number) => s.sort((a, b) => b.amount - a.amount).slice(0, n);
 
-  // Payments follow the period and the chosen user. They have no category or month.
-  const paidIn = payments.filter((p) => !start || p.paidOn >= start);
-  const paidTotal = money(
-    paidIn
-      .filter((p) => !f.employee || p.employeeId === f.employee)
-      .reduce((a, p) => a + paise(p.amount), 0),
-  );
-  const approvedTotal = sum(rows.filter((i) => i.status === "approved"));
+  // Approved, paid and due come from the ledger lines. Paid is payments plus adjustments (a payer's
+  // paid goes down, the receiver's goes up). The ledger has no category or month split, so those
+  // slicers fall back to the expense lines for approved and hide due.
+  const ledgerIn = ledger.filter((e) => !start || e.date.slice(0, 10) >= start);
+  const forUser = (e: LedgerEntry) => !f.employee || e.employeeId === f.employee;
   const noSplit = !f.category && !f.month;
+  const ledgerApproved = money(
+    ledgerIn
+      .filter((e) => e.type === "approved" && forUser(e))
+      .reduce((a, e) => a + paise(e.debit), 0),
+  );
+  const paidTotal = money(
+    ledgerIn
+      .filter((e) => e.type !== "approved" && forUser(e))
+      .reduce((a, e) => a + paise(e.credit) - paise(e.debit), 0),
+  );
+  const approvedTotal = noSplit ? ledgerApproved : sum(rows.filter((i) => i.status === "approved"));
 
   // User-wise table: every user, whatever category, month or user is picked.
   const perUser = new Map<
@@ -187,12 +188,12 @@ export function buildReport(
     return u;
   };
   // Only the period applies, so claimed, approved and paid always line up (due = approved - paid).
-  for (const i of inScope) {
-    const u = user(i.employeeId, i.employee);
-    u.claimed += paise(i.amount);
-    if (i.status === "approved") u.approved += paise(i.amount);
+  for (const i of inScope) user(i.employeeId, i.employee).claimed += paise(i.amount);
+  for (const e of ledgerIn) {
+    const u = user(e.employeeId, e.employee);
+    if (e.type === "approved") u.approved += paise(e.debit);
+    else u.paid += paise(e.credit) - paise(e.debit);
   }
-  for (const p of paidIn) user(p.employeeId, p.employee).paid += paise(p.amount);
   const users = [...perUser.entries()]
     .map<UserRow>(([id, u]) => ({
       id,

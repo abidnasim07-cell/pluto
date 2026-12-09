@@ -15,7 +15,7 @@ export function MobilePayments() {
     () => (q.data ?? []).filter((p) => p.employee_id === userId),
     [q.data, userId],
   );
-  // Payments and adjustments together, newest first. Only payments count in "Received in total".
+  // Payments and adjustments together, newest first.
   const entries = useMemo(() => {
     type Entry = {
       id: string;
@@ -50,7 +50,13 @@ export function MobilePayments() {
     }
     return out.sort((a, b) => b.at.localeCompare(a.at));
   }, [mine, adj.data, userId]);
-  const total = sumAmounts(mine.map((p) => ({ amount: p.amount })));
+  // Payments plus adjustments: money passed to me counts, money I passed on is taken off.
+  const total = sumAmounts([
+    ...mine.map((p) => ({ amount: p.amount })),
+    ...(adj.data ?? []).map((j) => ({
+      amount: (j.to_id === userId ? j.amount : 0) - (j.from_id === userId ? j.amount : 0),
+    })),
+  ]);
 
   return (
     <>

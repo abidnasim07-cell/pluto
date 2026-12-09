@@ -17,11 +17,16 @@ import {
 import { Cue, EmptyState, PageHeader, RibbonAction } from "@/components/bc/page";
 import { downloadCsv, printPage } from "@/lib/export";
 import { useAuth } from "@/lib/auth";
-import { useEmployeePayments, useReportItems } from "@/lib/queries";
+import { buildLedger } from "@/lib/ledger";
+import {
+  useAdjustments,
+  useEmployeePayments,
+  useLedgerApprovals,
+  useReportItems,
+} from "@/lib/queries";
 import { STATUS_LABEL, formatINR, type ClaimStatus } from "@/lib/reimbursement";
 import {
   buildReport,
-  type ReportPayment,
   type Basis,
   type RangeKey,
   type ReportFilters,
@@ -168,17 +173,14 @@ function Reports() {
   // All time by default: due and advance are only a true balance over the whole history.
   const [f, setF] = useState<ReportFilters>({ basis: "approved", range: "all" });
 
-  const payments = useMemo<ReportPayment[]>(
-    () =>
-      (payQ.data ?? []).map((p) => ({
-        amount: p.amount,
-        employeeId: p.employee_id,
-        employee: p.employee,
-        paidOn: p.paid_on,
-      })),
-    [payQ.data],
+  const approvalsQ = useLedgerApprovals(isAdmin);
+  const adjQ = useAdjustments(isAdmin);
+  // Reports are built from the ledger lines, the same entries the Ledger page shows.
+  const ledger = useMemo(
+    () => buildLedger(approvalsQ.data ?? [], payQ.data ?? [], adjQ.data ?? []),
+    [approvalsQ.data, payQ.data, adjQ.data],
   );
-  const report = useMemo(() => buildReport(q.data ?? [], f, payments), [q.data, f, payments]);
+  const report = useMemo(() => buildReport(q.data ?? [], f, ledger), [q.data, f, ledger]);
 
   if (loading) return null;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
