@@ -5,6 +5,7 @@ import {
   type LedgerAdjustment,
   type LedgerApproval,
   type LedgerPayment,
+  type LedgerVendorPayment,
 } from "@/lib/ledger";
 import { buildReport, monthLabel, rangeStart, type ReportItem } from "@/lib/report";
 
@@ -33,6 +34,7 @@ function ledgerOf(
   items: ReportItem[],
   payments: LedgerPayment[] = [],
   adjustments: LedgerAdjustment[] = [],
+  vendors: LedgerVendorPayment[] = [],
 ) {
   const byClaim = new Map<string, ReportItem[]>();
   for (const i of items.filter((x) => x.status === "approved"))
@@ -50,7 +52,7 @@ function ledgerOf(
     expense_date: rows[0]!.date,
     categories: rows.map((r) => r.category),
   }));
-  return buildLedger(approvals, payments, adjustments);
+  return buildLedger(approvals, payments, adjustments, undefined, vendors);
 }
 const pay = (n: number, id: string, name: string, amount: number, on: string): LedgerPayment => ({
   id: `p${n}`,
@@ -242,5 +244,82 @@ describe("report", () => {
     const r = buildReport(data, { basis: "approved", range: "all" }, led, NOW);
     expect(r.detail.due!.map((u) => [u.id, u.due])).toEqual([["e2", 210.5]]);
     expect(r.detail.paid.filter((e) => e.type === "adjustment")).toHaveLength(2);
+  });
+  describe("vendor payments (direct spend)", () => {
+    const vp = (
+      n: number,
+      amount: number,
+      cat: string | null,
+      on: string,
+    ): LedgerVendorPayment => ({
+      id: `v${n}`,
+      payment_number: n,
+      created_at: `${on}T10:00:00Z`,
+      paid_on: on,
+      actor: "Admin",
+      payee: `Vendor ${n}`,
+      amount,
+      category_id: cat,
+      category: cat === "food" ? "Food" : cat === "travel" ? "Travel" : null,
+      reference: null,
+      note: null,
+    });
+    const payments = [pay(1, "e1", "Asha", 100, "2026-11-10")];
+    const vendors = [
+      vp(1, 1000, "food", "2026-11-20"),
+      vp(2, 300, "travel", "2026-10-05"),
+      vp(3, 50, null, "2026-11-21"),
+    ];
+
+    it("leaves every user number and headline untouched", () => {
+      const without = buildReport(
+        data,
+        { basis: "approved", range: "all" },
+        ledgerOf(data, payments),
+        NOW,
+      );
+      const withVp = buildReport(
+        data,
+        { basis: "approved", range: "all" },
+        ledgerOf(data, payments, [], vendors),
+        NOW,
+      );
+      for (const k of ["claimed", "approved", "paid", "due", "waiting", "claimCount"] as const)
+        expect(withVp[k]).toEqual(without[k]);
+      expect(withVp.users).toEqual(without.users);
+      expect(withVp.detail.paid).toHaveLength(without.detail.paid.length);
+      expect(withVp.detail.due).toEqual(without.detail.due);
+      expect(without.directSpend).toEqual({ total: 0, entries: [], byCategory: [] });
+    });
+
+    it("totals direct spend by category, newest first", () => {
+      const r = buildReport(
+        data,
+        { basis: "approved", range: "all" },
+        ledgerOf(data, payments, [], vendors),
+        NOW,
+      );
+      expect(r.directSpend.total).toBe(1350);
+      expect(r.directSpend.byCategory).toEqual([
+        { key: "food", label: "Food", amount: 1000 },
+        { key: "travel", label: "Travel", amount: 300 },
+        { key: "none", label: "Uncategorised", amount: 50 },
+      ]);
+      expect(r.directSpend.entries.map((e) => e.documentNo)).toEqual([
+        "VP-0003",
+        "VP-0001",
+        "VP-0002",
+      ]);
+    });
+
+    it("follows the period, category and month filters but not the user filter", () => {
+      const led = ledgerOf(data, payments, [], vendors);
+      const f = { basis: "approved" as const, range: "all" as const };
+      expect(buildReport(data, { ...f, range: "30d" }, led, NOW).directSpend.total).toBe(1050);
+      expect(buildReport(data, { ...f, category: "travel" }, led, NOW).directSpend.total).toBe(300);
+      expect(buildReport(data, { ...f, category: "none" }, led, NOW).directSpend.total).toBe(50);
+      expect(buildReport(data, { ...f, month: "2026-11" }, led, NOW).directSpend.total).toBe(1050);
+      expect(buildReport(data, { ...f, employee: "e1" }, led, NOW).directSpend.total).toBe(1350);
+    });
   });
 });

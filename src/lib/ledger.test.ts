@@ -6,6 +6,7 @@ import {
   ledgerToCsv,
   type LedgerApproval,
   type LedgerPayment,
+  type LedgerVendorPayment,
 } from "./ledger";
 
 const appr = (over: Partial<LedgerApproval>): LedgerApproval => ({
@@ -179,5 +180,60 @@ describe("ledger category", () => {
     const csv = ledgerToCsv(l).split("\n");
     expect(csv[0]).toContain("Description,Category,User");
     expect(csv[1]).toContain('"Meals, Travel"');
+  });
+});
+
+describe("vendor payment", () => {
+  const vp = (over: Partial<LedgerVendorPayment>): LedgerVendorPayment => ({
+    id: "v1",
+    payment_number: 1,
+    created_at: "2026-12-04T10:00:00Z",
+    paid_on: "2026-12-04",
+    actor: "Admin",
+    payee: "Sharma Stationers",
+    amount: 2500,
+    category_id: "cat-office",
+    category: "Office Supplies",
+    reference: "UTR9",
+    note: "Printer paper",
+    ...over,
+  });
+
+  it("is a credit with its VP number, category and payee, belonging to no user", () => {
+    const l = buildLedger([appr({})], [pay({})], [], undefined, [vp({})]);
+    const v = l.find((e) => e.type === "vendor")!;
+    expect(v).toMatchObject({
+      documentNo: "VP-0001",
+      debit: 0,
+      credit: 2500,
+      category: "Office Supplies",
+      categoryId: "cat-office",
+      employeeId: "",
+      employee: "",
+      reference: "UTR9",
+      description: "Paid to Sharma Stationers: Printer paper",
+    });
+    // entry numbers follow posting order, vendor payment posted last
+    expect(l.map((e) => e.entryNo)).toEqual([1, 2, 3]);
+    expect(l[2]?.type).toBe("vendor");
+  });
+
+  it("is left out of a single user's ledger", () => {
+    const l = buildLedger([appr({})], [], [], "u1", [vp({})]);
+    expect(l.some((e) => e.type === "vendor")).toBe(false);
+  });
+
+  it("exports as Vendor payment with a negative amount and its category", () => {
+    const csv = ledgerToCsv(buildLedger([], [], [], undefined, [vp({})])).split("\n");
+    expect(csv[1]).toContain(",Vendor payment,");
+    expect(csv[1]).toContain(",Office Supplies,");
+    expect(csv[1]).toContain(",-2500.00,");
+    expect(csv[1]).toMatch(/^2026-12-04,VP-0001,/);
+    expect(csv[1]).toMatch(/,1$/);
+  });
+
+  it("shows Uncategorised when no category was picked", () => {
+    const l = buildLedger([], [], [], undefined, [vp({ category_id: null, category: null })]);
+    expect(l[0]?.category).toBe("Uncategorised");
   });
 });

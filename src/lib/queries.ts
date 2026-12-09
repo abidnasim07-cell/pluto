@@ -2,7 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 
-import type { LedgerAdjustment, LedgerApproval, LedgerPayment } from "@/lib/ledger";
+import type {
+  LedgerAdjustment,
+  LedgerApproval,
+  LedgerPayment,
+  LedgerVendorPayment,
+} from "@/lib/ledger";
 import type { ReportItem } from "@/lib/report";
 import { db, docRef, errMsg, personName, type Category, type Claim } from "@/lib/reimbursement";
 
@@ -244,6 +249,50 @@ export function useAdjustments(enabled: boolean) {
         to_id: r.to_user,
         to: personName(r.to_p),
         amount: Number(r.amount),
+        note: r.note,
+      }));
+    },
+  });
+}
+
+interface VendorPaymentRow {
+  id: string;
+  payment_number: number;
+  payee: string;
+  paid_on: string;
+  amount: number;
+  category_id: string | null;
+  reference: string | null;
+  note: string | null;
+  created_at: string;
+  expense_categories: { name: string } | null;
+  poster: { full_name: string | null; email: string | null } | null;
+}
+
+/** Payments made straight to vendors. Admins only (the table is admin-only in the database). */
+export function useVendorPayments(enabled: boolean) {
+  return useQuery({
+    queryKey: ["vendor-payments"],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("vendor_payments")
+        .select(
+          "id, payment_number, payee, paid_on, amount, category_id, reference, note, created_at, expense_categories(name), poster:profiles!vendor_payments_created_by_fkey(full_name, email)",
+        )
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return ((data ?? []) as unknown as VendorPaymentRow[]).map<LedgerVendorPayment>((r) => ({
+        id: r.id,
+        payment_number: r.payment_number,
+        created_at: r.created_at,
+        paid_on: r.paid_on,
+        actor: personName(r.poster),
+        payee: r.payee,
+        amount: Number(r.amount),
+        category_id: r.category_id,
+        category: r.expense_categories?.name ?? null,
+        reference: r.reference,
         note: r.note,
       }));
     },

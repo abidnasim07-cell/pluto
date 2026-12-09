@@ -96,6 +96,9 @@ export function monthLabel(ym: string): string {
   return `${names[Number(m) - 1] ?? ym} ${String(y).slice(2)}`;
 }
 
+/** A line that changes a user's paid: payments and adjustments (not approvals, not vendor payments). */
+const isPaid = (e: LedgerEntry) => e.type === "payment" || e.type === "adjustment";
+
 /** Newest first by date, then by entry number for ledger lines, like the Ledger page. */
 function newestFirst<T extends { date: string; entryNo?: number }>(xs: T[]): T[] {
   return [...xs].sort(
@@ -132,6 +135,8 @@ export interface Report {
     /** Users with something due (positive) or an advance (negative). Null when due is hidden. */
     due: UserRow[] | null;
   };
+  /** Vendor payments (money paid straight to vendors): kept apart from every user figure. */
+  directSpend: { total: number; entries: LedgerEntry[]; byCategory: Slice[] };
   waiting: number;
   rejected: number;
   claimCount: number;
@@ -198,7 +203,7 @@ export function buildReport(
   );
   const paidTotal = money(
     ledgerIn
-      .filter((e) => e.type !== "approved" && forUser(e))
+      .filter((e) => isPaid(e) && forUser(e))
       .reduce((a, e) => a + paise(e.credit) - paise(e.debit), 0),
   );
   const approvedItems = rows.filter((i) => i.status === "approved");
@@ -217,9 +222,28 @@ export function buildReport(
   // Only the period applies, so claimed, approved and paid always line up (due = approved - paid).
   for (const i of inScope) user(i.employeeId, i.employee).claimed += paise(i.amount);
   for (const e of ledgerIn) {
+    if (e.type === "vendor") continue; // belongs to no user
     const u = user(e.employeeId, e.employee);
     if (e.type === "approved") u.approved += paise(e.debit);
     else u.paid += paise(e.credit) - paise(e.debit);
+  }
+
+  // Direct spend: vendor payments. Period, category and month apply; a user filter does not,
+  // because no user is behind them. It never feeds claimed, approved, paid or due.
+  const direct = newestFirst(
+    ledgerIn.filter(
+      (e) =>
+        e.type === "vendor" &&
+        (!f.category || e.categoryId === f.category || (f.category === "none" && !e.categoryId)) &&
+        (!f.month || e.date.slice(0, 7) === f.month),
+    ),
+  );
+  const directByCat = new Map<string, { label: string; p: number }>();
+  for (const e of direct) {
+    const k = e.categoryId ?? "none";
+    const cur = directByCat.get(k) ?? { label: e.category, p: 0 };
+    cur.p += paise(e.credit);
+    directByCat.set(k, cur);
   }
   const users = [...perUser.entries()]
     .map<UserRow>(([id, u]) => ({
@@ -245,10 +269,17 @@ export function buildReport(
         ? newestFirst(ledgerIn.filter((e) => e.type === "approved" && forUser(e)))
         : null,
       approvedItems: newestFirst(approvedItems),
-      paid: newestFirst(ledgerIn.filter((e) => e.type !== "approved" && forUser(e))),
+      paid: newestFirst(ledgerIn.filter((e) => isPaid(e) && forUser(e))),
       due: noSplit
         ? users.filter((u) => (!f.employee || u.id === f.employee) && paise(u.due) !== 0)
         : null,
+    },
+    directSpend: {
+      total: money(direct.reduce((a, e) => a + paise(e.credit), 0)),
+      entries: direct,
+      byCategory: [...directByCat.entries()]
+        .map(([key, v]) => ({ key, label: v.label, amount: money(v.p) }))
+        .sort((a, b) => b.amount - a.amount),
     },
     waiting: sum(rows.filter((i) => i.status === "submitted")),
     rejected: sum(rows.filter((i) => i.status === "rejected")),

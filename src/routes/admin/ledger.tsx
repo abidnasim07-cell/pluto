@@ -30,7 +30,12 @@ import {
   type LedgerApproval,
   type LedgerType,
 } from "@/lib/ledger";
-import { useAdjustments, useEmployeePayments, useLedgerApprovals } from "@/lib/queries";
+import {
+  useAdjustments,
+  useEmployeePayments,
+  useLedgerApprovals,
+  useVendorPayments,
+} from "@/lib/queries";
 import {
   db,
   formatDate,
@@ -58,9 +63,11 @@ function LedgerPage() {
 
   const payments = useEmployeePayments(isAdmin);
   const adjustments = useAdjustments(isAdmin);
+  const vendors = useVendorPayments(isAdmin);
   const approvals = useLedgerApprovals(isAdmin);
   const q = {
-    isLoading: approvals.isLoading || payments.isLoading || adjustments.isLoading,
+    isLoading:
+      approvals.isLoading || payments.isLoading || adjustments.isLoading || vendors.isLoading,
   };
 
   const people = useMemo(() => {
@@ -84,8 +91,9 @@ function LedgerPage() {
           (j) => !employee || j.from_id === employee || j.to_id === employee,
         ),
         employee || undefined,
+        vendors.data ?? [],
       ),
-    [approvals.data, payments.data, adjustments.data, employee],
+    [approvals.data, payments.data, adjustments.data, vendors.data, employee],
   );
   const shown = useMemo(() => {
     const text = filter.trim().toLowerCase();
@@ -138,6 +146,7 @@ function LedgerPage() {
           { id: "approved", label: "Approved (+)", count: count("approved") },
           { id: "payment", label: "Payments (−)", count: count("payment") },
           { id: "adjustment", label: "Adjustments", count: count("adjustment") },
+          { id: "vendor", label: "Vendor payments (−)", count: count("vendor") },
         ]}
       />
       <ListSurface>
@@ -219,14 +228,17 @@ function LedgerPage() {
                       <span className="font-mono text-xs">{e.documentNo}</span>
                     )}
                   </TableCell>
-                  <TableCell>{LEDGER_TYPE_LABEL[e.type]}</TableCell>
+                  <TableCell className="whitespace-nowrap">{LEDGER_TYPE_LABEL[e.type]}</TableCell>
                   <TableCell className="max-w-64 truncate">{e.description}</TableCell>
                   <TableCell className="max-w-48 truncate">{e.category}</TableCell>
                   <TableCell>{e.employee}</TableCell>
                   <TableCell>{e.approvedBy}</TableCell>
                   <TableCell>{e.reference ?? ""}</TableCell>
                   <TableCell
-                    className={cn("text-right tabular-nums", e.credit > 0 && "text-destructive")}
+                    className={cn(
+                      "whitespace-nowrap text-right tabular-nums",
+                      e.credit > 0 && "text-destructive",
+                    )}
                   >
                     {formatINR(e.debit - e.credit)}
                   </TableCell>

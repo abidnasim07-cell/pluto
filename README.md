@@ -24,6 +24,9 @@ Admins and employees use separate panels. Users (employees) can never approve an
 Admin, Adjustments page: "A paid B ₹X" for money passed between users (for example one person was reimbursed for the whole team and shares it out).
 It is a real transfer: the payer's Paid goes down and the receiver's Paid goes up by the amount (company total unchanged). It posts two ledger lines (document ADJ-0001...), shows in each user's Payments list and balances, and flows into Reports. Entries cannot be edited or deleted.
 
+## Vendor payments
+Admin, search "Vendor payment": money the office pays straight to a vendor (payee, date, amount, category, reference, note), numbered VP-0001... Append-only. It shows in the Ledger as "Vendor payment" (a credit, with its category, no user) and in Reports as a separate **Direct spend** section (total and by category). It never changes any user's Claimed, Approved, Paid or Due. SQL: `supabase/vendor-payments-migration.sql`.
+
 ## Document numbers
 - **RC** is given when a claim is first submitted online.
 - **PRC** is given on approval.

@@ -19,7 +19,7 @@ import { STATUS_LABEL, formatDate, formatINR, type ClaimStatus } from "@/lib/rei
 import type { Report, ReportItem, UserRow } from "@/lib/report";
 import { cn } from "@/lib/utils";
 
-export type DetailKind = "claimed" | "approved" | "paid" | "due";
+export type DetailKind = "claimed" | "approved" | "paid" | "due" | "direct";
 
 const num = "text-right tabular-nums";
 const total = (xs: number[]) => Math.round(xs.reduce((a, b) => a + Math.round(b * 100), 0)) / 100;
@@ -112,9 +112,21 @@ function ItemsTable({ items }: { items: ReportItem[] }) {
 }
 
 /** Ledger lines with the Ledger page's columns. For Paid the amount is what each line adds to paid. */
-function EntriesTable({ entries, paid }: { entries: LedgerEntry[]; paid?: boolean }) {
+function EntriesTable({
+  entries,
+  paid,
+  direct,
+}: {
+  entries: LedgerEntry[];
+  paid?: boolean;
+  /** Vendor payments: shown as positive spend, with category and no user. */
+  direct?: boolean;
+}) {
   if (entries.length === 0) return <EmptyState>No ledger entries in this view.</EmptyState>;
-  const value = (e: LedgerEntry) => (paid ? e.credit - e.debit : e.debit);
+  const value = (e: LedgerEntry) => (direct ? e.credit : paid ? e.credit - e.debit : e.debit);
+  const showCategory = !paid || direct;
+  const showUser = !direct;
+  const posted = paid || direct;
   return (
     <Table>
       <TableHeader>
@@ -123,9 +135,9 @@ function EntriesTable({ entries, paid }: { entries: LedgerEntry[]; paid?: boolea
           <TableHead>Document no.</TableHead>
           <TableHead>Type</TableHead>
           <TableHead>Description</TableHead>
-          {!paid && <TableHead>Category</TableHead>}
-          <TableHead>User</TableHead>
-          <TableHead>{paid ? "Posted by" : "Approved by"}</TableHead>
+          {showCategory && <TableHead>Category</TableHead>}
+          {showUser && <TableHead>User</TableHead>}
+          <TableHead>{posted ? "Posted by" : "Approved by"}</TableHead>
           <TableHead>Reference</TableHead>
           <TableHead className="text-right">Amount</TableHead>
           <TableHead className="w-16">Entry</TableHead>
@@ -142,9 +154,9 @@ function EntriesTable({ entries, paid }: { entries: LedgerEntry[]; paid?: boolea
             <TableCell className="max-w-64 truncate" title={e.description}>
               {e.description}
             </TableCell>
-            {!paid && <TableCell className="max-w-48 truncate">{e.category}</TableCell>}
-            <TableCell>{e.employee}</TableCell>
-            <TableCell>{paid ? e.postedBy : e.approvedBy}</TableCell>
+            {showCategory && <TableCell className="max-w-48 truncate">{e.category}</TableCell>}
+            {showUser && <TableCell>{e.employee}</TableCell>}
+            <TableCell>{posted ? e.postedBy : e.approvedBy}</TableCell>
             <TableCell>{e.reference ?? ""}</TableCell>
             <TableCell className={cn(num, value(e) < 0 && "text-destructive")}>
               {formatINR(value(e))}
@@ -156,7 +168,7 @@ function EntriesTable({ entries, paid }: { entries: LedgerEntry[]; paid?: boolea
       <Footer
         count={entries.length}
         noun={["entry", "entries"]}
-        before={paid ? 7 : 8}
+        before={6 + (showCategory ? 1 : 0) + (showUser ? 1 : 0)}
         amount={total(entries.map(value))}
         after={1}
       />
@@ -386,6 +398,16 @@ export function ReportDetail({
     );
     csv = () => downloadCsv("paid", entriesCsv(paid, true));
     body = <EntriesTable entries={paid} paid />;
+  } else if (kind === "direct") {
+    title = "Direct spend";
+    source = "Vendor payments from the ledger (not tied to any user)";
+    csv = () =>
+      downloadCsv(
+        "direct-spend",
+        // credit minus debit: each vendor payment exports as a positive amount spent
+        entriesCsv(report.directSpend.entries, true),
+      );
+    body = <EntriesTable entries={report.directSpend.entries} direct />;
   } else if (kind === "due") {
     title = "Due and advance by user";
     source = "Approved minus paid for each user, from the ledger";

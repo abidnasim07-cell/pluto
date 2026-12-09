@@ -22,6 +22,7 @@ import { useAuth } from "@/lib/auth";
 import { buildLedger } from "@/lib/ledger";
 import {
   useAdjustments,
+  useVendorPayments,
   useEmployeePayments,
   useLedgerApprovals,
   useReportItems,
@@ -178,10 +179,18 @@ function Reports() {
 
   const approvalsQ = useLedgerApprovals(isAdmin);
   const adjQ = useAdjustments(isAdmin);
+  const vendorQ = useVendorPayments(isAdmin);
   // Reports are built from the ledger lines, the same entries the Ledger page shows.
   const ledger = useMemo(
-    () => buildLedger(approvalsQ.data ?? [], payQ.data ?? [], adjQ.data ?? []),
-    [approvalsQ.data, payQ.data, adjQ.data],
+    () =>
+      buildLedger(
+        approvalsQ.data ?? [],
+        payQ.data ?? [],
+        adjQ.data ?? [],
+        undefined,
+        vendorQ.data ?? [],
+      ),
+    [approvalsQ.data, payQ.data, adjQ.data, vendorQ.data],
   );
   const report = useMemo(() => buildReport(q.data ?? [], f, ledger), [q.data, f, ledger]);
 
@@ -193,7 +202,9 @@ function Reports() {
   const slicers = [
     f.category && {
       dim: "category" as const,
-      label: report.byCategory.find((s) => s.key === f.category)?.label ?? "Category",
+      label:
+        [...report.byCategory, ...report.directSpend.byCategory].find((s) => s.key === f.category)
+          ?.label ?? "Category",
     },
     f.employee && {
       dim: "employee" as const,
@@ -448,6 +459,40 @@ function Reports() {
               </Panel>
             </div>
           </>
+        )}
+
+        {/* Vendor payments: company spend that belongs to no user, so it stays out of every
+            figure above (claimed, approved, paid, due). Only shown once there are any. */}
+        {(vendorQ.data ?? []).length > 0 && (
+          <section className="space-y-3 border-t pt-4 print:break-inside-avoid">
+            <div>
+              <h2 className="text-sm font-semibold">Direct spend</h2>
+              <p className="text-xs text-muted-foreground">
+                Paid straight to vendors. Not part of any user&apos;s claimed, approved, paid or
+                due. The user filter does not apply.
+              </p>
+            </div>
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(14rem,18rem)_1fr]">
+              <div className="flex">
+                <Cue
+                  label="Direct spend"
+                  value={formatINR(report.directSpend.total)}
+                  caption={`${report.directSpend.entries.length} vendor ${
+                    report.directSpend.entries.length === 1 ? "payment" : "payments"
+                  }`}
+                  onClick={() => setDetail("direct")}
+                />
+              </div>
+              <Panel title="Direct spend by category" hint="Click a category">
+                <SliceBars
+                  data={report.directSpend.byCategory}
+                  selected={f.category}
+                  onPick={pick("category")}
+                  horizontal
+                />
+              </Panel>
+            </div>
+          </section>
         )}
       </div>
       <ReportDetail
