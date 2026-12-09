@@ -116,6 +116,8 @@ export function monthLabel(ym: string): string {
 
 /** A line that changes a user's paid: payments and adjustments (not approvals, not vendor payments). */
 const isPaid = (e: LedgerEntry) => e.type === "payment" || e.type === "adjustment";
+/** Approval lines and claim revisions: together they are what was approved. */
+const isApproval = (e: LedgerEntry) => e.type === "approved" || e.type === "revision";
 
 /** Newest first by date, then by entry number for ledger lines, like the Ledger page. */
 function newestFirst<T extends { date: string; entryNo?: number }>(xs: T[]): T[] {
@@ -220,8 +222,8 @@ export function buildReport(
   const noSplit = !f.category && !f.month;
   const ledgerApproved = money(
     ledgerIn
-      .filter((e) => e.type === "approved" && forUser(e))
-      .reduce((a, e) => a + paise(e.debit), 0),
+      .filter((e) => isApproval(e) && forUser(e))
+      .reduce((a, e) => a + paise(e.debit) - paise(e.credit), 0),
   );
   const paidTotal = money(
     ledgerIn
@@ -250,7 +252,7 @@ export function buildReport(
   for (const e of ledgerIn) {
     if (e.type === "vendor") continue; // belongs to no user
     const u = user(e.employeeId, e.employee);
-    if (e.type === "approved") u.approved += paise(e.debit);
+    if (isApproval(e)) u.approved += paise(e.debit) - paise(e.credit);
     else u.paid += paise(e.credit) - paise(e.debit);
   }
 
@@ -293,7 +295,7 @@ export function buildReport(
     detail: {
       claimed: newestFirst(rows),
       approvedEntries: noSplit
-        ? newestFirst(ledgerIn.filter((e) => e.type === "approved" && forUser(e)))
+        ? newestFirst(ledgerIn.filter((e) => isApproval(e) && forUser(e)))
         : null,
       approvedItems: newestFirst(approvedItems),
       cut: newestFirst(cutItems),

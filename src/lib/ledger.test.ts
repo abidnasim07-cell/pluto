@@ -6,6 +6,7 @@ import {
   ledgerToCsv,
   type LedgerApproval,
   type LedgerPayment,
+  type LedgerRevision,
   type LedgerVendorPayment,
 } from "./ledger";
 
@@ -260,5 +261,73 @@ describe("partial approval", () => {
     ).get("u1")!;
     expect(b.approved).toBe(800);
     expect(b.outstanding).toBe(300);
+  });
+});
+
+describe("claim revision", () => {
+  const rev = (over: Partial<LedgerRevision>): LedgerRevision => ({
+    id: "r1",
+    created_at: "2026-12-05T10:00:00Z",
+    actor: "Boss",
+    claim_id: "c1",
+    claim_number: 1,
+    posted_number: 3,
+    title: "Client visit",
+    employee_id: "u1",
+    employee: "Abid",
+    old_total: 1000,
+    new_total: 700,
+    comment: null,
+    expense_date: "2026-11-28",
+    submitted_at: "2026-11-29T09:00:00Z",
+    ...over,
+  });
+  const approval = appr({
+    amount: 900, // what is approved now, after both revisions
+    claimed: 1000,
+    posted_number: 3,
+    expense_date: "2026-11-28",
+    submitted_at: "2026-11-29T09:00:00Z",
+  });
+  const revisions = [
+    rev({}),
+    rev({
+      id: "r2",
+      created_at: "2026-12-06T10:00:00Z",
+      old_total: 700,
+      new_total: 900,
+      comment: "Bill found",
+    }),
+  ];
+
+  it("keeps the original approval and posts each revision under the same document number", () => {
+    const l = buildLedger([approval], [], [], undefined, [], revisions);
+    expect(l.map((e) => [e.type, e.documentNo, e.debit, e.credit])).toEqual([
+      ["approved", "PRC-0003", 1000, 0],
+      ["revision", "PRC-0003", 0, 300],
+      ["revision", "PRC-0003", 200, 0],
+    ]);
+    // net of the claim's lines is what is approved now
+    expect(l.reduce((a, e) => a + e.debit - e.credit, 0)).toBe(900);
+  });
+
+  it("posts on the expense date with the submission date, approved on the revision date", () => {
+    const r = buildLedger([approval], [], [], undefined, [], revisions)[1]!;
+    expect(r.date).toBe("2026-11-28");
+    expect(r.submittedAt).toBe("2026-11-29T09:00:00Z");
+    expect(r.approvedAt).toBe("2026-12-05T10:00:00Z");
+    expect(r.approvedBy).toBe("Boss");
+    expect(r.claimId).toBe("c1");
+    expect(r.description).toBe("Client visit: approved revised from 1000.00 to 700.00");
+  });
+
+  it("shows only that user's revisions in a user's ledger", () => {
+    const l = buildLedger([], [], [], "u2", [], revisions);
+    expect(l).toEqual([]);
+  });
+
+  it("a claim with no revisions keeps its approved amount", () => {
+    const l = buildLedger([approval], [], [], undefined, [], []);
+    expect(l[0]!.debit).toBe(900);
   });
 });

@@ -20,7 +20,11 @@ export function CutNotice({ claims, mobile }: { claims: Claim[]; mobile?: boolea
     >
       <p className="flex items-center gap-2 text-[13px] font-semibold">
         <Scissors className="size-4 shrink-0" />
-        {cut.length === 1 ? "A claim was part approved" : `${cut.length} claims were part approved`}
+        {cut.length === 1
+          ? cut[0]!.revised_at
+            ? "A claim's approved amount was revised"
+            : "A claim was part approved"
+          : `${cut.length} claims were part approved or revised`}
       </p>
       <ul className="mt-2 divide-y divide-amber-200 dark:divide-amber-900">
         {cut.map((c) => (
@@ -34,6 +38,7 @@ export function CutNotice({ claims, mobile }: { claims: Claim[]; mobile?: boolea
                 <span className="font-mono text-xs">{docRef(c)}</span> · {c.title}
               </span>
               <span className="shrink-0 tabular-nums">
+                {c.revised_at ? "Revised to " : ""}
                 {formatINR(claimAmount(c))} of {formatINR(c.total_amount)}
               </span>
               <ChevronRight className="size-3.5 shrink-0" />
@@ -41,7 +46,7 @@ export function CutNotice({ claims, mobile }: { claims: Claim[]; mobile?: boolea
           </li>
         ))}
       </ul>
-      <p className="mt-1 text-[12px] opacity-80">Open a claim to see why each line was cut.</p>
+      <p className="mt-1 text-[12px] opacity-80">Open a claim to see the reason for each line.</p>
     </section>
   );
 }

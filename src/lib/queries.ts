@@ -5,11 +5,20 @@ import { toast } from "sonner";
 import type {
   LedgerAdjustment,
   LedgerApproval,
+  LedgerRevision,
   LedgerPayment,
   LedgerVendorPayment,
 } from "@/lib/ledger";
 import type { ReportItem } from "@/lib/report";
-import { db, docRef, errMsg, personName, type Category, type Claim } from "@/lib/reimbursement";
+import {
+  db,
+  docRef,
+  errMsg,
+  personName,
+  type Category,
+  type Claim,
+  type ClaimRevision,
+} from "@/lib/reimbursement";
 
 const WITH_CLAIMANT = "*, profiles!claims_user_id_fkey(full_name, email)";
 
@@ -223,6 +232,86 @@ export function useLedgerApprovals(enabled: boolean) {
             (i) => i.expense_categories?.name ?? "Uncategorised",
           ),
         }));
+    },
+  });
+}
+
+interface RevisionRow {
+  id: string;
+  claim_id: string;
+  old_total: number;
+  new_total: number;
+  comment: string | null;
+  created_at: string;
+  profiles: { full_name: string | null; email: string | null } | null;
+  claims: {
+    claim_number: number | null;
+    posted_number: number | null;
+    title: string;
+    user_id: string;
+    submitted_at: string | null;
+    claim_items: Array<{
+      expense_date: string;
+      expense_categories: { name: string } | null;
+    }> | null;
+    profiles: { full_name: string | null; email: string | null } | null;
+  } | null;
+}
+
+/** Revisions of approved claims: extra ledger lines under the claim's same PRC number. */
+export function useLedgerRevisions(enabled: boolean) {
+  return useQuery({
+    queryKey: ["admin", "ledger-revisions"],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("claim_revisions")
+        .select(
+          "id, claim_id, old_total, new_total, comment, created_at, profiles!claim_revisions_created_by_fkey(full_name, email), claims(claim_number, posted_number, title, user_id, submitted_at, claim_items(expense_date, expense_categories(name)), profiles!claims_user_id_fkey(full_name, email))",
+        )
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return ((data ?? []) as unknown as RevisionRow[])
+        .filter((r) => r.claims)
+        .map<LedgerRevision>((r) => ({
+          id: r.id,
+          created_at: r.created_at,
+          actor: personName(r.profiles),
+          claim_id: r.claim_id,
+          claim_number: r.claims!.claim_number,
+          posted_number: r.claims!.posted_number ?? null,
+          title: r.claims!.title,
+          employee_id: r.claims!.user_id,
+          employee: personName(r.claims!.profiles),
+          old_total: Number(r.old_total),
+          new_total: Number(r.new_total),
+          comment: r.comment,
+          submitted_at: r.claims!.submitted_at,
+          expense_date:
+            (r.claims!.claim_items ?? [])
+              .map((i) => i.expense_date)
+              .sort()
+              .at(-1) ?? null,
+          categories: (r.claims!.claim_items ?? []).map(
+            (i) => i.expense_categories?.name ?? "Uncategorised",
+          ),
+        }));
+    },
+  });
+}
+
+/** Revisions of one claim, oldest first, with who made them. */
+export function useClaimRevisions(claimId: string) {
+  return useQuery({
+    queryKey: ["claim-revisions", claimId],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("claim_revisions")
+        .select("*, profiles!claim_revisions_created_by_fkey(full_name, email)")
+        .eq("claim_id", claimId)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as ClaimRevision[];
     },
   });
 }

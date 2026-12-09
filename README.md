@@ -30,6 +30,9 @@ Admin, search "Vendor payment": money the office pays straight to a vendor (paye
 ## Partial approval
 An approver can approve a claim waiting for approval for less than claimed, line by line (claim card, Approve). Each line starts approved in full; a lowered line (down to ₹0) needs a reason. If every line is ₹0 the claim must be rejected instead. The cut is final, and the claim stays a normal PRC. The ledger, the user's due and Reports use the approved amount; Claimed keeps what was claimed, and Reports show the difference as **Not approved**. The user sees the claimed and approved amounts and the reason on each line, plus a notice on Home for 30 days. Bulk approve on Approvals always approves in full. Approved claims from before this change have no approved amount, and the app counts them in full. RPC `review_claim_lines(claim, decision, comment, cuts)`; SQL: `supabase/partial-approval-migration.sql`.
 
+## Revising an approved claim
+Admins (not on their own claim) can revise an approved claim from its card: "Revise approved amount" changes any line, up to what was claimed or down to ₹0 (also for the whole claim), with a reason for every change. Revisions are append-only (`claim_revisions`). The original approval line in the ledger stays as it was, and each revision adds a **Claim revision** line under the claim's same PRC number: a debit when raised, a credit when lowered. Its posting date is the claim's expense date, its submission date is the claim's, and its approval date is the revision date. Approved and Due in Reports follow these lines, so lowering a claim that has already been paid shows an advance. The user sees a "Revised" badge, the history with reasons, and the Home notice. RPC `revise_claim(claim, changes, comment)`; SQL: `supabase/claim-revisions-migration.sql`.
+
 ## Document numbers
 - **RC** is given when a claim is first submitted online.
 - **PRC** is given on approval.

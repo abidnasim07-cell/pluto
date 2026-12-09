@@ -25,6 +25,7 @@ import {
   useVendorPayments,
   useEmployeePayments,
   useLedgerApprovals,
+  useLedgerRevisions,
   useReportItems,
 } from "@/lib/queries";
 import { STATUS_LABEL, formatINR, type ClaimStatus } from "@/lib/reimbursement";
@@ -181,6 +182,7 @@ function Reports() {
   const approvalsQ = useLedgerApprovals(isAdmin);
   const adjQ = useAdjustments(isAdmin);
   const vendorQ = useVendorPayments(isAdmin);
+  const revQ = useLedgerRevisions(isAdmin);
   // Reports are built from the ledger lines, the same entries the Ledger page shows.
   const ledger = useMemo(
     () =>
@@ -190,8 +192,9 @@ function Reports() {
         adjQ.data ?? [],
         undefined,
         vendorQ.data ?? [],
+        revQ.data ?? [],
       ),
-    [approvalsQ.data, payQ.data, adjQ.data, vendorQ.data],
+    [approvalsQ.data, payQ.data, adjQ.data, vendorQ.data, revQ.data],
   );
   const report = useMemo(() => buildReport(q.data ?? [], f, ledger), [q.data, f, ledger]);
 

@@ -34,6 +34,7 @@ import {
   useAdjustments,
   useEmployeePayments,
   useLedgerApprovals,
+  useLedgerRevisions,
   useVendorPayments,
 } from "@/lib/queries";
 import {
@@ -65,9 +66,14 @@ function LedgerPage() {
   const adjustments = useAdjustments(isAdmin);
   const vendors = useVendorPayments(isAdmin);
   const approvals = useLedgerApprovals(isAdmin);
+  const revisions = useLedgerRevisions(isAdmin);
   const q = {
     isLoading:
-      approvals.isLoading || payments.isLoading || adjustments.isLoading || vendors.isLoading,
+      approvals.isLoading ||
+      payments.isLoading ||
+      adjustments.isLoading ||
+      vendors.isLoading ||
+      revisions.isLoading,
   };
 
   const people = useMemo(() => {
@@ -92,8 +98,9 @@ function LedgerPage() {
         ),
         employee || undefined,
         vendors.data ?? [],
+        revisions.data ?? [],
       ),
-    [approvals.data, payments.data, adjustments.data, vendors.data, employee],
+    [approvals.data, payments.data, adjustments.data, vendors.data, revisions.data, employee],
   );
   const shown = useMemo(() => {
     const text = filter.trim().toLowerCase();
@@ -144,6 +151,7 @@ function LedgerPage() {
         tabs={[
           { id: "all", label: "All", count: count("all") },
           { id: "approved", label: "Approved (+)", count: count("approved") },
+          { id: "revision", label: "Claim revisions (±)", count: count("revision") },
           { id: "payment", label: "Payments (−)", count: count("payment") },
           { id: "adjustment", label: "Adjustments", count: count("adjustment") },
           { id: "vendor", label: "Vendor payments (−)", count: count("vendor") },

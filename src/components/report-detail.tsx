@@ -186,7 +186,8 @@ function EntriesTable({
   direct?: boolean;
 }) {
   if (entries.length === 0) return <EmptyState>No ledger entries in this view.</EmptyState>;
-  const value = (e: LedgerEntry) => (direct ? e.credit : paid ? e.credit - e.debit : e.debit);
+  const value = (e: LedgerEntry) =>
+    direct ? e.credit : paid ? e.credit - e.debit : e.debit - e.credit;
   const showCategory = !paid || direct;
   const showUser = !direct;
   const posted = paid || direct;
@@ -349,7 +350,7 @@ const entriesCsv = (xs: LedgerEntry[], paid: boolean) => [
     e.category,
     e.employee,
     e.reference ?? "",
-    (paid ? e.credit - e.debit : e.debit).toFixed(2),
+    (paid ? e.credit - e.debit : e.debit - e.credit).toFixed(2),
     String(e.entryNo),
   ]),
 ];
@@ -437,7 +438,7 @@ export function ReportDetail({
   } else if (kind === "approved") {
     title = "Approved";
     source = d.approvedEntries
-      ? "Approval entries from the ledger"
+      ? "Approval and claim revision entries from the ledger"
       : "Approved expense lines (the ledger is not split by category or month)";
     csv = () =>
       downloadCsv(

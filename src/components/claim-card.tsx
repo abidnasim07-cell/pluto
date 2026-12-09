@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Check, Scissors, Send, Trash2, Undo2, X } from "lucide-react";
+import { Check, History, PencilLine, Scissors, Send, Trash2, Undo2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -16,8 +16,9 @@ import {
   TextDialog,
 } from "@/components/bc/page";
 import { ApproveDialog } from "@/components/approve-dialog";
+import { ReviseDialog } from "@/components/revise-dialog";
 import { CardPageSkeleton } from "@/components/skeletons";
-import { PartBadge, StatusBadge } from "@/components/status-badge";
+import { PartBadge, RevisedBadge, StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,7 +40,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { useCategories } from "@/lib/queries";
+import { useCategories, useClaimRevisions } from "@/lib/queries";
 import { deleteReceipts, openReceipt as openReceiptFile } from "@/lib/receipts";
 import { prepareReceipt } from "@/lib/receipt-file";
 import { useReceiptUpload } from "@/lib/use-receipt-upload";
@@ -68,12 +69,12 @@ import {
   type Panel,
 } from "@/lib/reimbursement";
 
-type Dialogs = "approve" | "reject" | null;
+type Dialogs = "approve" | "reject" | "revise" | null;
 
 export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { userId, isApprover, receiptThreshold } = useAuth();
+  const { userId, isApprover, isAdmin, receiptThreshold } = useAuth();
   const [dialog, setDialog] = useState<Dialogs>(null);
 
   const claimQ = useQuery({
@@ -113,6 +114,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
     },
   });
   const catsQ = useCategories();
+  const revisionsQ = useClaimRevisions(id);
 
   const claim = claimQ.data;
   const items = itemsQ.data ?? [];
@@ -123,6 +125,8 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
     void qc.invalidateQueries({ queryKey: ["claim-events", id] });
     void qc.invalidateQueries({ queryKey: ["claims"] });
     void qc.invalidateQueries({ queryKey: ["approvals"] });
+    void qc.invalidateQueries({ queryKey: ["claim-revisions", id] });
+    void qc.invalidateQueries({ queryKey: ["admin"] });
   };
 
   const rpc = useMutation({
@@ -181,6 +185,11 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const receiptsNeeded = items.filter(needsOne).length;
   const receiptsAttached = items.filter((i) => needsOne(i) && i.receipt_path).length;
   const partial = isPartlyApproved(claim);
+  const revisions = revisionsQ.data ?? [];
+  const lastRevision = revisions.at(-1);
+  // Show claimed next to approved once anything differs, or once the claim was revised.
+  const showApproved = partial || revisions.length > 0;
+  const canRevise = isAdmin && !isOwner && (claim.status === "approved" || claim.status === "paid");
   const approvedTotal = claimAmount(claim);
   const cutLines = items.filter(
     (i) => i.approved_amount != null && Number(i.approved_amount) < Number(i.amount),
@@ -198,7 +207,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
         }
         right={
           <span className="flex items-center gap-1.5">
-            {partial && <PartBadge />}
+            {revisions.length > 0 ? <RevisedBadge /> : partial && <PartBadge />}
             <StatusBadge status={claim.status} />
           </span>
         }
@@ -251,6 +260,11 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
             {claim.status === "submitted" ? "Withdraw to edit" : "Reopen to fix and resubmit"}
           </RibbonAction>
         )}
+        {canRevise && (
+          <RibbonAction icon={PencilLine} onClick={() => setDialog("revise")}>
+            Revise approved amount
+          </RibbonAction>
+        )}
         {canReview && (
           <>
             <RibbonAction icon={Check} tone="primary" onClick={() => setDialog("approve")}>
@@ -265,6 +279,22 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
 
       <div className="grid items-start gap-4 p-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-4">
+          {lastRevision && (
+            <div className="flex gap-3 border border-sky-300 bg-sky-50 px-4 py-3 text-[13px] text-sky-950 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-100">
+              <History className="mt-0.5 size-4 shrink-0" />
+              <div className="space-y-0.5">
+                <p className="font-semibold">
+                  Revised: approved {formatINR(lastRevision.old_total)} →{" "}
+                  {formatINR(lastRevision.new_total)} on {formatDate(lastRevision.created_at)}
+                </p>
+                <p>
+                  {revisions.length > 1 ? `Revised ${revisions.length} times. ` : ""}
+                  The original approval stays in the ledger; each revision adds a claim revision
+                  entry under {docRef(claim)}. See Revisions below for the reasons.
+                </p>
+              </div>
+            </div>
+          )}
           {partial && (
             <div className="flex gap-3 border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
               <Scissors className="mt-0.5 size-4 shrink-0" />
@@ -304,7 +334,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
 
           <FastTab
             title="Lines"
-            summary={`${items.length} · ${formatINR(partial ? approvedTotal : claim.total_amount)}`}
+            summary={`${items.length} · ${formatINR(showApproved ? approvedTotal : claim.total_amount)}`}
           >
             <div className="-m-4">
               {items.length === 0 ? (
@@ -319,8 +349,10 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                       <TableHead>Category</TableHead>
                       <TableHead>Description</TableHead>
                       <TableHead>Receipt</TableHead>
-                      <TableHead className="text-right">{partial ? "Claimed" : "Amount"}</TableHead>
-                      {partial && <TableHead className="text-right">Approved</TableHead>}
+                      <TableHead className="text-right">
+                        {showApproved ? "Claimed" : "Amount"}
+                      </TableHead>
+                      {showApproved && <TableHead className="text-right">Approved</TableHead>}
                       {editable && <TableHead className="w-10" />}
                     </TableRow>
                   </TableHeader>
@@ -333,7 +365,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                         onChanged={refresh}
                         threshold={receiptThreshold}
                         categories={catsQ.data ?? []}
-                        showApproved={partial}
+                        showApproved={showApproved}
                       />
                     ))}
                   </TableBody>
@@ -345,7 +377,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                       <td className="px-3 py-1.5 text-right tabular-nums">
                         {formatINR(claim.total_amount)}
                       </td>
-                      {partial && (
+                      {showApproved && (
                         <td className="px-3 py-1.5 text-right tabular-nums">
                           {formatINR(approvedTotal)}
                         </td>
@@ -368,6 +400,54 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
               )}
             </div>
           </FastTab>
+
+          {revisions.length > 0 && (
+            <FastTab title="Revisions" summary={`${revisions.length}`}>
+              <ol className="space-y-4 text-[13px]">
+                {[...revisions].reverse().map((rv) => {
+                  const up = rv.new_total > rv.old_total;
+                  return (
+                    <li key={rv.id} className="space-y-1.5">
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="w-28 text-muted-foreground">
+                          {formatDate(rv.created_at)}
+                        </span>
+                        <span className="font-semibold tabular-nums">
+                          {formatINR(rv.old_total)} → {formatINR(rv.new_total)}
+                        </span>
+                        <span
+                          className={cn(
+                            "tabular-nums",
+                            up
+                              ? "text-emerald-700 dark:text-emerald-300"
+                              : "text-amber-800 dark:text-amber-300",
+                          )}
+                        >
+                          ({up ? "+" : "−"}
+                          {formatINR(Math.abs(rv.new_total - rv.old_total))})
+                        </span>
+                        <span className="text-muted-foreground">by {personName(rv.profiles)}</span>
+                        {rv.comment && (
+                          <span className="text-muted-foreground">— {rv.comment}</span>
+                        )}
+                      </div>
+                      <ul className="ml-28 space-y-0.5">
+                        {rv.lines.map((ln) => (
+                          <li key={ln.item_id}>
+                            <span className="font-medium">{ln.description}</span>:{" "}
+                            <span className="tabular-nums">
+                              {formatINR(ln.old)} → {formatINR(ln.new)}
+                            </span>{" "}
+                            <span className="text-muted-foreground">· {ln.reason}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  );
+                })}
+              </ol>
+            </FastTab>
+          )}
 
           <FastTab
             title="History"
@@ -396,15 +476,20 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
             <FactRow label="Status">
               <StatusBadge status={claim.status} />
             </FactRow>
-            {partial ? (
+            {showApproved ? (
               <>
                 <FactRow label="Claimed">{formatINR(claim.total_amount)}</FactRow>
+                {revisions[0] && (
+                  <FactRow label="First approved">{formatINR(revisions[0].old_total)}</FactRow>
+                )}
                 <FactRow label="Approved">{formatINR(approvedTotal)}</FactRow>
-                <FactRow label="Not approved">
-                  <span className="text-amber-800 dark:text-amber-300">
-                    {formatINR(Number(claim.total_amount) - approvedTotal)}
-                  </span>
-                </FactRow>
+                {partial && (
+                  <FactRow label="Not approved">
+                    <span className="text-amber-800 dark:text-amber-300">
+                      {formatINR(Number(claim.total_amount) - approvedTotal)}
+                    </span>
+                  </FactRow>
+                )}
               </>
             ) : (
               <FactRow label="Total">{formatINR(claim.total_amount)}</FactRow>
@@ -457,6 +542,20 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
               p.approvedTotal < p.claimedTotal
                 ? `Approved ${formatINR(p.approvedTotal)} of ${formatINR(p.claimedTotal)}`
                 : "Claim approved",
+          })
+        }
+      />
+      <ReviseDialog
+        open={dialog === "revise"}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title={`Revise ${docRef(claim)} · ${claim.title}`}
+        items={items}
+        busy={rpc.isPending}
+        onConfirm={(p) =>
+          rpc.mutate({
+            fn: "revise_claim",
+            params: { p_claim_id: id, p_changes: p.changes, p_comment: p.comment },
+            done: `Revised: approved ${formatINR(p.oldTotal)} → ${formatINR(p.newTotal)}`,
           })
         }
       />

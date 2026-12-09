@@ -81,7 +81,9 @@ export function ClaimRow({ claim }: { claim: Claim }) {
         <span className="text-[15px] font-semibold tabular-nums text-foreground">
           {formatINR(claimAmount(claim))}
         </span>
-        {isPartlyApproved(claim) ? (
+        {claim.revised_at ? (
+          <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">Revised</span>
+        ) : isPartlyApproved(claim) ? (
           <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
             Part approved
           </span>

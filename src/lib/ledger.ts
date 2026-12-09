@@ -77,10 +77,34 @@ export interface LedgerVendorPayment {
   note: string | null;
 }
 
-export type LedgerType = "approved" | "payment" | "adjustment" | "vendor";
+/**
+ * A revision of an approved claim: the approved amount of some lines changed afterwards. It posts
+ * one extra line under the claim's same document number (debit when raised, credit when lowered),
+ * with the claim's posting and submission dates; its approval date is when it was revised.
+ */
+export interface LedgerRevision {
+  id: string;
+  created_at: string;
+  actor: string;
+  claim_id: string;
+  claim_number: number | null;
+  posted_number?: number | null;
+  title: string;
+  employee_id: string;
+  employee: string;
+  old_total: number;
+  new_total: number;
+  comment: string | null;
+  expense_date?: string | null;
+  submitted_at?: string | null;
+  categories?: string[];
+}
+
+export type LedgerType = "approved" | "revision" | "payment" | "adjustment" | "vendor";
 
 export const LEDGER_TYPE_LABEL: Record<LedgerType, string> = {
   approved: "Approved",
+  revision: "Claim revision",
   payment: "Payment",
   adjustment: "Adjustment",
   vendor: "Vendor payment",
@@ -129,33 +153,70 @@ export function buildLedger(
   /** When set, an adjustment only shows the line of this user, and vendor payments are left out. */
   onlyUser?: string,
   vendorPayments: LedgerVendorPayment[] = [],
+  revisions: LedgerRevision[] = [],
 ): LedgerEntry[] {
   type Row = { at: string; seq: number; entry: Omit<LedgerEntry, "entryNo"> };
+  // The approval line keeps what was first approved: before the first revision of the claim.
+  const firstRevision = new Map<string, LedgerRevision>();
+  for (const r of [...revisions].sort((a, b) => a.created_at.localeCompare(b.created_at)))
+    if (!firstRevision.has(r.claim_id)) firstRevision.set(r.claim_id, r);
   const rows: Row[] = [
-    ...approvals.map<Row>((a) => ({
-      at: a.created_at,
-      seq: a.posted_number ?? a.claim_number ?? 0,
-      entry: {
-        date: a.expense_date || a.created_at,
-        type: "approved",
-        documentNo: a.posted_number ? postedRef(a.posted_number) : claimRef(a.claim_number),
-        claimId: a.claim_id,
-        description:
-          a.claimed !== undefined && Math.round(a.claimed * 100) > Math.round(a.amount * 100)
-            ? `${a.title} (part approved, claimed ${a.claimed.toFixed(2)})`
-            : a.title,
-        category: [...new Set(a.categories ?? [])].sort().join(", "),
-        employeeId: a.employee_id,
-        employee: a.employee,
-        postedBy: a.actor,
-        approvedBy: a.auto_approved ? "Auto approve" : a.actor,
-        submittedAt: a.submitted_at ?? null,
-        approvedAt: a.created_at,
-        reference: null,
-        debit: a.amount,
-        credit: 0,
+    ...approvals.map<Row>((raw) => {
+      const first = firstRevision.get(raw.claim_id);
+      const a = first ? { ...raw, amount: first.old_total } : raw;
+      return {
+        at: a.created_at,
+        seq: a.posted_number ?? a.claim_number ?? 0,
+        entry: {
+          date: a.expense_date || a.created_at,
+          type: "approved",
+          documentNo: a.posted_number ? postedRef(a.posted_number) : claimRef(a.claim_number),
+          claimId: a.claim_id,
+          description:
+            a.claimed !== undefined && Math.round(a.claimed * 100) > Math.round(a.amount * 100)
+              ? `${a.title} (part approved, claimed ${a.claimed.toFixed(2)})`
+              : a.title,
+          category: [...new Set(a.categories ?? [])].sort().join(", "),
+          employeeId: a.employee_id,
+          employee: a.employee,
+          postedBy: a.actor,
+          approvedBy: a.auto_approved ? "Auto approve" : a.actor,
+          submittedAt: a.submitted_at ?? null,
+          approvedAt: a.created_at,
+          reference: null,
+          debit: a.amount,
+          credit: 0,
+        },
+      };
+    }),
+    ...(onlyUser ? revisions.filter((r) => r.employee_id === onlyUser) : revisions).map<Row>(
+      (r) => {
+        const change = Math.round((r.new_total - r.old_total) * 100) / 100;
+        return {
+          at: r.created_at,
+          seq: r.posted_number ?? r.claim_number ?? 0,
+          entry: {
+            date: r.expense_date || r.created_at,
+            type: "revision",
+            documentNo: r.posted_number ? postedRef(r.posted_number) : claimRef(r.claim_number),
+            claimId: r.claim_id,
+            description:
+              `${r.title}: approved revised from ${r.old_total.toFixed(2)} to ${r.new_total.toFixed(2)}` +
+              (r.comment ? ` (${r.comment})` : ""),
+            category: [...new Set(r.categories ?? [])].sort().join(", "),
+            employeeId: r.employee_id,
+            employee: r.employee,
+            postedBy: r.actor,
+            approvedBy: r.actor,
+            submittedAt: r.submitted_at ?? null,
+            approvedAt: r.created_at,
+            reference: null,
+            debit: change > 0 ? change : 0,
+            credit: change < 0 ? -change : 0,
+          },
+        };
       },
-    })),
+    ),
     ...payments.map<Row>((p) => ({
       at: p.created_at,
       seq: p.payment_number,
