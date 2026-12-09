@@ -15,22 +15,18 @@ import {
 } from "recharts";
 
 import { Cue, EmptyState, PageHeader, RibbonAction } from "@/components/bc/page";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { downloadCsv, printPage } from "@/lib/export";
 import { useAuth } from "@/lib/auth";
-import { useEmployeePayments, useReportItems } from "@/lib/queries";
-import { STATUS_LABEL, formatINR, sumAmounts, type ClaimStatus } from "@/lib/reimbursement";
+import { buildLedger } from "@/lib/ledger";
+import {
+  useAdjustments,
+  useEmployeePayments,
+  useLedgerApprovals,
+  useReportItems,
+} from "@/lib/queries";
+import { STATUS_LABEL, formatINR, type ClaimStatus } from "@/lib/reimbursement";
 import {
   buildReport,
-  type ReportPayment,
-  type UserRow,
   type Basis,
   type RangeKey,
   type ReportFilters,
@@ -170,68 +166,6 @@ function SliceBars({
   );
 }
 
-/** Claimed, approved, paid and due or advance for each user, with the overall total underneath. */
-function UserTable({
-  rows,
-  selected,
-  onPick,
-}: {
-  rows: UserRow[];
-  selected: string | undefined;
-  onPick: (key: string) => void;
-}) {
-  if (rows.length === 0) return <EmptyState>No users in this view.</EmptyState>;
-  const add = (k: "claimed" | "approved" | "paid" | "due") =>
-    sumAmounts(rows.map((r) => ({ amount: r[k] })));
-  const dueText = (n: number) => (n < 0 ? `${formatINR(-n)} advance` : formatINR(n));
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>User</TableHead>
-          <TableHead className="text-right">Claimed</TableHead>
-          <TableHead className="text-right">Approved</TableHead>
-          <TableHead className="text-right">Paid</TableHead>
-          <TableHead className="text-right">Due / Advance</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((r) => (
-          <TableRow
-            key={r.id}
-            className="cursor-pointer"
-            data-state={selected === r.id ? "selected" : undefined}
-            onClick={() => onPick(r.id)}
-          >
-            <TableCell>{r.label}</TableCell>
-            <TableCell className="text-right tabular-nums">{formatINR(r.claimed)}</TableCell>
-            <TableCell className="text-right tabular-nums">{formatINR(r.approved)}</TableCell>
-            <TableCell className="text-right tabular-nums">{formatINR(r.paid)}</TableCell>
-            <TableCell
-              className={cn(
-                "text-right tabular-nums",
-                r.due < 0 && "text-sky-700",
-                r.due > 0 && "font-medium",
-              )}
-            >
-              {dueText(r.due)}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-      <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
-        <tr>
-          <td className="px-3 py-1.5">Total · {rows.length} users</td>
-          <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(add("claimed"))}</td>
-          <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(add("approved"))}</td>
-          <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(add("paid"))}</td>
-          <td className="px-3 py-1.5 text-right tabular-nums">{dueText(add("due"))}</td>
-        </tr>
-      </tfoot>
-    </Table>
-  );
-}
-
 function Reports() {
   const { isAdmin, loading } = useAuth();
   const q = useReportItems(isAdmin);
@@ -239,17 +173,14 @@ function Reports() {
   // All time by default: due and advance are only a true balance over the whole history.
   const [f, setF] = useState<ReportFilters>({ basis: "approved", range: "all" });
 
-  const payments = useMemo<ReportPayment[]>(
-    () =>
-      (payQ.data ?? []).map((p) => ({
-        amount: p.amount,
-        employeeId: p.employee_id,
-        employee: p.employee,
-        paidOn: p.paid_on,
-      })),
-    [payQ.data],
+  const approvalsQ = useLedgerApprovals(isAdmin);
+  const adjQ = useAdjustments(isAdmin);
+  // Reports are built from the ledger lines, the same entries the Ledger page shows.
+  const ledger = useMemo(
+    () => buildLedger(approvalsQ.data ?? [], payQ.data ?? [], adjQ.data ?? []),
+    [approvalsQ.data, payQ.data, adjQ.data],
   );
-  const report = useMemo(() => buildReport(q.data ?? [], f, payments), [q.data, f, payments]);
+  const report = useMemo(() => buildReport(q.data ?? [], f, ledger), [q.data, f, ledger]);
 
   if (loading) return null;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
@@ -422,14 +353,6 @@ function Reports() {
                 caption="by a person"
               />
             </div>
-
-            <Panel
-              title="User wise"
-              hint="Selected period · click to filter"
-              className="overflow-x-auto"
-            >
-              <UserTable rows={report.users} selected={f.employee} onPick={pick("employee")} />
-            </Panel>
 
             <div className="grid gap-4 lg:grid-cols-2">
               <Panel title="Spend by month" hint="Click a month">

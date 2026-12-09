@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 
-import type { LedgerAdjustment, LedgerPayment } from "@/lib/ledger";
+import type { LedgerAdjustment, LedgerApproval, LedgerPayment } from "@/lib/ledger";
 import type { ReportItem } from "@/lib/report";
 import { db, errMsg, personName, type Category, type Claim } from "@/lib/reimbursement";
 
@@ -161,6 +161,63 @@ interface AdjustmentRow {
   from_p: { full_name: string | null; email: string | null } | null;
   to_p: { full_name: string | null; email: string | null } | null;
   poster: { full_name: string | null; email: string | null } | null;
+}
+
+interface ApprovalRow {
+  id: string;
+  claim_id: string;
+  created_at: string;
+  profiles: { full_name: string | null; email: string | null } | null;
+  claims:
+    | (Claim & {
+        claim_items?: Array<{
+          expense_date: string;
+          expense_categories: { name: string } | null;
+        }> | null;
+      })
+    | null;
+}
+
+/** Every approval of a claim, with its expense dates and categories: the debit side of the ledger. */
+export function useLedgerApprovals(enabled: boolean) {
+  return useQuery({
+    queryKey: ["admin", "ledger"],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("claim_events")
+        .select(
+          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, posted_number, title, total_amount, user_id, auto_approved, submitted_at, claim_items(expense_date, expense_categories(name)), profiles!claims_user_id_fkey(full_name, email))",
+        )
+        .eq("to_status", "approved")
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return ((data ?? []) as unknown as ApprovalRow[])
+        .filter((r) => r.claims)
+        .map<LedgerApproval>((r) => ({
+          id: r.id,
+          created_at: r.created_at,
+          actor: personName(r.profiles),
+          claim_id: r.claim_id,
+          claim_number: r.claims!.claim_number,
+          posted_number: r.claims!.posted_number ?? null,
+          title: r.claims!.title,
+          employee_id: r.claims!.user_id,
+          employee: personName(r.claims!.profiles),
+          amount: Number(r.claims!.total_amount),
+          auto_approved: !!r.claims!.auto_approved,
+          submitted_at: r.claims!.submitted_at,
+          expense_date:
+            (r.claims!.claim_items ?? [])
+              .map((i) => i.expense_date)
+              .sort()
+              .at(-1) ?? null,
+          categories: (r.claims!.claim_items ?? []).map(
+            (i) => i.expense_categories?.name ?? "Uncategorised",
+          ),
+        }));
+    },
+  });
 }
 
 /** User to user adjustments. Admins see the organisation, a user sees their own. */

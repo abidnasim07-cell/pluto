@@ -170,3 +170,14 @@ describe("user to user adjustment", () => {
     expect(ledgerToCsv(l)).toContain("Adjustment");
   });
 });
+
+describe("ledger category", () => {
+  it("lists the categories of the claim lines and exports them", () => {
+    const l = buildLedger([appr({ categories: ["Travel", "Meals", "Travel"] })], [pay({})]);
+    expect(l[0]?.category).toBe("Meals, Travel");
+    expect(l[1]?.category).toBe("");
+    const csv = ledgerToCsv(l).split("\n");
+    expect(csv[0]).toContain("Description,Category,User");
+    expect(csv[1]).toContain('"Meals, Travel"');
+  });
+});

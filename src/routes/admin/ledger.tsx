@@ -29,7 +29,7 @@ import {
   type LedgerApproval,
   type LedgerType,
 } from "@/lib/ledger";
-import { useAdjustments, useEmployeePayments } from "@/lib/queries";
+import { useAdjustments, useEmployeePayments, useLedgerApprovals } from "@/lib/queries";
 import {
   db,
   formatDate,
@@ -46,13 +46,6 @@ export const Route = createFileRoute("/admin/ledger")({
 });
 
 type View = "all" | LedgerType;
-interface ApprovalRow {
-  id: string;
-  claim_id: string;
-  created_at: string;
-  profiles: { full_name: string | null; email: string | null } | null;
-  claims: (Claim & { claim_items?: Array<{ expense_date: string }> | null }) | null;
-}
 
 function LedgerPage() {
   const { isAdmin, loading } = useAuth();
@@ -64,41 +57,7 @@ function LedgerPage() {
 
   const payments = useEmployeePayments(isAdmin);
   const adjustments = useAdjustments(isAdmin);
-  const approvals = useQuery({
-    queryKey: ["admin", "ledger"],
-    enabled: isAdmin,
-    queryFn: async () => {
-      const { data, error } = await db
-        .from("claim_events")
-        .select(
-          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, posted_number, title, total_amount, user_id, auto_approved, submitted_at, claim_items(expense_date), profiles!claims_user_id_fkey(full_name, email))",
-        )
-        .eq("to_status", "approved")
-        .order("created_at", { ascending: true });
-      if (error) throw error;
-      return ((data ?? []) as unknown as ApprovalRow[])
-        .filter((r) => r.claims)
-        .map<LedgerApproval>((r) => ({
-          id: r.id,
-          created_at: r.created_at,
-          actor: personName(r.profiles),
-          claim_id: r.claim_id,
-          claim_number: r.claims!.claim_number,
-          posted_number: r.claims!.posted_number ?? null,
-          title: r.claims!.title,
-          employee_id: r.claims!.user_id,
-          employee: personName(r.claims!.profiles),
-          amount: Number(r.claims!.total_amount),
-          auto_approved: !!r.claims!.auto_approved,
-          submitted_at: r.claims!.submitted_at,
-          expense_date:
-            (r.claims!.claim_items ?? [])
-              .map((i) => i.expense_date)
-              .sort()
-              .at(-1) ?? null,
-        }));
-    },
-  });
+  const approvals = useLedgerApprovals(isAdmin);
   const q = {
     isLoading: approvals.isLoading || payments.isLoading || adjustments.isLoading,
   };
@@ -141,6 +100,7 @@ function LedgerPage() {
       return (
         !text ||
         e.description.toLowerCase().includes(text) ||
+        e.category.toLowerCase().includes(text) ||
         e.employee.toLowerCase().includes(text) ||
         e.documentNo.toLowerCase().includes(text) ||
         (e.reference ?? "").toLowerCase().includes(text)
@@ -235,6 +195,7 @@ function LedgerPage() {
                 <TableHead>Document no.</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Description</TableHead>
+                <TableHead>Category</TableHead>
                 <TableHead>User</TableHead>
                 <TableHead>Approved by</TableHead>
                 <TableHead>Reference</TableHead>
@@ -263,6 +224,7 @@ function LedgerPage() {
                   </TableCell>
                   <TableCell>{LEDGER_TYPE_LABEL[e.type]}</TableCell>
                   <TableCell className="max-w-64 truncate">{e.description}</TableCell>
+                  <TableCell className="max-w-48 truncate">{e.category}</TableCell>
                   <TableCell>{e.employee}</TableCell>
                   <TableCell>{e.approvedBy}</TableCell>
                   <TableCell>{e.reference ?? ""}</TableCell>
@@ -283,7 +245,7 @@ function LedgerPage() {
             </TableBody>
             <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
               <tr>
-                <td className="px-3 py-1.5" colSpan={7}>
+                <td className="px-3 py-1.5" colSpan={8}>
                   Total · {shown.length} {shown.length === 1 ? "entry" : "entries"}
                 </td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(net)}</td>

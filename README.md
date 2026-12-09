@@ -17,12 +17,12 @@ Admins and employees use separate panels. Users (employees) can never approve an
 
 ## Money: claimed, approved, paid, due
 - A payment never changes a claim. Claims stay `approved`.
-- **Reports** shows Claimed, Approved, Paid and Due/Advance overall and per user (Due = approved minus paid; negative is an advance).
+- **Reports** are built from the ledger lines (plus claim items for categories and months). They show Claimed, Approved, Paid and Due/Advance overall and per user (Due = approved minus paid; negative is an advance).
 - The ledger lists raw entries only (approvals as debits, payments as credits) with no running balance.
 
 ## Adjustments
 Admin, Adjustments page: "A paid B ₹X" for money passed between users (for example one person was reimbursed for the whole team and shares it out).
-It posts two ledger lines (payer debit, receiver credit, document ADJ-0001...), shows in each user's Payments list, and is never read by Reports. Entries cannot be edited or deleted.
+It is a real transfer: the payer's Paid goes down and the receiver's Paid goes up by the amount (company total unchanged). It posts two ledger lines (document ADJ-0001...), shows in each user's Payments list and balances, and flows into Reports. Entries cannot be edited or deleted.
 
 ## Document numbers
 - **RC** is given when a claim is first submitted online.

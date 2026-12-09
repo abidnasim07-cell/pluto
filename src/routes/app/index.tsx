@@ -6,7 +6,7 @@ import { Cue, EmptyState, PageHeader, RibbonAction, SectionTitle } from "@/compo
 import { MobileHome } from "@/components/mobile/home";
 import { useAuth } from "@/lib/auth";
 import { useIsMobile } from "@/lib/mobile";
-import { useCreateClaim, useEmployeePayments, useMyClaims } from "@/lib/queries";
+import { useAdjustments, useCreateClaim, useEmployeePayments, useMyClaims } from "@/lib/queries";
 import { formatINR, sumAmounts, type Claim, type ClaimStatus } from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/app/")({
@@ -29,6 +29,7 @@ function DesktopHome() {
   const mine = useMyClaims(userId);
   const create = useCreateClaim();
   const paymentsQ = useEmployeePayments(true);
+  const adjQ = useAdjustments(true);
 
   const myClaims = mine.data ?? [];
   const name = fullName ?? "";
@@ -37,9 +38,18 @@ function DesktopHome() {
   const submitted = totals(myClaims, "submitted");
   const approved = totals(myClaims, "approved");
   const myPayments = (paymentsQ.data ?? []).filter((p) => p.employee_id === userId);
+  // An adjustment moves money: what I paid on goes down, what I was paid goes up.
+  const myAdjustments = sumAmounts(
+    (adjQ.data ?? []).map((j) => ({
+      amount: (j.to_id === userId ? j.amount : 0) - (j.from_id === userId ? j.amount : 0),
+    })),
+  );
   const received = {
     count: myPayments.length,
-    amount: sumAmounts(myPayments.map((p) => ({ amount: p.amount }))),
+    amount: sumAmounts([
+      ...myPayments.map((p) => ({ amount: p.amount })),
+      { amount: myAdjustments },
+    ]),
   };
   const balance = sumAmounts([{ amount: approved.amount }, { amount: -received.amount }]);
   const rejected = totals(myClaims, "rejected");
