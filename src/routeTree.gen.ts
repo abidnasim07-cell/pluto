@@ -23,6 +23,7 @@ import { Route as AdminEmployeesRouteImport } from './routes/admin/employees'
 import { Route as AdminLedgerRouteImport } from './routes/admin/ledger'
 import { Route as AdminOrganisationRouteImport } from './routes/admin/organisation'
 import { Route as AdminPaymentsRouteImport } from './routes/admin/payments'
+import { Route as AdminReceiptsRouteImport } from './routes/admin/receipts'
 import { Route as AdminReportsRouteImport } from './routes/admin/reports'
 import { Route as AdminVendorPaymentsRouteImport } from './routes/admin/vendor-payments'
 import { Route as AppIndexRouteImport } from './routes/app/index'
@@ -104,6 +105,11 @@ const AdminPaymentsRoute = AdminPaymentsRouteImport.update({
   path: '/payments',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminReceiptsRoute = AdminReceiptsRouteImport.update({
+  id: '/receipts',
+  path: '/receipts',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminReportsRoute = AdminReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
@@ -169,6 +175,7 @@ export interface FileRoutesByFullPath {
   '/admin/ledger': typeof AdminLedgerRoute
   '/admin/organisation': typeof AdminOrganisationRoute
   '/admin/payments': typeof AdminPaymentsRoute
+  '/admin/receipts': typeof AdminReceiptsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/vendor-payments': typeof AdminVendorPaymentsRoute
   '/app/account': typeof AppAccountRoute
@@ -193,6 +200,7 @@ export interface FileRoutesByTo {
   '/admin/ledger': typeof AdminLedgerRoute
   '/admin/organisation': typeof AdminOrganisationRoute
   '/admin/payments': typeof AdminPaymentsRoute
+  '/admin/receipts': typeof AdminReceiptsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/vendor-payments': typeof AdminVendorPaymentsRoute
   '/app/account': typeof AppAccountRoute
@@ -220,6 +228,7 @@ export interface FileRoutesById {
   '/admin/ledger': typeof AdminLedgerRoute
   '/admin/organisation': typeof AdminOrganisationRoute
   '/admin/payments': typeof AdminPaymentsRoute
+  '/admin/receipts': typeof AdminReceiptsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/vendor-payments': typeof AdminVendorPaymentsRoute
   '/app/account': typeof AppAccountRoute
@@ -248,6 +257,7 @@ export interface FileRouteTypes {
     | '/admin/ledger'
     | '/admin/organisation'
     | '/admin/payments'
+    | '/admin/receipts'
     | '/admin/reports'
     | '/admin/vendor-payments'
     | '/app/account'
@@ -272,6 +282,7 @@ export interface FileRouteTypes {
     | '/admin/ledger'
     | '/admin/organisation'
     | '/admin/payments'
+    | '/admin/receipts'
     | '/admin/reports'
     | '/admin/vendor-payments'
     | '/app/account'
@@ -298,6 +309,7 @@ export interface FileRouteTypes {
     | '/admin/ledger'
     | '/admin/organisation'
     | '/admin/payments'
+    | '/admin/receipts'
     | '/admin/reports'
     | '/admin/vendor-payments'
     | '/app/account'
@@ -419,6 +431,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPaymentsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/receipts': {
+      id: '/admin/receipts'
+      path: '/receipts'
+      fullPath: '/admin/receipts'
+      preLoaderRoute: typeof AdminReceiptsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/reports': {
       id: '/admin/reports'
       path: '/reports'
@@ -501,6 +520,7 @@ interface AdminRouteChildren {
   AdminLedgerRoute: typeof AdminLedgerRoute
   AdminOrganisationRoute: typeof AdminOrganisationRoute
   AdminPaymentsRoute: typeof AdminPaymentsRoute
+  AdminReceiptsRoute: typeof AdminReceiptsRoute
   AdminReportsRoute: typeof AdminReportsRoute
   AdminVendorPaymentsRoute: typeof AdminVendorPaymentsRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -517,6 +537,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminLedgerRoute: AdminLedgerRoute,
   AdminOrganisationRoute: AdminOrganisationRoute,
   AdminPaymentsRoute: AdminPaymentsRoute,
+  AdminReceiptsRoute: AdminReceiptsRoute,
   AdminReportsRoute: AdminReportsRoute,
   AdminVendorPaymentsRoute: AdminVendorPaymentsRoute,
   AdminIndexRoute: AdminIndexRoute,

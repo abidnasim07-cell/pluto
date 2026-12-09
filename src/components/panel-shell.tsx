@@ -29,6 +29,7 @@ type AdminPath =
   | "/admin/adjustments"
   | "/admin/vendor-payments"
   | "/admin/reports"
+  | "/admin/receipts"
   | "/admin/employees"
   | "/admin/admins"
   | "/admin/categories"
@@ -62,6 +63,7 @@ function initials(name: string): string {
 const PAGE_RIGHT: Partial<Record<string, Right>> = {
   "/admin/ledger": "ledger_reports",
   "/admin/reports": "ledger_reports",
+  "/admin/receipts": "receipts",
   "/admin/employees": "users",
   "/admin/categories": "setup",
   "/admin/organisation": "setup",
@@ -73,6 +75,7 @@ const COMMAND_RIGHT: Partial<Record<string, Right>> = {
   "Vendor payment": "vendor_payments",
   "Ledger entries": "ledger_reports",
   Reports: "ledger_reports",
+  Receipts: "receipts",
   Users: "users",
   Categories: "setup",
   Organisation: "setup",
@@ -123,6 +126,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
       list.push(
         { path: "/admin/ledger", label: "Ledger" },
         { path: "/admin/reports", label: "Reports" },
+        { path: "/admin/receipts", label: "Receipts" },
         { path: "/admin/employees", label: "Users", setup: true },
         ...(isSuperAdmin
           ? [{ path: "/admin/admins", label: "Admins", setup: true } satisfies NavItem]
@@ -223,6 +227,12 @@ export function PanelShell({ panel }: { panel: Panel }) {
           hint: "Report",
           keywords: "report spend totals category",
           run: () => void navigate({ to: "/admin/reports" }),
+        },
+        {
+          label: "Receipts",
+          hint: "Page",
+          keywords: "receipts invoices bills print download pdf zip attachments",
+          run: () => void navigate({ to: "/admin/receipts" }),
         },
         {
           label: "Users",

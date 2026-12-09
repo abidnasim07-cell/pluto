@@ -35,14 +35,44 @@ Deno.serve(async (req) => {
   const { data: u } = await caller.auth.getUser();
   if (!u.user) return reply({ error: "Not signed in" }, 401);
 
-  let body: { action?: string; claimId?: string; itemId?: string; paths?: string[]; path?: string };
+  let body: {
+    action?: string;
+    claimId?: string;
+    itemId?: string;
+    paths?: string[];
+    path?: string;
+    items?: Array<{ id?: string; claimId?: string; path?: string }>;
+  };
   try {
     body = await req.json();
   } catch {
     return reply({ error: "Invalid request" }, 400);
   }
   const claimId = body.claimId ?? "";
-  if (body.action !== "check" && !UUID.test(claimId)) return reply({ error: "Invalid claim" }, 400);
+  if (body.action !== "check" && body.action !== "sign-urls" && !UUID.test(claimId))
+    return reply({ error: "Invalid claim" }, 400);
+
+  // Receipts module: many links at once, for an admin with the "Receipts and print" right.
+  if (body.action === "sign-urls") {
+    const items = (body.items ?? []).slice(0, 100);
+    const { data: ok } = await caller.rpc("has_right", { _user_id: u.user.id, _right: "receipts" });
+    if (ok !== true) return reply({ error: "You don't have the Receipts and print right" }, 403);
+    const canView = new Map<string, boolean>();
+    const urls: Record<string, string> = {};
+    for (const it of items) {
+      const cid = it.claimId ?? "";
+      if (!UUID.test(cid) || !UUID.test(it.id ?? "")) continue;
+      if (!canView.has(cid)) {
+        const { data, error } = await caller.rpc("can_view_claim", { _claim_id: cid });
+        canView.set(cid, !error && data === true);
+      }
+      if (!canView.get(cid)) continue;
+      const ref = parseReceiptPath(it.path ?? "");
+      if (!ref || !ref.publicId.startsWith(claimPrefix(cid))) continue;
+      urls[it.id!] = await signedDeliveryUrl(CLOUD, ref, secret);
+    }
+    return reply({ urls });
+  }
 
   const allowed = async (fn: "can_edit_claim" | "can_view_claim") => {
     const { data, error } = await caller.rpc(fn, { _claim_id: claimId });
