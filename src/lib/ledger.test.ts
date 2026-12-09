@@ -136,8 +136,8 @@ describe("ledger dates", () => {
   });
 });
 
-describe("user to user adjustment (JV)", () => {
-  const jv = {
+describe("user to user adjustment", () => {
+  const adj = {
     id: "j1",
     adjustment_number: 1,
     created_at: "2026-12-04T10:00:00Z",
@@ -151,11 +151,11 @@ describe("user to user adjustment (JV)", () => {
     note: "Team lunch share",
   };
 
-  it("debits the payer and credits the receiver as two lines of one JV", () => {
-    const l = buildLedger([], [], [jv]);
+  it("debits the payer and credits the receiver as two lines of one adjustment", () => {
+    const l = buildLedger([], [], [adj]);
     expect(l.map((e) => [e.documentNo, e.employee, e.debit, e.credit, e.type])).toEqual([
-      ["JV-0001", "Asha", 300, 0, "adjustment"],
-      ["JV-0001", "Ravi", 0, 300, "adjustment"],
+      ["ADJ-0001", "Asha", 300, 0, "adjustment"],
+      ["ADJ-0001", "Ravi", 0, 300, "adjustment"],
     ]);
     expect(l[0]?.description).toBe("Paid to Ravi: Team lunch share");
     expect(l[1]?.description).toBe("Received from Asha: Team lunch share");
@@ -164,9 +164,9 @@ describe("user to user adjustment (JV)", () => {
   });
 
   it("shows only one user's line in that user's ledger and exports the type", () => {
-    const l = buildLedger([], [], [jv], "e2");
+    const l = buildLedger([], [], [adj], "e2");
     expect(l.length).toBe(1);
     expect(l[0]).toMatchObject({ employeeId: "e2", credit: 300 });
-    expect(ledgerToCsv(l)).toContain("Adjustment (JV)");
+    expect(ledgerToCsv(l)).toContain("Adjustment");
   });
 });

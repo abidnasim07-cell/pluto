@@ -90,7 +90,6 @@ export function PanelShell({ panel }: { panel: Panel }) {
     if (isAdmin) {
       list.push(
         { path: "/admin/ledger", label: "Ledger" },
-        { path: "/admin/adjustments", label: "Adjustments" },
         { path: "/admin/reports", label: "Reports" },
         { path: "/admin/employees", label: "Users", setup: true },
         ...(isSuperAdmin
@@ -166,9 +165,9 @@ export function PanelShell({ panel }: { panel: Panel }) {
           run: () => void navigate({ to: "/admin/payments", search: { new: true } }),
         },
         {
-          label: "Adjustments (JV)",
+          label: "Adjustment",
           hint: "Page",
-          keywords: "adjustment jv journal voucher transfer user to user team",
+          keywords: "adjustment adjust transfer user to user team share",
           run: () => void navigate({ to: "/admin/adjustments" }),
         },
         {

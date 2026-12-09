@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/table";
 import { useAuth } from "@/lib/auth";
 import { downloadCsv } from "@/lib/export";
-import { jvRef } from "@/lib/ledger";
+import { adjRef } from "@/lib/ledger";
 import { useAdjustments, useOrgUsers } from "@/lib/queries";
 import { db, errMsg, formatDate, formatINR, parseAmount, personName } from "@/lib/reimbursement";
 
@@ -103,7 +103,7 @@ function Adjustments() {
 
   return (
     <>
-      <PageHeader title="Adjustments (JV)">
+      <PageHeader title="Adjustments">
         <RibbonAction icon={Plus} tone="primary" onClick={start}>
           New
         </RibbonAction>
@@ -117,7 +117,7 @@ function Adjustments() {
             downloadCsv("adjustments", [
               ["No.", "Date", "Paid by", "Paid to", "Amount (INR)", "Note", "Posted by"],
               ...rows.map((j) => [
-                jvRef(j.adjustment_number),
+                adjRef(j.adjustment_number),
                 j.adjusted_on,
                 j.from,
                 j.to,
@@ -152,7 +152,7 @@ function Adjustments() {
             <TableBody>
               {rows.map((j) => (
                 <TableRow key={j.id}>
-                  <TableCell className="font-medium">{jvRef(j.adjustment_number)}</TableCell>
+                  <TableCell className="font-medium">{adjRef(j.adjustment_number)}</TableCell>
                   <TableCell>{formatDate(j.adjusted_on)}</TableCell>
                   <TableCell>{j.from}</TableCell>
                   <TableCell>{j.to}</TableCell>
@@ -176,14 +176,14 @@ function Adjustments() {
             className="space-y-4"
           >
             <DialogHeader>
-              <DialogTitle>New adjustment (JV)</DialogTitle>
+              <DialogTitle>New adjustment</DialogTitle>
               <DialogDescription>Debits the payer, credits the receiver.</DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="jv-from">Paid by</Label>
+                <Label htmlFor="adj-from">Paid by</Label>
                 <select
-                  id="jv-from"
+                  id="adj-from"
                   className={selectClass}
                   value={from}
                   onChange={(e) => setFrom(e.target.value)}
@@ -198,9 +198,9 @@ function Adjustments() {
                 </select>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="jv-to">Paid to</Label>
+                <Label htmlFor="adj-to">Paid to</Label>
                 <select
-                  id="jv-to"
+                  id="adj-to"
                   className={selectClass}
                   value={to}
                   onChange={(e) => setTo(e.target.value)}
@@ -215,9 +215,9 @@ function Adjustments() {
                 </select>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="jv-amount">Amount (₹)</Label>
+                <Label htmlFor="adj-amount">Amount (₹)</Label>
                 <Input
-                  id="jv-amount"
+                  id="adj-amount"
                   inputMode="decimal"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
@@ -225,9 +225,9 @@ function Adjustments() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="jv-date">Date</Label>
+                <Label htmlFor="adj-date">Date</Label>
                 <Input
-                  id="jv-date"
+                  id="adj-date"
                   type="date"
                   value={on}
                   onChange={(e) => setOn(e.target.value)}
@@ -236,8 +236,8 @@ function Adjustments() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="jv-note">Note (optional)</Label>
-              <Input id="jv-note" value={note} onChange={(e) => setNote(e.target.value)} />
+              <Label htmlFor="adj-note">Note (optional)</Label>
+              <Input id="adj-note" value={note} onChange={(e) => setNote(e.target.value)} />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>
