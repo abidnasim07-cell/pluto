@@ -28,8 +28,22 @@ interface Row {
     status: ClaimStatus;
     submitted_at: string | null;
     reviewed_at: string | null;
+    approval_reversed_at: string | null;
     profiles: { full_name: string | null; email: string | null } | null;
   };
+}
+
+/**
+ * What the ledger holds as approved for one line: nothing until the claim is approved, ₹0 once
+ * its approval was reversed, else the line's approved amount (the full amount when not cut).
+ */
+export function lineApproved(
+  claim: { status: ClaimStatus; approval_reversed_at?: string | null },
+  item: { amount: number | string; approved_amount?: number | string | null },
+): number | null {
+  if (claim.status !== "approved" && claim.status !== "paid") return null;
+  if (claim.approval_reversed_at) return 0;
+  return Number(item.approved_amount ?? item.amount);
 }
 
 /** Every receipt attached to a submitted (non-draft) claim in the organisation. */
@@ -44,7 +58,7 @@ export function useReceiptLines(enabled: boolean) {
         const { data, error } = await db
           .from("claim_items")
           .select(
-            "id, claim_id, description, amount, approved_amount, expense_date, receipt_path, expense_categories(name), claims!inner(id, title, claim_number, posted_number, status, submitted_at, reviewed_at, profiles!claims_user_id_fkey(full_name, email))",
+            "id, claim_id, description, amount, approved_amount, expense_date, receipt_path, expense_categories(name), claims!inner(id, title, claim_number, posted_number, status, submitted_at, reviewed_at, approval_reversed_at, profiles!claims_user_id_fkey(full_name, email))",
           )
           .not("receipt_path", "is", null)
           .neq("claims.status", "draft")
@@ -65,7 +79,7 @@ export function useReceiptLines(enabled: boolean) {
             description: r.description,
             category: r.expense_categories?.name ?? "Uncategorised",
             amount: Number(r.amount),
-            approved: r.approved_amount === null ? null : Number(r.approved_amount),
+            approved: lineApproved(r.claims, r),
             path: r.receipt_path,
             submittedAt: r.claims.submitted_at,
             reviewedAt: r.claims.reviewed_at,
@@ -82,7 +96,14 @@ export function useReceiptLines(enabled: boolean) {
 export function claimReceiptLines(
   claim: Pick<
     Claim,
-    "id" | "title" | "claim_number" | "posted_number" | "status" | "submitted_at" | "reviewed_at"
+    | "id"
+    | "title"
+    | "claim_number"
+    | "posted_number"
+    | "status"
+    | "submitted_at"
+    | "reviewed_at"
+    | "approval_reversed_at"
   > & { profiles?: { full_name: string | null; email: string | null } | null },
   items: Array<
     Pick<
@@ -105,7 +126,7 @@ export function claimReceiptLines(
       description: i.description,
       category: i.expense_categories?.name ?? "Uncategorised",
       amount: Number(i.amount),
-      approved: i.approved_amount === null ? null : Number(i.approved_amount),
+      approved: lineApproved(claim, i),
       path: i.receipt_path!,
       submittedAt: claim.submitted_at,
       reviewedAt: claim.reviewed_at,

@@ -6,13 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { employeeBalances } from "@/lib/ledger";
 import { haptic, useClaimActions, useClaimItems } from "@/lib/mobile";
 import { useAdjustments, useEmployeePayments, useMyClaims } from "@/lib/queries";
-import {
-  claimAmount,
-  countsAsApproved,
-  formatINR,
-  sumAmounts,
-  type Claim,
-} from "@/lib/reimbursement";
+import { claimAmount, formatINR, sumAmounts, type Claim } from "@/lib/reimbursement";
 import { CutNotice } from "@/components/cut-notice";
 import { ClaimRow, EmptyNote, ListCard, Skeleton, card } from "@/components/mobile/ui";
 import { cn } from "@/lib/utils";
@@ -64,11 +58,7 @@ export function MobileHome() {
   const claims = useMemo(() => claimsQ.data ?? [], [claimsQ.data]);
 
   const stats = useMemo(() => {
-    const owed = employeeBalances(
-      claims.filter((c) => c.status === "approved" && countsAsApproved(c)),
-      paymentsQ.data ?? [],
-      adjQ.data ?? [],
-    ).get(userId ?? "");
+    const owed = employeeBalances(claims, paymentsQ.data ?? [], adjQ.data ?? []).get(userId ?? "");
     const sum = (s: Claim["status"]) =>
       sumAmounts(claims.filter((c) => c.status === s).map((c) => ({ amount: claimAmount(c) })));
     return {

@@ -110,6 +110,25 @@ export function netApproved(c: {
   return c.approval_reversed_at ? 0 : claimAmount(c);
 }
 
+/**
+ * Count and amount of approved (or paid) claims as the ledger holds them: cuts and revisions
+ * applied, approvals reversed in the ledger left out.
+ */
+export function approvedTotals(
+  claims: Array<{
+    status: ClaimStatus;
+    total_amount: number | string;
+    approved_amount?: number | string | null;
+    approval_reversed_at?: string | null;
+  }>,
+) {
+  const rows = claims.filter(countsAsApproved);
+  return {
+    count: rows.length,
+    amount: sumAmounts(rows.map((c) => ({ amount: netApproved(c) ?? 0 }))),
+  };
+}
+
 /** True when an approved claim was approved for less than claimed. */
 export function isPartlyApproved(c: {
   status: ClaimStatus;

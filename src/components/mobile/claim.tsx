@@ -19,6 +19,7 @@ import { openReceipt as openReceiptFile } from "@/lib/receipts";
 import {
   STATUS_LABEL,
   claimAmount,
+  netApproved,
   docRef,
   isPartlyApproved,
   itemApproved,
@@ -177,12 +178,14 @@ export function MobileClaim({ id }: { id: string }) {
         <section className={cn(card, "p-5 text-center")}>
           <p className="truncate text-[14px] text-muted-foreground">{claim.title}</p>
           <p className="mt-1 text-[36px] font-bold leading-tight tracking-tight tabular-nums text-foreground">
-            {formatINR(claimAmount(claim))}
+            {formatINR(netApproved(claim) ?? claimAmount(claim))}
           </p>
           <p className="text-[13px] text-muted-foreground">
-            {partial
-              ? `approved of ${formatINR(claim.total_amount)} claimed`
-              : `${items.length} ${items.length === 1 ? "expense" : "expenses"}`}
+            {claim.approval_reversed_at
+              ? `approval reversed · ${formatINR(claim.total_amount)} claimed`
+              : partial
+                ? `approved of ${formatINR(claim.total_amount)} claimed`
+                : `${items.length} ${items.length === 1 ? "expense" : "expenses"}`}
           </p>
         </section>
 
