@@ -139,6 +139,9 @@ export interface Report {
   /** Cut by approvers: claimed minus approved on approved lines (partial approval). */
   notApproved: number;
   approved: number;
+  /** Approved plus direct spend: everything the company spent. Direct spend drops out when a
+   * user is chosen, because no user is behind a vendor payment. */
+  totalSpend: number;
   /** Total payments made to users in the period (for the selected user, if one is chosen). */
   paid: number;
   /**
@@ -289,9 +292,11 @@ export function buildReport(
     }))
     .sort((a, b) => b.due - a.due || a.label.localeCompare(b.label));
 
+  const directTotal = money(direct.reduce((a, e) => a + paise(e.credit) - paise(e.debit), 0));
   return {
     rows,
     claimed: sum(rows),
+    totalSpend: money(paise(approvedTotal) + (f.employee ? 0 : paise(directTotal))),
     notApproved: money(cutItems.reduce((a, i) => a + paise(cutOf(i)), 0)),
     approved: approvedTotal,
     paid: paidTotal,
@@ -310,7 +315,7 @@ export function buildReport(
         : null,
     },
     directSpend: {
-      total: money(direct.reduce((a, e) => a + paise(e.credit) - paise(e.debit), 0)),
+      total: directTotal,
       entries: direct,
       byCategory: [...directByCat.entries()]
         .map(([key, v]) => ({ key, label: v.label, amount: money(v.p) }))

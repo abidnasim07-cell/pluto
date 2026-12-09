@@ -19,7 +19,7 @@ import { STATUS_LABEL, formatDate, formatINR, type ClaimStatus } from "@/lib/rei
 import { cutOf, spendOf, type Report, type ReportItem, type UserRow } from "@/lib/report";
 import { cn } from "@/lib/utils";
 
-export type DetailKind = "claimed" | "approved" | "cut" | "paid" | "due" | "direct";
+export type DetailKind = "claimed" | "approved" | "cut" | "paid" | "due" | "direct" | "total";
 
 const num = "text-right tabular-nums";
 const total = (xs: number[]) => Math.round(xs.reduce((a, b) => a + Math.round(b * 100), 0)) / 100;
@@ -488,6 +488,52 @@ export function ReportDetail({
         entriesCsv(report.directSpend.entries, true),
       );
     body = <EntriesTable entries={report.directSpend.entries} direct />;
+  } else if (kind === "total") {
+    title = "Total spend";
+    source = "Approved claims plus direct spend (vendor payments)";
+    summary = (
+      <div className="grid grid-cols-1 gap-3 px-4 pt-4 sm:grid-cols-3 sm:px-6">
+        <Cue className="min-w-0" label="Approved" value={formatINR(report.approved)} tone="good" />
+        <Cue
+          className="min-w-0"
+          label="Direct spend"
+          value={formatINR(report.totalSpend - report.approved)}
+        />
+        <Cue className="min-w-0" label="Total spend" value={formatINR(report.totalSpend)} />
+      </div>
+    );
+    const direct = report.totalSpend === report.approved ? [] : report.directSpend.entries;
+    csv = () => {
+      const a = d.approvedEntries
+        ? entriesCsv(d.approvedEntries, false)
+        : itemsCsv(d.approvedItems);
+      const v = entriesCsv(direct, true);
+      downloadCsv("total-spend", [
+        ["Part", ...a[0]!],
+        ...a.slice(1).map((r) => ["Approved", ...r]),
+        ...(direct.length
+          ? [["Part", ...v[0]!], ...v.slice(1).map((r) => ["Direct spend", ...r])]
+          : []),
+      ]);
+    };
+    body = (
+      <div>
+        <h3 className="border-b bg-muted/40 px-3 py-1.5 text-[13px] font-semibold">Approved</h3>
+        {d.approvedEntries ? (
+          <EntriesTable entries={d.approvedEntries} />
+        ) : (
+          <ItemsTable items={d.approvedItems} approved />
+        )}
+        {direct.length > 0 && (
+          <>
+            <h3 className="border-y bg-muted/40 px-3 py-1.5 text-[13px] font-semibold">
+              Direct spend
+            </h3>
+            <EntriesTable entries={direct} direct />
+          </>
+        )}
+      </div>
+    );
   } else if (kind === "due") {
     title = "Due and advance by user";
     source = "Approved minus paid for each user, from the ledger";

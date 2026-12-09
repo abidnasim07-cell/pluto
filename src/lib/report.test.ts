@@ -323,6 +323,11 @@ describe("report", () => {
       expect(buildReport(data, { ...f, category: "none" }, led, NOW).directSpend.total).toBe(50);
       expect(buildReport(data, { ...f, month: "2026-11" }, led, NOW).directSpend.total).toBe(1050);
       expect(buildReport(data, { ...f, employee: "e1" }, led, NOW).directSpend.total).toBe(1350);
+      // Total spend: approved plus direct spend; a user filter leaves direct spend out.
+      const all = buildReport(data, f, led, NOW);
+      expect(all.totalSpend).toBe(Math.round((all.approved + 1350) * 100) / 100);
+      const one = buildReport(data, { ...f, employee: "e1" }, led, NOW);
+      expect(one.totalSpend).toBe(one.approved);
     });
   });
 });
