@@ -227,7 +227,7 @@ function Admins() {
           setupRow
             ? {
                 id: setupRow.id,
-                name: setupRow.full_name ?? setupRow.email ?? "Admin",
+                name: setupRow.full_name || setupRow.email || "Admin",
                 isSuper: setupRow.role === "super_admin",
               }
             : null

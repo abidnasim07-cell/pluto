@@ -17,7 +17,7 @@ import { downloadCsv } from "@/lib/export";
 import { useAllClaims } from "@/lib/queries";
 import {
   STATUS_LABEL,
-  claimAmount,
+  netApproved,
   claimRef,
   docSearchText,
   personName,
@@ -87,7 +87,7 @@ function AllClaims() {
                 STATUS_LABEL[c.status],
                 c.submitted_at?.slice(0, 10) ?? "",
                 Number(c.total_amount).toFixed(2),
-                c.status === "approved" || c.status === "paid" ? claimAmount(c).toFixed(2) : "",
+                netApproved(c)?.toFixed(2) ?? "",
               ]),
             ])
           }

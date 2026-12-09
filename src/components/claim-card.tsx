@@ -82,6 +82,7 @@ import {
   type ClaimItem,
   type Panel,
 } from "@/lib/reimbursement";
+import { orgDay } from "@/lib/dates";
 
 type Dialogs = "approve" | "reject" | "revise" | null;
 
@@ -472,7 +473,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
 
           <FastTab
             title="Lines"
-            summary={`${items.length} · ${formatINR(showApproved ? approvedTotal : claim.total_amount)}`}
+            summary={`${items.length} · ${formatINR(showApproved && !approvalReversed ? approvedTotal : claim.total_amount)}`}
           >
             <div className="-m-4">
               {items.length === 0 ? (
@@ -629,13 +630,24 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
             <FactRow label="Status">
               <StatusBadge status={claim.status} />
             </FactRow>
-            {showApproved ? (
+            {showApproved || approvalReversed ? (
               <>
                 <FactRow label="Claimed">{formatINR(claim.total_amount)}</FactRow>
                 {revisions[0] && (
                   <FactRow label="First approved">{formatINR(revisions[0].old_total)}</FactRow>
                 )}
-                <FactRow label="Approved">{formatINR(approvedTotal)}</FactRow>
+                <FactRow label="Approved">
+                  {approvalReversed ? (
+                    <span>
+                      {formatINR(0)}{" "}
+                      <span className="text-xs text-muted-foreground">
+                        (was {formatINR(approvedTotal)}, reversed)
+                      </span>
+                    </span>
+                  ) : (
+                    formatINR(approvedTotal)
+                  )}
+                </FactRow>
                 {partial && (
                   <FactRow label="Not approved">
                     <span className="text-amber-800 dark:text-amber-300">
@@ -895,7 +907,7 @@ function AddItemForm({
   onAdded: () => void;
   threshold: number;
 }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = orgDay();
   const [date, setDate] = useState(today);
   const [categoryId, setCategoryId] = useState("");
   const [description, setDescription] = useState("");

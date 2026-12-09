@@ -1,4 +1,10 @@
-import { claimRef, postedRef, sumAmounts } from "@/lib/reimbursement";
+import {
+  claimRef,
+  netApproved,
+  postedRef,
+  sumAmounts,
+  type ClaimStatus,
+} from "@/lib/reimbursement";
 
 /** An approval of a claim: this is what debits the ledger. */
 export interface LedgerApproval {
@@ -363,11 +369,16 @@ export interface EmployeeBalance {
 
 /** Per employee: total of approved claims, payments made, and what is still owed. */
 export function employeeBalances(
-  /** Approved claims. The approved amount counts (less than claimed when lines were cut). */
+  /**
+   * Claims. Only approved (or paid) claims count, with their net approved amount: after cuts and
+   * revisions, nothing once the approval was reversed. Same as the ledger.
+   */
   claims: Array<{
     user_id: string;
+    status: ClaimStatus;
     total_amount: number | string;
     approved_amount?: number | string | null;
+    approval_reversed_at?: string | null;
   }>,
   payments: Array<{ employee_id: string; amount: number | string }>,
   /** An adjustment moves paid money: the payer's paid goes down, the receiver's goes up. */
@@ -379,11 +390,11 @@ export function employeeBalances(
     if (!b) out.set(id, (b = { approved: 0, paid: 0, outstanding: 0 }));
     return b;
   };
-  for (const c of claims)
-    get(c.user_id).approved = sumAmounts([
-      { amount: get(c.user_id).approved },
-      { amount: c.approved_amount ?? c.total_amount },
-    ]);
+  for (const c of claims) {
+    const net = netApproved(c);
+    if (net === null) continue;
+    get(c.user_id).approved = sumAmounts([{ amount: get(c.user_id).approved }, { amount: net }]);
+  }
   for (const p of payments)
     get(p.employee_id).paid = sumAmounts([
       { amount: get(p.employee_id).paid },

@@ -14,6 +14,7 @@ import { statusTone } from "@/lib/mobile";
 import {
   STATUS_LABEL,
   claimAmount,
+  netApproved,
   docRef,
   isPartlyApproved,
   formatDate,
@@ -79,7 +80,7 @@ export function ClaimRow({ claim }: { claim: Claim }) {
       </span>
       <span className="flex flex-col items-end gap-1">
         <span className="text-[15px] font-semibold tabular-nums text-foreground">
-          {formatINR(claimAmount(claim))}
+          {formatINR(netApproved(claim) ?? claimAmount(claim))}
         </span>
         {claim.revised_at ? (
           <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">Revised</span>

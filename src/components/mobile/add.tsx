@@ -36,13 +36,10 @@ import {
   validateReceiptFile,
 } from "@/lib/reimbursement";
 import { cn } from "@/lib/utils";
+import { orgDay } from "@/lib/dates";
 
-function isoDay(offset = 0): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offset);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+/** Today (or a day before) in India, the same "today" the database checks against. */
+const isoDay = (offset = 0) => orgDay(offset);
 
 type DayChoice = "today" | "yesterday" | "other";
 

@@ -67,6 +67,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [disabledFeatures, setDisabledFeatures] = useState<string[]>([]);
   const [deniedRights, setDeniedRights] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  // Whose profile is loaded. Until it matches the signed-in user, the app is still loading: right
+  // after sign-in the session arrives a moment before the profile, and without this the app would
+  // briefly think the person has no organisation and flash the setup screen.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -110,7 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .maybeSingle(),
       db.from("admin_rights").select("denied").eq("user_id", id).maybeSingle(),
     ]);
-    setRoles(((r.data ?? []) as Array<{ role: AppRole }>).map((x) => x.role));
+    if (r.error) throw r.error;
     // If the full read fails (for example a new column not readable yet), load the basics so a
     // signed-in person is never sent to onboarding by mistake.
     const basic = p.error
@@ -122,7 +126,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .eq("id", id)
           .maybeSingle()
       : null;
+    if (basic?.error) throw basic.error;
     const profile = (basic ? basic.data : p.data) as ProfileRow | null;
+    setRoles(((r.data ?? []) as Array<{ role: AppRole }>).map((x) => x.role));
     setOrgId(profile?.org_id ?? null);
     setOrgName(profile?.organizations?.name ?? null);
     setOrgCode(profile?.organizations?.org_code ?? null);
@@ -136,14 +142,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!userId) return;
     let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setLoading(true);
-    load(userId).finally(() => {
-      if (active) setLoading(false);
-    });
+    // A failed read (network blip, token refresh) must never look like "no organisation": keep
+    // loading and try again, waiting a little longer each time.
+    const attempt = (n: number) => {
+      load(userId).then(
+        () => {
+          if (!active) return;
+          setLoadedFor(userId);
+          setLoading(false);
+        },
+        () => {
+          if (active) timer = setTimeout(() => attempt(n + 1), Math.min(500 * 2 ** n, 10_000));
+        },
+      );
+    };
+    attempt(0);
     return () => {
       active = false;
+      if (timer) clearTimeout(timer);
     };
   }, [userId, load]);
+
+  const ready = !loading && (!userId || loadedFor === userId);
 
   const refresh = useCallback(async () => {
     if (userId) await load(userId);
@@ -160,7 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       receiptThreshold,
       autoApproveLimit,
       fullName,
-      loading,
+      loading: !ready,
       isAdmin: roles.includes("admin") || roles.includes("super_admin"),
       isSuperAdmin: roles.includes("super_admin"),
       isApprover:
@@ -184,7 +206,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       receiptThreshold,
       autoApproveLimit,
       fullName,
-      loading,
+      ready,
       disabledFeatures,
       deniedRights,
       refresh,

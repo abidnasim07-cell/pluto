@@ -31,17 +31,14 @@ import { downloadCsv } from "@/lib/export";
 import { adjRef } from "@/lib/ledger";
 import { useAdjustments, useOrgUsers } from "@/lib/queries";
 import { db, errMsg, formatDate, formatINR, parseAmount, personName } from "@/lib/reimbursement";
+import { orgDay } from "@/lib/dates";
 
 export const Route = createFileRoute("/admin/adjustments")({
   head: () => ({ meta: [{ title: "Adjustments — Pluto" }] }),
   component: Adjustments,
 });
 
-function today(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+const today = () => orgDay();
 
 const selectClass =
   "h-9 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";

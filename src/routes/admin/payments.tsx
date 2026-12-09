@@ -45,6 +45,7 @@ import {
   parseAmount,
   personName,
 } from "@/lib/reimbursement";
+import { orgDay } from "@/lib/dates";
 
 /** Positive: still owed. Negative: paid in advance. */
 const balanceText = (n: number) =>
@@ -57,11 +58,7 @@ export const Route = createFileRoute("/admin/payments")({
   component: Payments,
 });
 
-function today(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+const today = () => orgDay();
 
 function Payments() {
   const { isAdmin, loading, can, featureOn } = useAuth();
@@ -84,9 +81,8 @@ function Payments() {
   const people = useOrgUsers(isAdmin);
 
   const rows = useMemo(() => {
-    const approved = (claims.data ?? []).filter(
-      (c) => c.status === "approved" && countsAsApproved(c),
-    );
+    // Net approved, the same as the ledger: cuts, revisions and reversals included.
+    const approved = (claims.data ?? []).filter(countsAsApproved);
     const names = new Map<string, string>();
     for (const c of approved) names.set(c.user_id, personName(c.profiles));
     for (const p of payments.data ?? []) names.set(p.employee_id, p.employee);

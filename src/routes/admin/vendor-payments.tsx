@@ -32,17 +32,14 @@ import { vpRef } from "@/lib/ledger";
 import { useCategories, useVendorPayments } from "@/lib/queries";
 import { db, errMsg, formatDate, formatINR, sumAmounts } from "@/lib/reimbursement";
 import { checkVendorPayment } from "@/lib/vendor";
+import { orgDay } from "@/lib/dates";
 
 export const Route = createFileRoute("/admin/vendor-payments")({
   head: () => ({ meta: [{ title: "Vendor payments — Pluto" }] }),
   component: VendorPayments,
 });
 
-function today(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+const today = () => orgDay();
 
 const selectClass =
   "h-9 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";

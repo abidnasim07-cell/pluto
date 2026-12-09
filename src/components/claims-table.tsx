@@ -11,7 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  claimAmount,
+  netApproved,
   claimRef,
   docRef,
   formatDate,
@@ -64,7 +64,9 @@ export function ClaimsTable({
   const checkable = claims.filter((c) => (canCheck ? canCheck(c) : true));
   const allChecked = checkable.length > 0 && checkable.every((c) => checkedIds?.has(c.id));
   const someChecked = checkable.some((c) => checkedIds?.has(c.id));
-  const total = sumAmounts(claims.map((c) => ({ amount: claimAmount(c) })));
+  const claimedTotal = sumAmounts(claims.map((c) => ({ amount: c.total_amount })));
+  // Same as the Reports "Approved" figure: after cuts and revisions, nothing for a reversed approval.
+  const approvedTotal = sumAmounts(claims.map((c) => ({ amount: netApproved(c) ?? 0 })));
   return (
     <Table>
       <TableHeader>
@@ -88,7 +90,8 @@ export function ClaimsTable({
           {showEmployee && <TableHead>User</TableHead>}
           <TableHead>Description</TableHead>
           <TableHead>{dateLabel}</TableHead>
-          <TableHead className="text-right">Amount</TableHead>
+          <TableHead className="text-right">Claimed</TableHead>
+          <TableHead className="text-right">Approved</TableHead>
           <TableHead>Status</TableHead>
         </TableRow>
       </TableHeader>
@@ -136,13 +139,24 @@ export function ClaimsTable({
             )}
             <TableCell className="max-w-72 truncate">{c.title}</TableCell>
             <TableCell className="whitespace-nowrap">{formatDate(c[dateKey])}</TableCell>
+            <TableCell className="text-right tabular-nums">{formatINR(c.total_amount)}</TableCell>
             <TableCell className="text-right tabular-nums">
-              {formatINR(claimAmount(c))}
-              {isPartlyApproved(c) && (
-                <div className="text-[11px] text-muted-foreground line-through">
-                  {formatINR(c.total_amount)}
-                </div>
-              )}
+              {(() => {
+                const net = netApproved(c);
+                if (net === null) return <span className="text-muted-foreground">—</span>;
+                return (
+                  <>
+                    {formatINR(net)}
+                    {c.approval_reversed_at ? (
+                      <div className="text-[11px] text-muted-foreground">approval reversed</div>
+                    ) : net < Number(c.total_amount) ? (
+                      <div className="text-[11px] text-muted-foreground">
+                        {formatINR(Number(c.total_amount) - net)} not approved
+                      </div>
+                    ) : null}
+                  </>
+                );
+              })()}
             </TableCell>
             <TableCell>
               <span className="flex flex-wrap items-center gap-1">
@@ -165,7 +179,8 @@ export function ClaimsTable({
             <td className="px-3 py-1.5" colSpan={(showEmployee ? 4 : 3) + (selectable ? 1 : 0)}>
               Total · {claims.length} {claims.length === 1 ? "claim" : "claims"}
             </td>
-            <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(total)}</td>
+            <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(claimedTotal)}</td>
+            <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(approvedTotal)}</td>
             <td />
           </tr>
         </tfoot>

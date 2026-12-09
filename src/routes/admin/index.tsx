@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { useAllClaims, useEmployeePayments, usePendingApprovals } from "@/lib/queries";
 import {
   claimAmount,
-  countsAsApproved,
+  approvedTotals,
   formatINR,
   sumAmounts,
   type Claim,
@@ -20,10 +20,7 @@ export const Route = createFileRoute("/admin/")({
 });
 
 function totals(claims: Claim[], status: ClaimStatus) {
-  // An approval reversed in the ledger no longer counts as approved.
-  const rows = claims.filter(
-    (c) => c.status === status && (status !== "approved" || countsAsApproved(c)),
-  );
+  const rows = claims.filter((c) => c.status === status);
   return { count: rows.length, amount: sumAmounts(rows.map((c) => ({ amount: claimAmount(c) }))) };
 }
 
@@ -36,7 +33,8 @@ function Dashboard() {
 
   const claims = (all.data ?? []).filter((c) => c.status !== "draft");
   const toReview = (pending.data ?? []).filter((c) => c.user_id !== userId);
-  const approved = totals(claims, "approved");
+  // Same as the ledger: approved or paid, net of cuts, revisions and reversals.
+  const approved = approvedTotals(claims);
   const paidOut = {
     count: (payments.data ?? []).length,
     amount: sumAmounts((payments.data ?? []).map((p) => ({ amount: p.amount }))),

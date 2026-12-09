@@ -7,12 +7,13 @@ import { Cue, EmptyState, PageHeader, RibbonAction, SectionTitle } from "@/compo
 import { CueRowSkeleton, TableSkeleton } from "@/components/skeletons";
 import { MobileHome } from "@/components/mobile/home";
 import { useAuth } from "@/lib/auth";
+import { employeeBalances } from "@/lib/ledger";
 import { useIsMobile } from "@/lib/mobile";
 import { useAdjustments, useCreateClaim, useEmployeePayments, useMyClaims } from "@/lib/queries";
 import {
   claimAmount,
-  countsAsApproved,
   formatINR,
+  approvedTotals,
   sumAmounts,
   type Claim,
   type ClaimStatus,
@@ -24,10 +25,7 @@ export const Route = createFileRoute("/app/")({
 });
 
 function totals(claims: Claim[], status: ClaimStatus) {
-  // An approval reversed in the ledger no longer counts as approved.
-  const rows = claims.filter(
-    (c) => c.status === status && (status !== "approved" || countsAsApproved(c)),
-  );
+  const rows = claims.filter((c) => c.status === status);
   return { count: rows.length, amount: sumAmounts(rows.map((c) => ({ amount: claimAmount(c) }))) };
 }
 
@@ -48,7 +46,11 @@ function DesktopHome() {
 
   const draft = totals(myClaims, "draft");
   const submitted = totals(myClaims, "submitted");
-  const approved = totals(myClaims, "approved");
+  const approved = approvedTotals(myClaims);
+  // Due is worked out the same way as the ledger (and the admin Payments page).
+  const myBalance = employeeBalances(myClaims, paymentsQ.data ?? [], adjQ.data ?? []).get(
+    userId ?? "",
+  );
   const myPayments = (paymentsQ.data ?? []).filter((p) => p.employee_id === userId);
   // An adjustment moves money: what I paid on goes down, what I was paid goes up.
   const myAdjustments = sumAmounts(
@@ -63,7 +65,7 @@ function DesktopHome() {
       { amount: myAdjustments },
     ]),
   };
-  const balance = sumAmounts([{ amount: approved.amount }, { amount: -received.amount }]);
+  const balance = myBalance?.outstanding ?? 0;
   const rejected = totals(myClaims, "rejected");
   const loading = mine.isLoading || paymentsQ.isLoading || adjQ.isLoading;
 

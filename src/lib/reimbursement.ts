@@ -95,6 +95,40 @@ export function countsAsApproved(c: { status: ClaimStatus; approval_reversed_at?
   return (c.status === "approved" || c.status === "paid") && !c.approval_reversed_at;
 }
 
+/**
+ * What a claim adds to Approved, the way Reports and the ledger count it: the approved amount
+ * after cuts and revisions, and nothing once its approval was reversed. Null for claims that are
+ * not approved (awaiting, rejected, draft).
+ */
+export function netApproved(c: {
+  status: ClaimStatus;
+  total_amount: number | string;
+  approved_amount?: number | string | null;
+  approval_reversed_at?: string | null;
+}): number | null {
+  if (c.status !== "approved" && c.status !== "paid") return null;
+  return c.approval_reversed_at ? 0 : claimAmount(c);
+}
+
+/**
+ * Count and amount of approved (or paid) claims as the ledger holds them: cuts and revisions
+ * applied, approvals reversed in the ledger left out.
+ */
+export function approvedTotals(
+  claims: Array<{
+    status: ClaimStatus;
+    total_amount: number | string;
+    approved_amount?: number | string | null;
+    approval_reversed_at?: string | null;
+  }>,
+) {
+  const rows = claims.filter(countsAsApproved);
+  return {
+    count: rows.length,
+    amount: sumAmounts(rows.map((c) => ({ amount: netApproved(c) ?? 0 }))),
+  };
+}
+
 /** True when an approved claim was approved for less than claimed. */
 export function isPartlyApproved(c: {
   status: ClaimStatus;
@@ -434,11 +468,29 @@ export function parseAmount(input: string): number | null {
   return n > 0 && n < 10_000_000 ? n : null;
 }
 
+/** Plain words for database rules that can be broken from a form. */
+const FRIENDLY_DB_ERRORS: Array<[RegExp, string]> = [
+  [/expense_date_check/, "The expense date can't be in the future (dates follow India time)."],
+  [
+    /violates check constraint/,
+    "Some details aren't allowed. Check the dates and amounts and try again.",
+  ],
+  [
+    /violates (foreign key|not-null) constraint/,
+    "Something this needs is missing. Refresh and try again.",
+  ],
+  [/duplicate key value/, "This already exists."],
+];
+
 export function errMsg(e: unknown): string {
-  if (e instanceof Error) return e.message;
-  if (typeof e === "object" && e && "message" in e)
-    return String((e as { message: unknown }).message);
-  return "Something went wrong";
+  const raw =
+    e instanceof Error
+      ? e.message
+      : typeof e === "object" && e && "message" in e
+        ? String((e as { message: unknown }).message)
+        : "";
+  if (!raw) return "Something went wrong";
+  return FRIENDLY_DB_ERRORS.find(([re]) => re.test(raw))?.[1] ?? raw;
 }
 
 export const APP_NAME = "Pluto";

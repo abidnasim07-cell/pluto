@@ -77,9 +77,9 @@ describe("ledger", () => {
   it("works out what each employee is still owed", () => {
     const b = employeeBalances(
       [
-        { user_id: "u1", total_amount: 1000.1 },
-        { user_id: "u1", total_amount: "200.2" },
-        { user_id: "u2", total_amount: 50 },
+        { user_id: "u1", status: "approved", total_amount: 1000.1 },
+        { user_id: "u1", status: "approved", total_amount: "200.2" },
+        { user_id: "u2", status: "approved", total_amount: 50 },
       ],
       [{ employee_id: "u1", amount: 600 }],
     );
@@ -256,8 +256,8 @@ describe("partial approval", () => {
   it("balances count the approved amount, falling back to the claimed total", () => {
     const b = employeeBalances(
       [
-        { user_id: "u1", total_amount: 1000, approved_amount: 600 },
-        { user_id: "u1", total_amount: 200, approved_amount: null },
+        { user_id: "u1", status: "approved", total_amount: 1000, approved_amount: 600 },
+        { user_id: "u1", status: "approved", total_amount: 200, approved_amount: null },
       ],
       [{ employee_id: "u1", amount: 500 }],
     ).get("u1")!;
