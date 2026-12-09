@@ -54,6 +54,7 @@ import {
   effectiveThreshold,
   claimRef,
   docRef,
+  postedRef,
   db,
   errMsg,
   formatDate,
@@ -204,12 +205,6 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
     <>
       <PageHeader
         title={`${docRef(claim)} · ${claim.title}`}
-        subtitle={
-          (isOwner
-            ? `Your claim, created ${formatDate(claim.created_at)}`
-            : `Claim by ${personName(claim.profiles)}, created ${formatDate(claim.created_at)}`) +
-          (claim.posted_number ? ` · Posted from ${claimRef(claim.claim_number)}` : "")
-        }
         right={
           <span className="flex items-center gap-1.5">
             {approvalReversed ? (
@@ -337,17 +332,46 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
           )}
           <FastTab title="General" summary={claim.title}>
             {editable ? (
-              <ClaimDetailsForm claim={claim} onSaved={refresh} />
+              <div className="space-y-4">
+                <FieldGrid>
+                  <Field label="Claim no.">
+                    {claim.claim_number ? claimRef(claim.claim_number) : "Given on submit"}
+                  </Field>
+                  <Field label="Created">{formatDate(claim.created_at)}</Field>
+                </FieldGrid>
+                <ClaimDetailsForm claim={claim} onSaved={refresh} />
+              </div>
             ) : (
               <FieldGrid>
+                <Field label="Claim no.">
+                  <span className="font-mono text-xs">{claimRef(claim.claim_number)}</span>
+                </Field>
+                <Field label="Posted no.">
+                  {claim.posted_number ? (
+                    <span className="font-mono text-xs">{postedRef(claim.posted_number)}</span>
+                  ) : (
+                    "—"
+                  )}
+                </Field>
+                <Field label="User">{personName(claim.profiles)}</Field>
+                <Field label="Status">
+                  <StatusBadge status={claim.status} />
+                </Field>
+                <Field label="Created">{formatDate(claim.created_at)}</Field>
+                <Field label="Submitted">{formatDate(claim.submitted_at)}</Field>
+                <Field label={claim.status === "rejected" ? "Rejected" : "Reviewed"}>
+                  {claim.reviewed_at
+                    ? formatDate(claim.reviewed_at)
+                    : claim.status === "submitted"
+                      ? "Awaiting review"
+                      : "—"}
+                </Field>
+                <Field label="Approval">
+                  {claim.auto_approved ? "Automatic" : claim.reviewed_at ? "By approver" : "—"}
+                </Field>
                 <Field label="Description" wide>
                   {claim.description || "—"}
                 </Field>
-                <Field label="User">{personName(claim.profiles)}</Field>
-                <Field label="Submitted">{formatDate(claim.submitted_at)}</Field>
-                {claim.reviewed_at && (
-                  <Field label="Reviewed">{formatDate(claim.reviewed_at)}</Field>
-                )}
                 {claim.review_comment && (
                   <Field label="Reviewer comment" wide>
                     {claim.review_comment}

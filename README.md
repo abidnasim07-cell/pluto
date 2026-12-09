@@ -71,3 +71,7 @@ bun run dev      # local
 bun run test     # vitest
 bun run build
 ```
+
+## Installed app (PWA) and receipt capture
+- Launch: the manifest uses the brand yellow as background, plus maskable icons and shortcuts (New expense, My claims), so Android shows a native-looking launch screen. The app continues it with an inline animated launch screen (installed app only), which fades out as soon as sign-in is known (`BOOT_CSS` in `src/routes/__root.tsx`). Page changes cross-fade (view transitions), and pull-to-refresh is off in the installed app.
+- Receipts on phones: "Snap receipt" opens an in-app camera (`src/components/mobile/camera.tsx`) instead of the phone's camera app, because Android often kills the browser behind the camera app, which loses the photo and restarts the app. If camera permission is refused, it falls back to the phone's camera. The chosen receipt and its finished upload are kept in IndexedDB until the expense is saved (`src/lib/pending-receipt.ts`), and the typed form is kept for a day, so a restart picks up where the user left off. Uploads retry up to 3 times, and again when the phone comes back online.

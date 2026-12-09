@@ -15,6 +15,13 @@ import {
 import { useCategories } from "@/lib/queries";
 import { ensureDraftClaim } from "@/lib/expenses";
 import { prepareReceipt } from "@/lib/receipt-file";
+import {
+  clearPendingReceipt,
+  loadPendingReceipt,
+  markPendingUploaded,
+  savePendingReceipt,
+} from "@/lib/pending-receipt";
+import { ReceiptCamera, canUseInAppCamera } from "@/components/mobile/camera";
 import { useReceiptUpload } from "@/lib/use-receipt-upload";
 import { UploadBar } from "@/components/upload-bar";
 import {
@@ -39,9 +46,12 @@ function isoDay(offset = 0): string {
 
 type DayChoice = "today" | "yesterday" | "other";
 
-// Some phones reload the page while the camera app is open. What was typed is kept for the visit so
-// the person only has to retake the photo.
+// Some phones kill the app while the camera or gallery is open. What was typed is kept (for a day,
+// also across a full app restart) and the receipt is kept in IndexedDB, so nothing has to be redone.
 const DRAFT_KEY = "pluto.addDraft";
+const DRAFT_MAX_AGE = 24 * 60 * 60 * 1000;
+// After the in-app camera failed once (no permission), use the phone's camera straight away.
+const NATIVE_CAMERA_KEY = "pluto.nativeCamera";
 interface FormDraft {
   amount: string;
   categoryId: string;
@@ -51,17 +61,28 @@ interface FormDraft {
 }
 function readDraft(): Partial<FormDraft> {
   try {
-    return JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "{}") as Partial<FormDraft>;
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "{}") as Partial<FormDraft> & {
+      savedAt?: number;
+    };
+    if (!d.savedAt || Date.now() - d.savedAt > DRAFT_MAX_AGE) return {};
+    return d;
   } catch {
     return {};
   }
 }
 function writeDraft(d: FormDraft | null) {
   try {
-    if (d) sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d));
-    else sessionStorage.removeItem(DRAFT_KEY);
+    if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...d, savedAt: Date.now() }));
+    else localStorage.removeItem(DRAFT_KEY);
   } catch {
     /* storage unavailable */
+  }
+}
+function nativeCameraPreferred(): boolean {
+  try {
+    return sessionStorage.getItem(NATIVE_CAMERA_KEY) === "1";
+  } catch {
+    return false;
   }
 }
 
@@ -92,7 +113,33 @@ export function MobileAdd() {
   const [preview, setPreview] = useState<string | null>(null);
   const [compressing, setCompressing] = useState(false);
   const [saved, setSaved] = useState<Saved | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const upload = useReceiptUpload();
+  const { setOnDone, adopt, start: startUpload } = upload;
+
+  // Remember a finished upload, so a restart does not have to send the receipt again.
+  useEffect(() => {
+    setOnDone((u) => void markPendingUploaded(u));
+    return () => setOnDone(null);
+  }, [setOnDone]);
+
+  // A receipt from before the app was closed or killed comes back, with its upload.
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (!userId || resumed.current) return;
+    resumed.current = true;
+    void loadPendingReceipt().then((r) => {
+      if (!r) return;
+      const f = new File([r.blob], r.name, { type: r.type });
+      setFile(f);
+      if (r.upload) adopt(r.upload);
+      else void startUpload(f, () => ensureDraftClaim(userId));
+      toast.success("Your receipt is back. Carry on where you left off.");
+    });
+  }, [userId, adopt, startUpload]);
+
+  // Leaving the screen on purpose drops the unsaved receipt (the upload hook deletes the file).
+  useEffect(() => () => void clearPendingReceipt(), []);
 
   const restored = useRef(false);
   useEffect(() => {
@@ -155,6 +202,12 @@ export function MobileAdd() {
       return;
     }
     setFile(ready);
+    void savePendingReceipt({
+      blob: ready,
+      name: ready.name,
+      type: ready.type,
+      savedAt: Date.now(),
+    });
     // starts going up right away; saving waits until it has finished
     void upload.start(ready, () => ensureDraftClaim(userId));
   }
@@ -204,6 +257,7 @@ export function MobileAdd() {
       if (categoryId) rememberCategory(categoryId);
       upload.release();
       writeDraft(null);
+      void clearPendingReceipt();
       void qc.invalidateQueries({ queryKey: ["claims"] });
       void qc.invalidateQueries({ queryKey: ["claim-items", res.claimId] });
       void qc.invalidateQueries({ queryKey: ["claim", res.claimId] });
@@ -214,6 +268,7 @@ export function MobileAdd() {
 
   function reset() {
     writeDraft(null);
+    void clearPendingReceipt();
     setAmount("");
     setNote("");
     setFile(null);
@@ -235,6 +290,29 @@ export function MobileAdd() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-card">
+      {cameraOpen && (
+        <ReceiptCamera
+          onClose={() => setCameraOpen(false)}
+          onCapture={(f) => {
+            setCameraOpen(false);
+            void pick(f);
+          }}
+          onGallery={() => {
+            setCameraOpen(false);
+            gallery.current?.click();
+          }}
+          onFailed={(why) => {
+            setCameraOpen(false);
+            try {
+              sessionStorage.setItem(NATIVE_CAMERA_KEY, "1");
+            } catch {
+              /* storage unavailable */
+            }
+            if (why) toast.message(why);
+            camera.current?.click();
+          }}
+        />
+      )}
       <header className="flex items-center justify-between px-3 pb-1 pt-[calc(env(safe-area-inset-top)+0.75rem)]">
         <Link
           to="/app"
@@ -328,6 +406,7 @@ export function MobileAdd() {
                 onClick={() => {
                   setFile(null);
                   upload.clear();
+                  void clearPendingReceipt();
                 }}
                 className="grid size-9 place-items-center rounded-full text-muted-foreground active:bg-border"
               >
@@ -338,7 +417,10 @@ export function MobileAdd() {
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => camera.current?.click()}
+                onClick={() => {
+                  if (canUseInAppCamera() && !nativeCameraPreferred()) setCameraOpen(true);
+                  else camera.current?.click();
+                }}
                 className={cn(
                   "flex h-[72px] flex-col items-center justify-center gap-1 rounded-2xl text-[14px] font-semibold transition active:scale-[0.97]",
                   receiptNeeded

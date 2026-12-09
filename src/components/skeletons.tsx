@@ -1,7 +1,6 @@
 import { useRouterState } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 
-import { useIsMobile } from "@/lib/mobile";
 import { cn } from "@/lib/utils";
 
 /**
@@ -196,8 +195,18 @@ export function MobileScreenSkeleton() {
 /** Shown by the router while a page's code loads: the right placeholder for where it is going. */
 export function PendingPage() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const isMobile = useIsMobile();
-  if (path.startsWith("/app") && isMobile) return <MobileScreenSkeleton />;
-  if (path.startsWith("/app") || path.startsWith("/admin")) return <ListPageSkeleton />;
+  // Phone or desktop is chosen by CSS, not JS, so the server and the first client render match.
+  if (path.startsWith("/app"))
+    return (
+      <>
+        <div className="md:hidden">
+          <MobileScreenSkeleton />
+        </div>
+        <div className="hidden md:block">
+          <ListPageSkeleton />
+        </div>
+      </>
+    );
+  if (path.startsWith("/admin")) return <ListPageSkeleton />;
   return <div className="min-h-screen bg-bc-page" />;
 }

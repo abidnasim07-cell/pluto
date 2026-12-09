@@ -19,6 +19,9 @@ export function useReceiptUpload() {
   const abort = useRef<AbortController | null>(null);
   const kept = useRef<{ claimId: string; path: string } | null>(null);
   const last = useRef<{ file: Blob; getClaimId: () => Promise<string> } | null>(null);
+  const onDone = useRef<((u: { claimId: string; itemId: string; path: string }) => void) | null>(
+    null,
+  );
 
   const discard = useCallback(() => {
     abort.current?.abort();
@@ -39,18 +42,31 @@ export function useReceiptUpload() {
       try {
         const claimId = await getClaimId();
         const itemId = crypto.randomUUID();
-        const path = await uploadReceipt(claimId, itemId, file, {
-          signal: ctl.signal,
-          onProgress: (percent) => {
-            if (run.current === id) setState({ status: "uploading", percent });
-          },
-        });
+        // Mobile networks drop: try up to 3 times, waiting a little longer each time.
+        let path = "";
+        for (let attempt = 1; ; attempt++) {
+          try {
+            path = await uploadReceipt(claimId, itemId, file, {
+              signal: ctl.signal,
+              onProgress: (percent) => {
+                if (run.current === id) setState({ status: "uploading", percent });
+              },
+            });
+            break;
+          } catch (e) {
+            const aborted = e instanceof DOMException && e.name === "AbortError";
+            if (aborted || attempt >= 3 || run.current !== id) throw e;
+            await new Promise((r) => setTimeout(r, attempt * 1500));
+            if (run.current !== id) return;
+          }
+        }
         if (run.current !== id) {
           void deleteReceipts(claimId, [path]).catch(() => undefined);
           return;
         }
         kept.current = { claimId, path };
         setState({ status: "done", path, claimId, itemId });
+        onDone.current?.({ claimId, itemId, path });
       } catch (e) {
         if (run.current !== id || (e instanceof DOMException && e.name === "AbortError")) return;
         setState({ status: "error", message: errMsg(e) });
@@ -63,6 +79,33 @@ export function useReceiptUpload() {
     const l = last.current;
     if (l) void start(l.file, l.getClaimId);
   }, [start]);
+
+  /**
+   * A receipt that already went up before the app was restarted: take it over as done, so the
+   * expense can be saved without uploading again.
+   */
+  const adopt = useCallback((u: { claimId: string; itemId: string; path: string }) => {
+    run.current += 1;
+    kept.current = { claimId: u.claimId, path: u.path };
+    setState({ status: "done", ...u });
+  }, []);
+
+  /** Called once each upload finishes (used to remember it across restarts). */
+  const setOnDone = useCallback(
+    (fn: ((u: { claimId: string; itemId: string; path: string }) => void) | null) => {
+      onDone.current = fn;
+    },
+    [],
+  );
+
+  // Back online after a failed upload: try again without waiting for a tap.
+  useEffect(() => {
+    const on = () => {
+      if (stateRef.current.status === "error" && last.current) retryRef.current();
+    };
+    window.addEventListener("online", on);
+    return () => window.removeEventListener("online", on);
+  }, []);
 
   /** The receipt was removed: stop the upload and delete what already went up. */
   const clear = useCallback(() => {
@@ -89,5 +132,10 @@ export function useReceiptUpload() {
     };
   }, [discard]);
 
-  return { state, start, retry, clear, release };
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const retryRef = useRef(retry);
+  retryRef.current = retry;
+
+  return { state, start, retry, clear, release, adopt, setOnDone };
 }

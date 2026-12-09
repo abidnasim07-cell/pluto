@@ -12,7 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { AuthProvider } from "@/lib/auth";
+import { AuthProvider, useAuth } from "@/lib/auth";
 import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
@@ -107,6 +107,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", href: "/icon-192.png?v=2", type: "image/png", sizes: "192x192" },
       { rel: "shortcut icon", href: "/favicon.ico?v=2", type: "image/x-icon" },
       { rel: "manifest", href: "/manifest.webmanifest" },
+      // Start the connections the first screen needs while the app code is still loading.
+      {
+        rel: "preconnect",
+        href: "https://nophyvifnuzrdwhjegde.supabase.co",
+        crossOrigin: "anonymous",
+      },
+      { rel: "dns-prefetch", href: "https://api.cloudinary.com" },
+      { rel: "preload", href: "/icon-192.png", as: "image" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
     ],
   }),
@@ -121,8 +129,19 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
+        {/* Inline so the launch screen paints before any stylesheet or script arrives. */}
+        <style dangerouslySetInnerHTML={{ __html: BOOT_CSS }} />
       </head>
       <body>
+        <div id="boot-splash" aria-hidden="true">
+          <div className="boot-mark">
+            <img src="/icon-192.png" alt="" width={96} height={96} />
+          </div>
+          <div className="boot-name">Pluto</div>
+          <div className="boot-bar">
+            <span />
+          </div>
+        </div>
         {children}
         <Scripts />
       </body>
@@ -155,9 +174,56 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <AuthProvider>
+        <BootReady />
         <Outlet />
         <Toaster richColors position="top-right" />
       </AuthProvider>
     </QueryClientProvider>
   );
+}
+
+/**
+ * Launch screen for the installed app (standalone display only, so browser tabs never flash it).
+ * It continues Android's own launch screen (same yellow and icon), animates while the app loads,
+ * and fades out as soon as sign-in is known. A CSS fallback hides it after 8 s whatever happens.
+ */
+const BOOT_CSS = `
+#boot-splash{display:none}
+@media (display-mode: standalone){
+  #boot-splash{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:18px;background:#FDB813;color:#111;
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    transition:opacity .28s ease,visibility 0s linear .28s;
+    animation:boot-giveup 0s linear 8s forwards}
+  html[data-booted] #boot-splash{opacity:0;visibility:hidden;pointer-events:none}
+  .boot-mark{width:96px;height:96px;border-radius:28px;overflow:hidden;
+    box-shadow:0 18px 40px rgba(120,80,0,.28);animation:boot-pop .5s cubic-bezier(.2,.9,.3,1.25) both}
+  .boot-mark img{display:block;width:96px;height:96px}
+  .boot-name{font-size:22px;font-weight:800;letter-spacing:-.02em;
+    animation:boot-rise .45s .12s cubic-bezier(.2,.8,.2,1) both}
+  .boot-bar{width:72px;height:4px;border-radius:4px;background:rgba(0,0,0,.12);overflow:hidden;
+    animation:boot-rise .45s .2s both}
+  .boot-bar span{display:block;width:40%;height:100%;border-radius:4px;background:#111;
+    animation:boot-slide 1s .3s ease-in-out infinite}
+}
+@keyframes boot-pop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes boot-rise{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
+@keyframes boot-slide{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+@keyframes boot-giveup{to{opacity:0;visibility:hidden;pointer-events:none}}
+@media (prefers-reduced-motion: reduce){
+  .boot-mark,.boot-name,.boot-bar,.boot-bar span{animation:none!important}
+}
+`;
+
+/** Fades the launch screen out once sign-in is known (the first real screen can render). */
+function BootReady() {
+  const { loading } = useAuth();
+  useEffect(() => {
+    if (loading) return;
+    const id = requestAnimationFrame(() => {
+      document.documentElement.dataset["booted"] = "1";
+    });
+    return () => cancelAnimationFrame(id);
+  }, [loading]);
+  return null;
 }
