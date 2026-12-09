@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Download } from "lucide-react";
+import { Download, Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { Cue, EmptyState, FilterTabs, PageHeader, RibbonAction } from "@/components/bc/page";
@@ -300,6 +300,8 @@ export function ReportDetail({
   const [claimedView, setClaimedView] = useState<ClaimedView>("all");
   const [paidView, setPaidView] = useState<PaidView>("all");
   const [dueView, setDueView] = useState<DueView>("all");
+  // Full screen stays on for the next tile until it is switched off again.
+  const [full, setFull] = useState(false);
   // Each time a tile is opened it starts on "All".
   useEffect(() => {
     setClaimedView("all");
@@ -437,7 +439,23 @@ export function ReportDetail({
 
   return (
     <Dialog open={kind !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[88vh] w-[96vw] max-w-6xl flex-col gap-0 overflow-hidden bg-bc-page p-0 sm:rounded-md">
+      <DialogContent
+        className={cn(
+          "flex flex-col gap-0 overflow-hidden bg-bc-page p-0 transition-[width,max-height] duration-200",
+          full
+            ? "left-0 top-0 h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 sm:rounded-none"
+            : "max-h-[88vh] w-[96vw] max-w-6xl sm:rounded-md",
+        )}
+      >
+        <button
+          type="button"
+          onClick={() => setFull((v) => !v)}
+          title={full ? "Exit full screen" : "Full screen"}
+          aria-label={full ? "Exit full screen" : "Full screen"}
+          className="absolute right-11 top-4 z-10 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring"
+        >
+          {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+        </button>
         {/* Screen readers get the title and source; the page header below shows them. */}
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <DialogDescription className="sr-only">
