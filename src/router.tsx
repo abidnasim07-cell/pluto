@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { PendingPage } from "@/components/skeletons";
 import { routeTree } from "./routeTree.gen";
 
 export const getRouter = () => {
@@ -12,6 +13,12 @@ export const getRouter = () => {
     scrollRestoration: true,
     // Lets Query own freshness; set caching defaults on the QueryClient, not the router.
     defaultPreloadStaleTime: 0,
+    // Fetch a page's code when the pointer rests on its link, so the click switches at once.
+    defaultPreload: "intent",
+    // If a page's code is still on its way after a moment, hold its place with a skeleton
+    // instead of leaving the old page up or flashing a blank screen.
+    defaultPendingMs: 150,
+    defaultPendingComponent: PendingPage,
   });
 
   return router;

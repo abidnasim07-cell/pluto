@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth";
 import { MobileShell } from "@/components/mobile/shell";
+import { MobileScreenSkeleton, ShellSkeleton } from "@/components/skeletons";
 import { useIsMobile } from "@/lib/mobile";
 import { useCreateClaim } from "@/lib/queries";
 import { APP_NAME, type Panel } from "@/lib/reimbursement";
@@ -248,10 +249,10 @@ export function PanelShell({ panel }: { panel: Panel }) {
   }
 
   if (loading || !session || !orgId || isAdminPanel !== isApprover) {
-    return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
-        Loading…
-      </div>
+    return !isAdminPanel && isMobile ? (
+      <MobileScreenSkeleton />
+    ) : (
+      <ShellSkeleton dark={isAdminPanel} />
     );
   }
 

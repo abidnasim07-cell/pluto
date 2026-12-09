@@ -11,6 +11,7 @@ import {
   RibbonAction,
   TextDialog,
 } from "@/components/bc/page";
+import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import {
   Table,
   TableBody,
@@ -96,7 +97,7 @@ function Categories() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
-  if (loading) return null;
+  if (loading) return <ListPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
 
   const rows = q.data ?? [];
@@ -124,8 +125,10 @@ function Categories() {
         </RibbonAction>
       </PageHeader>
       <ListSurface>
-        {rows.length === 0 ? (
-          <EmptyState>{q.isLoading ? "Loading…" : "No categories yet."}</EmptyState>
+        {q.isLoading ? (
+          <TableSkeleton />
+        ) : rows.length === 0 ? (
+          <EmptyState>No categories yet.</EmptyState>
         ) : (
           <Table>
             <TableHeader>

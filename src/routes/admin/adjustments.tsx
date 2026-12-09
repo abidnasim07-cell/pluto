@@ -5,6 +5,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { EmptyState, ListSurface, PageHeader, RibbonAction } from "@/components/bc/page";
+import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -87,7 +88,7 @@ function Adjustments() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
-  if (loading) return null;
+  if (loading) return <ListPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
 
   const rows = list.data ?? [];
@@ -133,7 +134,7 @@ function Adjustments() {
       </PageHeader>
       <ListSurface>
         {list.isLoading ? (
-          <EmptyState>Loading…</EmptyState>
+          <TableSkeleton cols={6} />
         ) : rows.length === 0 ? (
           <EmptyState>No adjustments yet.</EmptyState>
         ) : (

@@ -13,6 +13,7 @@ import {
   RibbonAction,
   TextDialog,
 } from "@/components/bc/page";
+import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { useAuth } from "@/lib/auth";
 import { useAutoApprovedClaims, usePendingApprovals, useReviewedClaims } from "@/lib/queries";
 import { db, errMsg, formatINR, sumAmounts } from "@/lib/reimbursement";
@@ -57,7 +58,9 @@ function Approvals() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
-  if (loading) return null;
+  if (loading) return <ListPageSkeleton />;
+  const viewLoading =
+    view === "pending" ? pending.isLoading : view === "auto" ? auto.isLoading : reviewed.isLoading;
   if (!isApprover) {
     return <p className="p-6 text-sm">You do not have access to approvals.</p>;
   }
@@ -115,7 +118,9 @@ function Approvals() {
         ]}
       />
       <ListSurface>
-        {view === "pending" ? (
+        {viewLoading ? (
+          <TableSkeleton cols={6} />
+        ) : view === "pending" ? (
           waiting.length === 0 ? (
             <EmptyState>Nothing waiting.</EmptyState>
           ) : (

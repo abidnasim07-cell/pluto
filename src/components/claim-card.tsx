@@ -15,6 +15,7 @@ import {
   RibbonSeparator,
   TextDialog,
 } from "@/components/bc/page";
+import { CardPageSkeleton } from "@/components/skeletons";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -148,7 +149,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
     onError: (e) => toast.error(errMsg(e)),
   });
 
-  if (claimQ.isLoading) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
+  if (claimQ.isLoading) return <CardPageSkeleton />;
   if (!claim) {
     return (
       <div className="space-y-2 p-6 text-sm">

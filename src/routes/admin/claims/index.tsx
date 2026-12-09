@@ -10,6 +10,7 @@ import {
   PageHeader,
   RibbonAction,
 } from "@/components/bc/page";
+import { TableSkeleton } from "@/components/skeletons";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
 import { downloadCsv } from "@/lib/export";
@@ -101,7 +102,7 @@ function AllClaims() {
           />
         </div>
         {all.isLoading ? (
-          <EmptyState>Loading…</EmptyState>
+          <TableSkeleton cols={6} />
         ) : shown.length === 0 ? (
           <EmptyState>No claims match this view.</EmptyState>
         ) : (

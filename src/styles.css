@@ -151,3 +151,39 @@
     color: #000 !important;
   }
 }
+
+/* Keep the scrollbar's space reserved so switching between short and long pages does not
+   shift the whole layout sideways. */
+html {
+  scrollbar-gutter: stable;
+}
+
+@layer components {
+  /* Skeleton placeholders: a soft light sweep over a muted block (components/skeletons.tsx). */
+  .skeleton {
+    background-color: color-mix(in oklch, var(--color-foreground) 7%, var(--color-background));
+    background-image: linear-gradient(
+      90deg,
+      transparent 0,
+      color-mix(in oklch, white 70%, transparent) 50%,
+      transparent 100%
+    );
+    background-size: 200% 100%;
+    background-repeat: no-repeat;
+    animation: skeleton-shimmer 1.4s ease-in-out infinite;
+  }
+  @keyframes skeleton-shimmer {
+    from {
+      background-position: 150% 0;
+    }
+    to {
+      background-position: -50% 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton {
+      animation: none;
+      background-image: none;
+    }
+  }
+}

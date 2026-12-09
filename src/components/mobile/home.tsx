@@ -106,15 +106,23 @@ export function MobileHome() {
         <div className="mt-5 grid grid-cols-2 gap-3 text-[13px]">
           <div className="relative rounded-2xl bg-white/80 px-3 py-2.5 shadow-sm">
             <p className="text-neutral-500">Awaiting approval</p>
-            <p className="mt-0.5 text-[17px] font-semibold tabular-nums">
-              {formatINR(stats.pending)}
-            </p>
+            {loading ? (
+              <Skeleton className="mt-1 h-5 w-20 rounded-md" />
+            ) : (
+              <p className="mt-0.5 text-[17px] font-semibold tabular-nums">
+                {formatINR(stats.pending)}
+              </p>
+            )}
           </div>
           <div className="relative rounded-2xl bg-white/80 px-3 py-2.5 shadow-sm">
             <p className="text-neutral-500">Received so far</p>
-            <p className="mt-0.5 text-[17px] font-semibold tabular-nums">
-              {formatINR(stats.received)}
-            </p>
+            {loading ? (
+              <Skeleton className="mt-1 h-5 w-20 rounded-md" />
+            ) : (
+              <p className="mt-0.5 text-[17px] font-semibold tabular-nums">
+                {formatINR(stats.received)}
+              </p>
+            )}
           </div>
         </div>
       </section>
