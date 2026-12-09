@@ -57,7 +57,7 @@ function AllClaims() {
     );
   });
 
-  const statuses: ClaimStatus[] = ["submitted", "approved", "rejected", "paid"];
+  const statuses: ClaimStatus[] = ["submitted", "approved", "rejected"];
 
   return (
     <>
@@ -67,16 +67,7 @@ function AllClaims() {
           disabled={shown.length === 0}
           onClick={() =>
             downloadCsv("claims", [
-              [
-                "RC no.",
-                "PRC no.",
-                "User",
-                "Description",
-                "Status",
-                "Submitted",
-                "Amount (INR)",
-                "Paid on",
-              ],
+              ["RC no.", "PRC no.", "User", "Description", "Status", "Submitted", "Amount (INR)"],
               ...shown.map((c) => [
                 claimRef(c.claim_number),
                 c.posted_number ? postedRef(c.posted_number) : "",
@@ -85,7 +76,6 @@ function AllClaims() {
                 STATUS_LABEL[c.status],
                 c.submitted_at?.slice(0, 10) ?? "",
                 Number(c.total_amount).toFixed(2),
-                c.paid_at?.slice(0, 10) ?? "",
               ]),
             ])
           }

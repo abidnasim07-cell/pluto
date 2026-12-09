@@ -16,6 +16,26 @@ export interface ReportItem {
   reviewedAt: string | null;
 }
 
+/** A payment made to a user. Paid is counted from these, never from a claim's status. */
+export interface ReportPayment {
+  amount: number;
+  employeeId: string;
+  employee: string;
+  /** Day the money was sent, YYYY-MM-DD. */
+  paidOn: string;
+}
+
+/** One line of the user-wise table. */
+export interface UserRow {
+  id: string;
+  label: string;
+  claimed: number;
+  approved: number;
+  paid: number;
+  /** Approved minus paid. Positive: still to be paid (due). Negative: paid ahead (advance). */
+  due: number;
+}
+
 export type Basis = "approved" | "all";
 export type RangeKey = "30d" | "90d" | "fy" | "all";
 
@@ -85,7 +105,15 @@ export interface Report {
   rows: ReportItem[];
   claimed: number;
   approved: number;
+  /** Total payments made to users in the period (for the selected user, if one is chosen). */
   paid: number;
+  /**
+   * Approved minus paid: positive is due, negative is an advance. Null while a category or month
+   * filter is on, because payments cannot be split by category or month.
+   */
+  due: number | null;
+  /** Claimed, approved, paid and due for every user in the period. */
+  users: UserRow[];
   waiting: number;
   rejected: number;
   claimCount: number;
@@ -103,11 +131,16 @@ export interface Report {
  * (the Power BI style "slicers") apply to all of them except the series of the dimension being
  * clicked, so a chart keeps showing its siblings while one is selected.
  */
-export function buildReport(all: ReportItem[], f: ReportFilters, now: Date = new Date()): Report {
+export function buildReport(
+  all: ReportItem[],
+  f: ReportFilters,
+  payments: ReportPayment[] = [],
+  now: Date = new Date(),
+): Report {
   const start = rangeStart(f.range, now);
   const inScope = all.filter((i) => i.status !== "draft" && (!start || i.date >= start));
   const basisOk = (i: ReportItem) =>
-    f.basis === "all" ? i.status !== "rejected" : i.status === "approved" || i.status === "paid";
+    f.basis === "all" ? i.status !== "rejected" : i.status === "approved";
   const by = (skip: "category" | "employee" | "month" | null) => (i: ReportItem) =>
     (skip === "category" ||
       !f.category ||
@@ -121,9 +154,7 @@ export function buildReport(all: ReportItem[], f: ReportFilters, now: Date = new
 
   const claims = new Map<string, ReportItem>();
   for (const r of rows) claims.set(r.claimId, r);
-  const approvedClaims = [...claims.values()].filter(
-    (c) => c.status === "approved" || c.status === "paid",
-  );
+  const approvedClaims = [...claims.values()].filter((c) => c.status === "approved");
   const decided = [...claims.values()].filter(
     (c) => !c.autoApproved && c.reviewedAt && c.submittedAt,
   );
@@ -135,11 +166,51 @@ export function buildReport(all: ReportItem[], f: ReportFilters, now: Date = new
     inScope.filter(by(skip)).filter(basisOk);
   const top = (s: Slice[], n: number) => s.sort((a, b) => b.amount - a.amount).slice(0, n);
 
+  // Payments follow the period and the chosen user. They have no category or month.
+  const paidIn = payments.filter((p) => !start || p.paidOn >= start);
+  const paidTotal = money(
+    paidIn
+      .filter((p) => !f.employee || p.employeeId === f.employee)
+      .reduce((a, p) => a + paise(p.amount), 0),
+  );
+  const approvedTotal = sum(rows.filter((i) => i.status === "approved"));
+  const noSplit = !f.category && !f.month;
+
+  // User-wise table: every user, whatever category, month or user is picked.
+  const perUser = new Map<
+    string,
+    { label: string; claimed: number; approved: number; paid: number }
+  >();
+  const user = (id: string, label: string) => {
+    let u = perUser.get(id);
+    if (!u) perUser.set(id, (u = { label, claimed: 0, approved: 0, paid: 0 }));
+    return u;
+  };
+  // Only the period applies, so claimed, approved and paid always line up (due = approved - paid).
+  for (const i of inScope) {
+    const u = user(i.employeeId, i.employee);
+    u.claimed += paise(i.amount);
+    if (i.status === "approved") u.approved += paise(i.amount);
+  }
+  for (const p of paidIn) user(p.employeeId, p.employee).paid += paise(p.amount);
+  const users = [...perUser.entries()]
+    .map<UserRow>(([id, u]) => ({
+      id,
+      label: u.label,
+      claimed: money(u.claimed),
+      approved: money(u.approved),
+      paid: money(u.paid),
+      due: money(u.approved - u.paid),
+    }))
+    .sort((a, b) => b.due - a.due || a.label.localeCompare(b.label));
+
   return {
     rows,
     claimed: sum(rows),
-    approved: sum(rows.filter((i) => i.status === "approved" || i.status === "paid")),
-    paid: sum(rows.filter((i) => i.status === "paid")),
+    approved: approvedTotal,
+    paid: paidTotal,
+    due: noSplit ? money(paise(approvedTotal) - paise(paidTotal)) : null,
+    users,
     waiting: sum(rows.filter((i) => i.status === "submitted")),
     rejected: sum(rows.filter((i) => i.status === "rejected")),
     claimCount: claims.size,

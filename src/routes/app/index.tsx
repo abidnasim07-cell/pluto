@@ -6,7 +6,7 @@ import { Cue, EmptyState, PageHeader, RibbonAction, SectionTitle } from "@/compo
 import { MobileHome } from "@/components/mobile/home";
 import { useAuth } from "@/lib/auth";
 import { useIsMobile } from "@/lib/mobile";
-import { useCreateClaim, useMyClaims } from "@/lib/queries";
+import { useCreateClaim, useEmployeePayments, useMyClaims } from "@/lib/queries";
 import { formatINR, sumAmounts, type Claim, type ClaimStatus } from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/app/")({
@@ -28,6 +28,7 @@ function DesktopHome() {
   const { userId, fullName, orgName } = useAuth();
   const mine = useMyClaims(userId);
   const create = useCreateClaim();
+  const paymentsQ = useEmployeePayments(true);
 
   const myClaims = mine.data ?? [];
   const name = fullName ?? "";
@@ -35,7 +36,12 @@ function DesktopHome() {
   const draft = totals(myClaims, "draft");
   const submitted = totals(myClaims, "submitted");
   const approved = totals(myClaims, "approved");
-  const paid = totals(myClaims, "paid");
+  const myPayments = (paymentsQ.data ?? []).filter((p) => p.employee_id === userId);
+  const received = {
+    count: myPayments.length,
+    amount: sumAmounts(myPayments.map((p) => ({ amount: p.amount }))),
+  };
+  const balance = sumAmounts([{ amount: approved.amount }, { amount: -received.amount }]);
   const rejected = totals(myClaims, "rejected");
 
   return (
@@ -69,17 +75,22 @@ function DesktopHome() {
               onClick={() => void navigate({ to: "/app/claims" })}
             />
             <Cue
-              label="Approved, to be paid"
+              label="Approved"
               value={approved.count}
               caption={formatINR(approved.amount)}
               onClick={() => void navigate({ to: "/app/claims" })}
             />
             <Cue
-              label="Paid"
-              value={paid.count}
-              caption={formatINR(paid.amount)}
+              label="Received"
+              value={received.count}
+              caption={formatINR(received.amount)}
               tone="good"
-              onClick={() => void navigate({ to: "/app/claims" })}
+              onClick={() => void navigate({ to: "/app/payments" })}
+            />
+            <Cue
+              label={balance < 0 ? "Advance" : "Due to you"}
+              value={formatINR(Math.abs(balance))}
+              tone={balance > 0 ? "attention" : "default"}
             />
             {rejected.count > 0 && (
               <Cue

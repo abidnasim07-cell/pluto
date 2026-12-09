@@ -15,6 +15,11 @@ One role per account.
 
 Admins and employees use separate panels. Users (employees) can never approve anything.
 
+## Money: claimed, approved, paid, due
+- A payment never changes a claim. Claims stay `approved`.
+- **Reports** shows Claimed, Approved, Paid and Due/Advance overall and per user (Due = approved minus paid; negative is an advance).
+- The ledger lists raw entries only (approvals as debits, payments as credits) with no running balance.
+
 ## Document numbers
 - **RC** is given when a claim is first submitted online.
 - **PRC** is given on approval.

@@ -58,7 +58,7 @@ export function MobileHome() {
 
   const stats = useMemo(() => {
     const owed = employeeBalances(
-      claims.filter((c) => c.status === "approved" || c.status === "paid"),
+      claims.filter((c) => c.status === "approved"),
       paymentsQ.data ?? [],
     ).get(userId ?? "");
     const sum = (s: Claim["status"]) =>

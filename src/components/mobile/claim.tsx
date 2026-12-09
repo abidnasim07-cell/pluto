@@ -165,12 +165,6 @@ export function MobileClaim({ id }: { id: string }) {
             Approved automatically: within your organisation's limit.
           </div>
         )}
-        {claim.status === "paid" && (
-          <div className="rounded-2xl bg-card p-4 text-[14px] text-neutral-800 ring-1 ring-border">
-            Paid on {formatDate(claim.paid_at)}
-            {claim.payment_reference ? ` · Ref ${claim.payment_reference}` : ""}
-          </div>
-        )}
 
         <section>
           <h2 className="mb-2 px-1 text-[15px] font-bold text-foreground">Expenses</h2>

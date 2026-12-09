@@ -15,7 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 
 type View = "all" | ClaimStatus;
-const VIEWS: View[] = ["all", "draft", "submitted", "approved", "rejected", "paid"];
+const VIEWS: View[] = ["all", "draft", "submitted", "approved", "rejected"];
 
 export function MobileClaims() {
   const { userId } = useAuth();

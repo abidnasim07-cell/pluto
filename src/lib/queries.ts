@@ -63,7 +63,7 @@ export function useReviewedClaims(enabled: boolean) {
       const { data, error } = await db
         .from("claims")
         .select(WITH_CLAIMANT)
-        .in("status", ["approved", "rejected", "paid"])
+        .in("status", ["approved", "rejected"])
         .eq("auto_approved", false)
         .order("reviewed_at", { ascending: false })
         .limit(50);

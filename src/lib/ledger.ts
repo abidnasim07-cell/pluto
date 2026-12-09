@@ -59,20 +59,17 @@ export interface LedgerEntry {
   submittedAt: string | null;
   /** When the claim was approved (with time). Empty for payments. */
   approvedAt: string | null;
-  /** Running balance after this entry: debits minus credits, i.e. approved but not yet paid. */
-  balance: number;
 }
 
 export const payRef = (n: number) => `PAY-${String(n).padStart(4, "0")}`;
 
 /**
  * Amount shown to people is signed: positive for a debit (approved), negative for a credit (payment).
- * Builds the ledger the way a general ledger works: approving a claim debits the expense, paying an
- * employee credits it. Entries run oldest first (by when they were posted) and the balance is
- * cumulative, so the closing balance is what has been approved but not yet paid.
+ * Raw ledger: approving a claim is a debit, a payment to a user is a credit. Entries run oldest first
+ * (by when they were posted). There is no running balance: due and advance are worked out in Reports.
  */
 export function buildLedger(approvals: LedgerApproval[], payments: LedgerPayment[]): LedgerEntry[] {
-  type Row = { at: string; seq: number; entry: Omit<LedgerEntry, "entryNo" | "balance"> };
+  type Row = { at: string; seq: number; entry: Omit<LedgerEntry, "entryNo"> };
   const rows: Row[] = [
     ...approvals.map<Row>((a) => ({
       at: a.created_at,
@@ -116,15 +113,7 @@ export function buildLedger(approvals: LedgerApproval[], payments: LedgerPayment
     })),
   ];
   rows.sort((a, b) => a.at.localeCompare(b.at) || a.seq - b.seq);
-  let balance = 0;
-  return rows.map((r, i) => {
-    balance = sumAmounts([
-      { amount: balance },
-      { amount: r.entry.debit },
-      { amount: -r.entry.credit },
-    ]);
-    return { ...r.entry, entryNo: i + 1, balance };
-  });
+  return rows.map((r, i) => ({ ...r.entry, entryNo: i + 1 }));
 }
 
 export interface EmployeeBalance {
@@ -133,7 +122,7 @@ export interface EmployeeBalance {
   outstanding: number;
 }
 
-/** Per employee: total of approved (and already paid) claims, payments made, and what is still owed. */
+/** Per employee: total of approved claims, payments made, and what is still owed. */
 export function employeeBalances(
   claims: Array<{ user_id: string; total_amount: number | string }>,
   payments: Array<{ employee_id: string; amount: number | string }>,
@@ -174,7 +163,6 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
     "Approved By",
     "Reference",
     "Amount",
-    "Balance",
     "Posted By",
     "Submission Date",
     "Approval Date",
@@ -190,7 +178,6 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
       e.approvedBy,
       e.reference ?? "",
       (e.debit - e.credit).toFixed(2),
-      e.balance.toFixed(2),
       e.postedBy,
       e.submittedAt ?? "",
       e.approvedAt ?? "",

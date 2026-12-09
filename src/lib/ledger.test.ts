@@ -35,7 +35,7 @@ const pay = (over: Partial<LedgerPayment>): LedgerPayment => ({
 });
 
 describe("ledger", () => {
-  it("debits approvals, credits employee payments and keeps a running balance", () => {
+  it("debits approvals, credits payments, no running balance", () => {
     const l = buildLedger(
       [
         appr({}),
@@ -49,10 +49,10 @@ describe("ledger", () => {
       ],
       [pay({})],
     );
-    expect(l.map((e) => [e.documentNo, e.debit, e.credit, e.balance])).toEqual([
-      ["RC-0001", 1000.1, 0, 1000.1],
-      ["RC-0002", 200.2, 0, 1200.3],
-      ["PAY-0001", 0, 600, 600.3],
+    expect(l.map((e) => [e.documentNo, e.debit, e.credit])).toEqual([
+      ["RC-0001", 1000.1, 0],
+      ["RC-0002", 200.2, 0],
+      ["PAY-0001", 0, 600],
     ]);
     expect(l[2]).toMatchObject({ type: "payment", claimId: null, reference: "UTR1" });
     expect(l.map((e) => e.approvedBy)).toEqual(["Admin", "Admin", ""]);
@@ -85,14 +85,14 @@ describe("ledger", () => {
 
   it("exports payments as negative amounts", () => {
     const csv = ledgerToCsv(buildLedger([appr({})], [pay({})]));
-    expect(csv.split("\n")[2]).toContain("-600.00,400.10");
+    expect(csv.split("\n")[2]).toContain("-600.00");
   });
 
   it("exports csv with quoting", () => {
     const csv = ledgerToCsv(buildLedger([appr({ title: 'Lunch, "team"' })], []));
     expect(csv.split("\n")[1]).toContain('"Lunch, ""team"""');
-    expect(csv.split("\n")[0]).toContain("Amount,Balance");
-    expect(csv.split("\n")[1]).toContain("1000.10,1000.10");
+    expect(csv.split("\n")[0]).not.toContain("Balance");
+    expect(csv.split("\n")[1]).toContain("1000.10");
   });
 });
 

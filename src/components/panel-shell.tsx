@@ -166,7 +166,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
         {
           label: "Ledger entries",
           hint: "Report",
-          keywords: "ledger report gle general debit credit balance approved paid",
+          keywords: "ledger report debit credit approved paid due advance",
           run: () => void navigate({ to: "/admin/ledger" }),
         },
         {

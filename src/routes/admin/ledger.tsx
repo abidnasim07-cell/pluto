@@ -101,8 +101,7 @@ function LedgerPage() {
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [approvals.data, payments.data]);
 
-  // Choosing an employee gives that employee's own ledger. Other filters only hide rows, so the
-  // balance column always stays a true running balance.
+  // Choosing a user gives that user's own ledger; entry numbers follow that selection.
   const ledger = useMemo(
     () =>
       buildLedger(
@@ -113,7 +112,7 @@ function LedgerPage() {
   );
   const shown = useMemo(() => {
     const text = filter.trim().toLowerCase();
-    // Latest posting date on top. The balance stays the running balance in entry order.
+    // Latest posting date on top. Entry numbers stay in posting order.
     const newestFirst = [...ledger].sort(
       (a, b) => b.date.slice(0, 10).localeCompare(a.date.slice(0, 10)) || b.entryNo - a.entryNo,
     );
@@ -136,7 +135,6 @@ function LedgerPage() {
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
 
   const net = sumAmounts(shown.map((e) => ({ amount: e.debit - e.credit })));
-  const closing = ledger.at(-1)?.balance ?? 0;
   const count = (t: View) =>
     t === "all" ? ledger.length : ledger.filter((e) => e.type === t).length;
 
@@ -146,7 +144,7 @@ function LedgerPage() {
 
   return (
     <>
-      <PageHeader title="Ledger entries" subtitle={`Payable now: ${formatINR(closing)}`}>
+      <PageHeader title="Ledger entries">
         <RibbonAction icon={Download} disabled={shown.length === 0} onClick={exportCsv}>
           Export to Excel (CSV)
         </RibbonAction>
@@ -223,7 +221,6 @@ function LedgerPage() {
                 <TableHead>Approved by</TableHead>
                 <TableHead>Reference</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
-                <TableHead className="text-right">Balance</TableHead>
                 <TableHead>Submission date</TableHead>
                 <TableHead>Approval date</TableHead>
                 <TableHead className="w-16">Entry</TableHead>
@@ -256,7 +253,6 @@ function LedgerPage() {
                   >
                     {formatINR(e.debit - e.credit)}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{formatINR(e.balance)}</TableCell>
                   <TableCell className="whitespace-nowrap">
                     {formatDateTime(e.submittedAt)}
                   </TableCell>
@@ -273,7 +269,6 @@ function LedgerPage() {
                   Total · {shown.length} {shown.length === 1 ? "entry" : "entries"}
                 </td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(net)}</td>
-                <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(closing)}</td>
                 <td className="px-3 py-1.5" colSpan={3} />
               </tr>
             </tfoot>

@@ -89,9 +89,7 @@ function Payments() {
   });
 
   const rows = useMemo(() => {
-    const approved = (claims.data ?? []).filter(
-      (c) => c.status === "approved" || c.status === "paid",
-    );
+    const approved = (claims.data ?? []).filter((c) => c.status === "approved");
     const names = new Map<string, string>();
     for (const c of approved) names.set(c.user_id, personName(c.profiles));
     for (const p of payments.data ?? []) names.set(p.employee_id, p.employee);
