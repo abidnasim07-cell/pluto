@@ -2,7 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 
-import type { LedgerAdjustment, LedgerApproval, LedgerPayment } from "@/lib/ledger";
+import type {
+  LedgerAdjustment,
+  LedgerApproval,
+  LedgerPayment,
+  LedgerVendorPayment,
+} from "@/lib/ledger";
 import type { ReportItem } from "@/lib/report";
 import { db, docRef, errMsg, personName, type Category, type Claim } from "@/lib/reimbursement";
 
@@ -187,7 +192,7 @@ export function useLedgerApprovals(enabled: boolean) {
       const { data, error } = await db
         .from("claim_events")
         .select(
-          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, posted_number, title, total_amount, user_id, auto_approved, submitted_at, claim_items(expense_date, expense_categories(name)), profiles!claims_user_id_fkey(full_name, email))",
+          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, posted_number, title, total_amount, approved_amount, user_id, auto_approved, submitted_at, claim_items(expense_date, expense_categories(name)), profiles!claims_user_id_fkey(full_name, email))",
         )
         .eq("to_status", "approved")
         .order("created_at", { ascending: true });
@@ -204,7 +209,9 @@ export function useLedgerApprovals(enabled: boolean) {
           title: r.claims!.title,
           employee_id: r.claims!.user_id,
           employee: personName(r.claims!.profiles),
-          amount: Number(r.claims!.total_amount),
+          // The ledger posts what was approved (less than claimed when lines were cut).
+          amount: Number(r.claims!.approved_amount ?? r.claims!.total_amount),
+          claimed: Number(r.claims!.total_amount),
           auto_approved: !!r.claims!.auto_approved,
           submitted_at: r.claims!.submitted_at,
           expense_date:
@@ -244,6 +251,50 @@ export function useAdjustments(enabled: boolean) {
         to_id: r.to_user,
         to: personName(r.to_p),
         amount: Number(r.amount),
+        note: r.note,
+      }));
+    },
+  });
+}
+
+interface VendorPaymentRow {
+  id: string;
+  payment_number: number;
+  payee: string;
+  paid_on: string;
+  amount: number;
+  category_id: string | null;
+  reference: string | null;
+  note: string | null;
+  created_at: string;
+  expense_categories: { name: string } | null;
+  poster: { full_name: string | null; email: string | null } | null;
+}
+
+/** Payments made straight to vendors. Admins only (the table is admin-only in the database). */
+export function useVendorPayments(enabled: boolean) {
+  return useQuery({
+    queryKey: ["vendor-payments"],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("vendor_payments")
+        .select(
+          "id, payment_number, payee, paid_on, amount, category_id, reference, note, created_at, expense_categories(name), poster:profiles!vendor_payments_created_by_fkey(full_name, email)",
+        )
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return ((data ?? []) as unknown as VendorPaymentRow[]).map<LedgerVendorPayment>((r) => ({
+        id: r.id,
+        payment_number: r.payment_number,
+        created_at: r.created_at,
+        paid_on: r.paid_on,
+        actor: personName(r.poster),
+        payee: r.payee,
+        amount: Number(r.amount),
+        category_id: r.category_id,
+        category: r.expense_categories?.name ?? null,
+        reference: r.reference,
         note: r.note,
       }));
     },
@@ -291,6 +342,8 @@ export function useAutoApprovedClaims(enabled: boolean) {
 
 interface ReportRow {
   amount: number;
+  approved_amount: number | null;
+  cut_reason: string | null;
   description: string;
   expense_date: string;
   category_id: string | null;
@@ -320,7 +373,7 @@ export function useReportItems(enabled: boolean) {
         const { data, error } = await db
           .from("claim_items")
           .select(
-            "amount, description, expense_date, category_id, expense_categories(name), claims!inner(id, claim_number, posted_number, status, user_id, auto_approved, submitted_at, reviewed_at, profiles!claims_user_id_fkey(full_name, email))",
+            "amount, approved_amount, cut_reason, description, expense_date, category_id, expense_categories(name), claims!inner(id, claim_number, posted_number, status, user_id, auto_approved, submitted_at, reviewed_at, profiles!claims_user_id_fkey(full_name, email))",
           )
           .neq("claims.status", "draft")
           .order("expense_date", { ascending: true })
@@ -341,6 +394,11 @@ export function useReportItems(enabled: boolean) {
             submittedAt: r.claims.submitted_at,
             reviewedAt: r.claims.reviewed_at,
             documentNo: docRef(r.claims),
+            approvedAmount:
+              r.claims.status === "approved"
+                ? Number(r.approved_amount ?? r.amount)
+                : Number(r.amount),
+            cutReason: r.cut_reason,
             description: r.description,
           });
         }

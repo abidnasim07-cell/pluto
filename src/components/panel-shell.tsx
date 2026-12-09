@@ -26,6 +26,7 @@ type AdminPath =
   | "/admin/payments"
   | "/admin/ledger"
   | "/admin/adjustments"
+  | "/admin/vendor-payments"
   | "/admin/reports"
   | "/admin/employees"
   | "/admin/admins"
@@ -169,6 +170,12 @@ export function PanelShell({ panel }: { panel: Panel }) {
           hint: "Page",
           keywords: "adjustment adjust transfer user to user team share",
           run: () => void navigate({ to: "/admin/adjustments" }),
+        },
+        {
+          label: "Vendor payment",
+          hint: "Page",
+          keywords: "vendor supplier payee direct spend bill invoice office pay",
+          run: () => void navigate({ to: "/admin/vendor-payments" }),
         },
         {
           label: "Ledger entries",

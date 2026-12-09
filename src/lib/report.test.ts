@@ -5,8 +5,9 @@ import {
   type LedgerAdjustment,
   type LedgerApproval,
   type LedgerPayment,
+  type LedgerVendorPayment,
 } from "@/lib/ledger";
-import { buildReport, monthLabel, rangeStart, type ReportItem } from "@/lib/report";
+import { buildReport, cutOf, monthLabel, rangeStart, spendOf, type ReportItem } from "@/lib/report";
 
 const base = {
   categoryId: "food",
@@ -33,6 +34,7 @@ function ledgerOf(
   items: ReportItem[],
   payments: LedgerPayment[] = [],
   adjustments: LedgerAdjustment[] = [],
+  vendors: LedgerVendorPayment[] = [],
 ) {
   const byClaim = new Map<string, ReportItem[]>();
   for (const i of items.filter((x) => x.status === "approved"))
@@ -46,11 +48,13 @@ function ledgerOf(
     title: claimId,
     employee_id: rows[0]!.employeeId,
     employee: rows[0]!.employee,
-    amount: rows.reduce((a, r) => a + r.amount, 0),
+    // the ledger posts what was approved (less than claimed when lines were cut)
+    amount: rows.reduce((a, r) => a + (r.approvedAmount ?? r.amount), 0),
+    claimed: rows.reduce((a, r) => a + r.amount, 0),
     expense_date: rows[0]!.date,
     categories: rows.map((r) => r.category),
   }));
-  return buildLedger(approvals, payments, adjustments);
+  return buildLedger(approvals, payments, adjustments, undefined, vendors);
 }
 const pay = (n: number, id: string, name: string, amount: number, on: string): LedgerPayment => ({
   id: `p${n}`,
@@ -242,5 +246,147 @@ describe("report", () => {
     const r = buildReport(data, { basis: "approved", range: "all" }, led, NOW);
     expect(r.detail.due!.map((u) => [u.id, u.due])).toEqual([["e2", 210.5]]);
     expect(r.detail.paid.filter((e) => e.type === "adjustment")).toHaveLength(2);
+  });
+  describe("vendor payments (direct spend)", () => {
+    const vp = (
+      n: number,
+      amount: number,
+      cat: string | null,
+      on: string,
+    ): LedgerVendorPayment => ({
+      id: `v${n}`,
+      payment_number: n,
+      created_at: `${on}T10:00:00Z`,
+      paid_on: on,
+      actor: "Admin",
+      payee: `Vendor ${n}`,
+      amount,
+      category_id: cat,
+      category: cat === "food" ? "Food" : cat === "travel" ? "Travel" : null,
+      reference: null,
+      note: null,
+    });
+    const payments = [pay(1, "e1", "Asha", 100, "2026-11-10")];
+    const vendors = [
+      vp(1, 1000, "food", "2026-11-20"),
+      vp(2, 300, "travel", "2026-10-05"),
+      vp(3, 50, null, "2026-11-21"),
+    ];
+
+    it("leaves every user number and headline untouched", () => {
+      const without = buildReport(
+        data,
+        { basis: "approved", range: "all" },
+        ledgerOf(data, payments),
+        NOW,
+      );
+      const withVp = buildReport(
+        data,
+        { basis: "approved", range: "all" },
+        ledgerOf(data, payments, [], vendors),
+        NOW,
+      );
+      for (const k of ["claimed", "approved", "paid", "due", "waiting", "claimCount"] as const)
+        expect(withVp[k]).toEqual(without[k]);
+      expect(withVp.users).toEqual(without.users);
+      expect(withVp.detail.paid).toHaveLength(without.detail.paid.length);
+      expect(withVp.detail.due).toEqual(without.detail.due);
+      expect(without.directSpend).toEqual({ total: 0, entries: [], byCategory: [] });
+    });
+
+    it("totals direct spend by category, newest first", () => {
+      const r = buildReport(
+        data,
+        { basis: "approved", range: "all" },
+        ledgerOf(data, payments, [], vendors),
+        NOW,
+      );
+      expect(r.directSpend.total).toBe(1350);
+      expect(r.directSpend.byCategory).toEqual([
+        { key: "food", label: "Food", amount: 1000 },
+        { key: "travel", label: "Travel", amount: 300 },
+        { key: "none", label: "Uncategorised", amount: 50 },
+      ]);
+      expect(r.directSpend.entries.map((e) => e.documentNo)).toEqual([
+        "VP-0003",
+        "VP-0001",
+        "VP-0002",
+      ]);
+    });
+
+    it("follows the period, category and month filters but not the user filter", () => {
+      const led = ledgerOf(data, payments, [], vendors);
+      const f = { basis: "approved" as const, range: "all" as const };
+      expect(buildReport(data, { ...f, range: "30d" }, led, NOW).directSpend.total).toBe(1050);
+      expect(buildReport(data, { ...f, category: "travel" }, led, NOW).directSpend.total).toBe(300);
+      expect(buildReport(data, { ...f, category: "none" }, led, NOW).directSpend.total).toBe(50);
+      expect(buildReport(data, { ...f, month: "2026-11" }, led, NOW).directSpend.total).toBe(1050);
+      expect(buildReport(data, { ...f, employee: "e1" }, led, NOW).directSpend.total).toBe(1350);
+    });
+  });
+});
+
+describe("partial approval in reports", () => {
+  const data = [
+    // c1: 500 claimed, 300 approved (one line cut from 400 to 200)
+    item({ claimId: "c1", amount: 400, approvedAmount: 200, cutReason: "Hotel cap" }),
+    item({ claimId: "c1", amount: 100, approvedAmount: 100 }),
+    // c2: approved in full
+    item({ claimId: "c2", amount: 250, approvedAmount: 250, category: "Travel", categoryId: "t" }),
+    // c3: line cut to 0
+    item({
+      claimId: "c3",
+      amount: 80,
+      approvedAmount: 0,
+      cutReason: "Personal",
+      employeeId: "e2",
+      employee: "Ravi",
+    }),
+    item({ claimId: "c3", amount: 20, approvedAmount: 20, employeeId: "e2", employee: "Ravi" }),
+    // waiting: no approved amount yet, counts as claimed only
+    item({ claimId: "c4", amount: 70, status: "submitted" }),
+  ];
+  const f = { basis: "approved" as const, range: "all" as const };
+
+  it("spendOf and cutOf follow the approved amount", () => {
+    expect(spendOf(data[0]!)).toBe(200);
+    expect(cutOf(data[0]!)).toBe(200);
+    expect(cutOf(data[1]!)).toBe(0);
+    expect(spendOf(data[5]!)).toBe(70);
+    expect(cutOf(data[5]!)).toBe(0);
+    // older lines with no approved amount count in full
+    expect(spendOf(item({ amount: 90 }))).toBe(90);
+  });
+
+  it("claimed keeps the claimed amount, approved and due use the approved amount", () => {
+    const r = buildReport(data, f, ledgerOf(data), NOW);
+    expect(r.claimed).toBe(920);
+    expect(r.approved).toBe(570);
+    expect(r.notApproved).toBe(280);
+    expect(r.due).toBe(570);
+    expect(r.waiting).toBe(70);
+    const asha = r.users.find((u) => u.id === "e1")!;
+    expect(asha.claimed).toBe(820); // all of her lines, waiting included
+    expect(asha.approved).toBe(550);
+    const ravi = r.users.find((u) => u.id === "e2")!;
+    expect(ravi.claimed).toBe(100);
+    expect(ravi.approved).toBe(20);
+    expect(ravi.due).toBe(20);
+  });
+
+  it("lists the cut lines with their reasons", () => {
+    const r = buildReport(data, f, ledgerOf(data), NOW);
+    expect(r.detail.cut.map((i) => i.cutReason).sort()).toEqual(["Hotel cap", "Personal"]);
+  });
+
+  it("charts approved spend, not claimed, when split by category", () => {
+    const r = buildReport(data, { ...f, category: "food" }, ledgerOf(data), NOW);
+    expect(r.approved).toBe(320);
+    expect(r.byCategory.find((s) => s.key === "food")?.amount).toBe(320);
+  });
+
+  it("shows nothing not approved when nothing was cut", () => {
+    const full = [item({ amount: 100, approvedAmount: 100 })];
+    expect(buildReport(full, f, ledgerOf(full), NOW).notApproved).toBe(0);
   });
 });

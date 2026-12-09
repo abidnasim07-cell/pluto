@@ -6,7 +6,8 @@ import { useAuth } from "@/lib/auth";
 import { employeeBalances } from "@/lib/ledger";
 import { haptic, useClaimActions, useClaimItems } from "@/lib/mobile";
 import { useAdjustments, useEmployeePayments, useMyClaims } from "@/lib/queries";
-import { formatINR, sumAmounts, type Claim } from "@/lib/reimbursement";
+import { claimAmount, formatINR, sumAmounts, type Claim } from "@/lib/reimbursement";
+import { CutNotice } from "@/components/cut-notice";
 import { ClaimRow, EmptyNote, ListCard, Skeleton, card } from "@/components/mobile/ui";
 import { cn } from "@/lib/utils";
 
@@ -63,7 +64,7 @@ export function MobileHome() {
       adjQ.data ?? [],
     ).get(userId ?? "");
     const sum = (s: Claim["status"]) =>
-      sumAmounts(claims.filter((c) => c.status === s).map((c) => ({ amount: c.total_amount })));
+      sumAmounts(claims.filter((c) => c.status === s).map((c) => ({ amount: claimAmount(c) })));
     return {
       toReceive: owed?.outstanding ?? 0,
       pending: sum("submitted"),
@@ -126,6 +127,8 @@ export function MobileHome() {
           </div>
         </div>
       </section>
+
+      {!loading && <CutNotice claims={claims} mobile />}
 
       {draft && <DraftBanner draft={draft} />}
 

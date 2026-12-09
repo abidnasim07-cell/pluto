@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildCuts,
   categoryCap,
+  claimAmount,
+  isPartlyApproved,
+  itemApproved,
+  recentlyCut,
   checkSubmittable,
   effectiveThreshold,
   claimRef,
@@ -147,5 +152,99 @@ describe("document numbers", () => {
     expect(docRef({ claim_number: 12, posted_number: null })).toBe("RC-0012");
     expect(docSearchText({ claim_number: 7, posted_number: 3 })).toContain("rc-0007");
     expect(docSearchText({ claim_number: 7, posted_number: 3 })).toContain("prc-0003");
+  });
+});
+
+describe("partial approval", () => {
+  const lines = [
+    { id: "a", amount: 400 },
+    { id: "b", amount: 100.5 },
+  ];
+
+  it("approves in full when nothing is edited", () => {
+    const r = buildCuts(lines, {});
+    expect(r).toEqual({ ok: true, cuts: [], approvedTotal: 500.5, claimedTotal: 500.5 });
+  });
+
+  it("sends a cut with its reason and totals in paise", () => {
+    const r = buildCuts(lines, { a: { approved: "₹ 1,50.25", reason: " Hotel cap " } });
+    expect(r).toEqual({
+      ok: true,
+      cuts: [{ item_id: "a", approved_amount: 150.25, reason: "Hotel cap" }],
+      approvedTotal: 250.75,
+      claimedTotal: 500.5,
+    });
+  });
+
+  it("treats the claimed amount typed back in as approved in full", () => {
+    const r = buildCuts(lines, { b: { approved: "100.50", reason: "" } });
+    expect(r.ok && r.cuts).toEqual([]);
+  });
+
+  it("allows ₹0 on a line", () => {
+    const r = buildCuts(lines, { a: { approved: "0", reason: "Personal" } });
+    expect(r.ok && r.approvedTotal).toBe(100.5);
+  });
+
+  it("rejects bad input", () => {
+    expect(buildCuts(lines, { a: { approved: "abc", reason: "x" } })).toMatchObject({
+      ok: false,
+      itemId: "a",
+      error: "Enter a valid approved amount",
+    });
+    expect(buildCuts(lines, { a: { approved: "-5", reason: "x" } })).toMatchObject({ ok: false });
+    expect(buildCuts(lines, { a: { approved: "1.234", reason: "x" } })).toMatchObject({
+      ok: false,
+    });
+    expect(buildCuts(lines, { a: { approved: "401", reason: "x" } })).toMatchObject({
+      ok: false,
+      error: "Approved amount cannot be more than claimed",
+    });
+    expect(buildCuts(lines, { a: { approved: "10", reason: "  " } })).toMatchObject({
+      ok: false,
+      itemId: "a",
+      error: "Give a reason for every line approved for less than claimed",
+    });
+  });
+
+  it("asks for a rejection when every line is cut to zero", () => {
+    const r = buildCuts(lines, {
+      a: { approved: "0", reason: "x" },
+      b: { approved: "0", reason: "y" },
+    });
+    expect(r).toEqual({ ok: false, error: "Nothing is left to approve: reject the claim instead" });
+  });
+
+  it("claim amount and part approved flag", () => {
+    const c = { status: "approved" as const, total_amount: 500, approved_amount: 300 };
+    expect(claimAmount(c)).toBe(300);
+    expect(isPartlyApproved(c)).toBe(true);
+    expect(isPartlyApproved({ ...c, approved_amount: 500 })).toBe(false);
+    expect(claimAmount({ ...c, approved_amount: null })).toBe(500);
+    expect(claimAmount({ ...c, status: "submitted" })).toBe(500);
+    expect(isPartlyApproved({ ...c, status: "rejected" })).toBe(false);
+    expect(itemApproved({ amount: 80, approved_amount: 0 })).toBe(0);
+    expect(itemApproved({ amount: 80 })).toBe(80);
+  });
+
+  it("recently cut claims, newest first, within 30 days", () => {
+    const now = new Date("2026-12-09T10:00:00Z");
+    const c = (id: string, reviewed: string, approved: number) => ({
+      id,
+      status: "approved" as const,
+      total_amount: 100,
+      approved_amount: approved,
+      reviewed_at: reviewed,
+    });
+    const out = recentlyCut(
+      [
+        c("old", "2026-10-01T10:00:00Z", 50),
+        c("full", "2026-12-08T10:00:00Z", 100),
+        c("a", "2026-12-01T10:00:00Z", 50),
+        c("b", "2026-12-08T10:00:00Z", 10),
+      ],
+      now,
+    );
+    expect(out.map((x) => x.id)).toEqual(["b", "a"]);
   });
 });

@@ -5,7 +5,13 @@ import { Cue, EmptyState, PageHeader, SectionTitle } from "@/components/bc/page"
 import { CueRowSkeleton, TableSkeleton } from "@/components/skeletons";
 import { useAuth } from "@/lib/auth";
 import { useAllClaims, useEmployeePayments, usePendingApprovals } from "@/lib/queries";
-import { formatINR, sumAmounts, type Claim, type ClaimStatus } from "@/lib/reimbursement";
+import {
+  claimAmount,
+  formatINR,
+  sumAmounts,
+  type Claim,
+  type ClaimStatus,
+} from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/admin/")({
   head: () => ({ meta: [{ title: "Dashboard — Pluto" }] }),
@@ -14,7 +20,7 @@ export const Route = createFileRoute("/admin/")({
 
 function totals(claims: Claim[], status: ClaimStatus) {
   const rows = claims.filter((c) => c.status === status);
-  return { count: rows.length, amount: sumAmounts(rows.map((c) => ({ amount: c.total_amount }))) };
+  return { count: rows.length, amount: sumAmounts(rows.map((c) => ({ amount: claimAmount(c) }))) };
 }
 
 function Dashboard() {
@@ -47,7 +53,7 @@ function Dashboard() {
               <Cue
                 label="Claims to review"
                 value={toReview.length}
-                caption={formatINR(sumAmounts(toReview.map((c) => ({ amount: c.total_amount }))))}
+                caption={formatINR(sumAmounts(toReview.map((c) => ({ amount: claimAmount(c) }))))}
                 tone={toReview.length > 0 ? "attention" : "default"}
                 onClick={() => void navigate({ to: "/admin/approvals" })}
               />
@@ -84,7 +90,7 @@ function Dashboard() {
               <Cue
                 label="All submitted claims"
                 value={claims.length}
-                caption={formatINR(sumAmounts(claims.map((c) => ({ amount: c.total_amount }))))}
+                caption={formatINR(sumAmounts(claims.map((c) => ({ amount: claimAmount(c) }))))}
                 onClick={() => void navigate({ to: "/admin/claims" })}
               />
             </div>

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Check, Send, Trash2, Undo2, X } from "lucide-react";
+import { Check, Scissors, Send, Trash2, Undo2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -15,8 +15,9 @@ import {
   RibbonSeparator,
   TextDialog,
 } from "@/components/bc/page";
+import { ApproveDialog } from "@/components/approve-dialog";
 import { CardPageSkeleton } from "@/components/skeletons";
-import { StatusBadge } from "@/components/status-badge";
+import { PartBadge, StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,6 +38,7 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth";
+import { cn } from "@/lib/utils";
 import { useCategories } from "@/lib/queries";
 import { deleteReceipts, openReceipt as openReceiptFile } from "@/lib/receipts";
 import { prepareReceipt } from "@/lib/receipt-file";
@@ -45,6 +47,9 @@ import { UploadBar } from "@/components/upload-bar";
 import {
   categoryCap,
   checkSubmittable,
+  claimAmount,
+  isPartlyApproved,
+  itemApproved,
   effectiveThreshold,
   claimRef,
   docRef,
@@ -175,6 +180,11 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
     needsReceipt(Number(i.amount), effectiveThreshold(i.category_id, catsQ.data, receiptThreshold));
   const receiptsNeeded = items.filter(needsOne).length;
   const receiptsAttached = items.filter((i) => needsOne(i) && i.receipt_path).length;
+  const partial = isPartlyApproved(claim);
+  const approvedTotal = claimAmount(claim);
+  const cutLines = items.filter(
+    (i) => i.approved_amount != null && Number(i.approved_amount) < Number(i.amount),
+  );
 
   return (
     <>
@@ -186,7 +196,12 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
             : `Claim by ${personName(claim.profiles)}, created ${formatDate(claim.created_at)}`) +
           (claim.posted_number ? ` · Posted from ${claimRef(claim.claim_number)}` : "")
         }
-        right={<StatusBadge status={claim.status} />}
+        right={
+          <span className="flex items-center gap-1.5">
+            {partial && <PartBadge />}
+            <StatusBadge status={claim.status} />
+          </span>
+        }
       >
         {editable && (
           <>
@@ -250,6 +265,21 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
 
       <div className="grid items-start gap-4 p-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-4">
+          {partial && (
+            <div className="flex gap-3 border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+              <Scissors className="mt-0.5 size-4 shrink-0" />
+              <div className="space-y-0.5">
+                <p className="font-semibold">
+                  Part approved: {formatINR(approvedTotal)} of {formatINR(claim.total_amount)}
+                </p>
+                <p>
+                  {formatINR(Number(claim.total_amount) - approvedTotal)} was not approved on{" "}
+                  {cutLines.length} {cutLines.length === 1 ? "line" : "lines"}. The reason is shown
+                  on each line below. Only the approved amount is posted to the ledger.
+                </p>
+              </div>
+            </div>
+          )}
           <FastTab title="General" summary={claim.title}>
             {editable ? (
               <ClaimDetailsForm claim={claim} onSaved={refresh} />
@@ -272,7 +302,10 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
             )}
           </FastTab>
 
-          <FastTab title="Lines" summary={`${items.length} · ${formatINR(claim.total_amount)}`}>
+          <FastTab
+            title="Lines"
+            summary={`${items.length} · ${formatINR(partial ? approvedTotal : claim.total_amount)}`}
+          >
             <div className="-m-4">
               {items.length === 0 ? (
                 <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">
@@ -286,7 +319,8 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                       <TableHead>Category</TableHead>
                       <TableHead>Description</TableHead>
                       <TableHead>Receipt</TableHead>
-                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead className="text-right">{partial ? "Claimed" : "Amount"}</TableHead>
+                      {partial && <TableHead className="text-right">Approved</TableHead>}
                       {editable && <TableHead className="w-10" />}
                     </TableRow>
                   </TableHeader>
@@ -299,6 +333,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                         onChanged={refresh}
                         threshold={receiptThreshold}
                         categories={catsQ.data ?? []}
+                        showApproved={partial}
                       />
                     ))}
                   </TableBody>
@@ -310,6 +345,11 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                       <td className="px-3 py-1.5 text-right tabular-nums">
                         {formatINR(claim.total_amount)}
                       </td>
+                      {partial && (
+                        <td className="px-3 py-1.5 text-right tabular-nums">
+                          {formatINR(approvedTotal)}
+                        </td>
+                      )}
                       {editable && <td />}
                     </tr>
                   </tfoot>
@@ -356,7 +396,19 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
             <FactRow label="Status">
               <StatusBadge status={claim.status} />
             </FactRow>
-            <FactRow label="Total">{formatINR(claim.total_amount)}</FactRow>
+            {partial ? (
+              <>
+                <FactRow label="Claimed">{formatINR(claim.total_amount)}</FactRow>
+                <FactRow label="Approved">{formatINR(approvedTotal)}</FactRow>
+                <FactRow label="Not approved">
+                  <span className="text-amber-800 dark:text-amber-300">
+                    {formatINR(Number(claim.total_amount) - approvedTotal)}
+                  </span>
+                </FactRow>
+              </>
+            ) : (
+              <FactRow label="Total">{formatINR(claim.total_amount)}</FactRow>
+            )}
             <FactRow label="Lines">{items.length}</FactRow>
             <FactRow label="Receipts">
               {receiptsNeeded === 0
@@ -386,19 +438,25 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
         </div>
       </div>
 
-      <TextDialog
+      <ApproveDialog
         open={dialog === "approve"}
         onOpenChange={(o) => !o && setDialog(null)}
-        title={`Approve ${claimRef(claim.claim_number)}`}
-        description={`${formatINR(claim.total_amount)} will be added to the ledger as an expense.`}
-        label="Comment (optional)"
-        confirmLabel="Approve"
+        title={`Approve ${claimRef(claim.claim_number)} · ${claim.title}`}
+        items={items}
         busy={rpc.isPending}
-        onConfirm={(comment) =>
+        onConfirm={(p) =>
           rpc.mutate({
-            fn: "review_claim",
-            params: { p_claim_id: id, p_decision: "approved", p_comment: comment || null },
-            done: "Claim approved",
+            fn: "review_claim_lines",
+            params: {
+              p_claim_id: id,
+              p_decision: "approved",
+              p_comment: p.comment,
+              p_cuts: p.cuts.length ? p.cuts : null,
+            },
+            done:
+              p.approvedTotal < p.claimedTotal
+                ? `Approved ${formatINR(p.approvedTotal)} of ${formatINR(p.claimedTotal)}`
+                : "Claim approved",
           })
         }
       />
@@ -484,12 +542,14 @@ function ItemRow({
   onChanged,
   threshold,
   categories,
+  showApproved,
 }: {
   item: ClaimItem;
   editable: boolean;
   onChanged: () => void;
   threshold: number;
   categories: Category[];
+  showApproved?: boolean;
 }) {
   const remove = useMutation({
     mutationFn: async () => {
@@ -514,7 +574,14 @@ function ItemRow({
     <TableRow>
       <TableCell className="whitespace-nowrap">{formatDate(item.expense_date)}</TableCell>
       <TableCell>{item.expense_categories?.name ?? "—"}</TableCell>
-      <TableCell>{item.description}</TableCell>
+      <TableCell>
+        {item.description}
+        {showApproved && item.cut_reason && (
+          <span className="mt-0.5 block text-[12px] text-amber-800 dark:text-amber-300">
+            Cut: {item.cut_reason}
+          </span>
+        )}
+      </TableCell>
       <TableCell>
         {item.receipt_path ? (
           <button
@@ -533,6 +600,17 @@ function ItemRow({
         )}
       </TableCell>
       <TableCell className="text-right tabular-nums">{formatINR(item.amount)}</TableCell>
+      {showApproved && (
+        <TableCell
+          className={cn(
+            "text-right tabular-nums",
+            itemApproved(item) < Number(item.amount) &&
+              "font-medium text-amber-800 dark:text-amber-300",
+          )}
+        >
+          {formatINR(itemApproved(item))}
+        </TableCell>
+      )}
       {editable && (
         <TableCell>
           <Button

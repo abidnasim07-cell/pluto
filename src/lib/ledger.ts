@@ -12,7 +12,10 @@ export interface LedgerApproval {
   title: string;
   employee_id: string;
   employee: string;
+  /** Approved amount: what the ledger posts. */
   amount: number;
+  /** Claimed amount, when known. More than amount when some lines were cut. */
+  claimed?: number;
   /** True when the system approved the claim because it was within the organisation limit. */
   auto_approved?: boolean;
   /** Expense date of the claim (latest of its items): this is the posting date. */
@@ -54,12 +57,33 @@ export interface LedgerAdjustment {
   note: string | null;
 }
 
-export type LedgerType = "approved" | "payment" | "adjustment";
+/**
+ * A payment the office made straight to a vendor (not to a user, not against a claim).
+ * It is money going out, so it is a credit like a payment, but it belongs to no user: it never
+ * changes anyone's claimed, approved, paid or due. Reports show it as Direct spend.
+ */
+export interface LedgerVendorPayment {
+  id: string;
+  payment_number: number;
+  created_at: string;
+  /** Date the money was sent (YYYY-MM-DD). */
+  paid_on: string;
+  actor: string;
+  payee: string;
+  amount: number;
+  category_id: string | null;
+  category: string | null;
+  reference: string | null;
+  note: string | null;
+}
+
+export type LedgerType = "approved" | "payment" | "adjustment" | "vendor";
 
 export const LEDGER_TYPE_LABEL: Record<LedgerType, string> = {
   approved: "Approved",
   payment: "Payment",
   adjustment: "Adjustment",
+  vendor: "Vendor payment",
 };
 
 export interface LedgerEntry {
@@ -73,6 +97,8 @@ export interface LedgerEntry {
   description: string;
   /** Categories of the claim's expense lines, joined with ", ". Empty for payments and adjustments. */
   category: string;
+  /** Category id of a vendor payment, so reports can filter it. Absent for other lines. */
+  categoryId?: string | null;
   employeeId: string;
   employee: string;
   postedBy: string;
@@ -89,6 +115,7 @@ export interface LedgerEntry {
 
 export const payRef = (n: number) => `PAY-${String(n).padStart(4, "0")}`;
 export const adjRef = (n: number) => `ADJ-${String(n).padStart(4, "0")}`;
+export const vpRef = (n: number) => `VP-${String(n).padStart(4, "0")}`;
 
 /**
  * Amount shown to people is signed: positive for a debit (approved), negative for a credit (payment).
@@ -99,8 +126,9 @@ export function buildLedger(
   approvals: LedgerApproval[],
   payments: LedgerPayment[],
   adjustments: LedgerAdjustment[] = [],
-  /** When set, an adjustment only shows the line of this user. */
+  /** When set, an adjustment only shows the line of this user, and vendor payments are left out. */
   onlyUser?: string,
+  vendorPayments: LedgerVendorPayment[] = [],
 ): LedgerEntry[] {
   type Row = { at: string; seq: number; entry: Omit<LedgerEntry, "entryNo"> };
   const rows: Row[] = [
@@ -112,7 +140,10 @@ export function buildLedger(
         type: "approved",
         documentNo: a.posted_number ? postedRef(a.posted_number) : claimRef(a.claim_number),
         claimId: a.claim_id,
-        description: a.title,
+        description:
+          a.claimed !== undefined && Math.round(a.claimed * 100) > Math.round(a.amount * 100)
+            ? `${a.title} (part approved, claimed ${a.claimed.toFixed(2)})`
+            : a.title,
         category: [...new Set(a.categories ?? [])].sort().join(", "),
         employeeId: a.employee_id,
         employee: a.employee,
@@ -173,6 +204,29 @@ export function buildLedger(
       });
       return [line("from"), line("to")].filter((r) => !onlyUser || r.entry.employeeId === onlyUser);
     }),
+    // Vendor payments belong to no user, so a single user's ledger never shows them.
+    ...(onlyUser ? [] : vendorPayments).map<Row>((v) => ({
+      at: v.created_at,
+      seq: v.payment_number,
+      entry: {
+        date: v.paid_on,
+        type: "vendor",
+        documentNo: vpRef(v.payment_number),
+        claimId: null,
+        description: `Paid to ${v.payee}` + (v.note ? `: ${v.note}` : ""),
+        category: v.category ?? "Uncategorised",
+        categoryId: v.category_id,
+        employeeId: "",
+        employee: "",
+        postedBy: v.actor,
+        approvedBy: "",
+        submittedAt: null,
+        approvedAt: null,
+        reference: v.reference,
+        debit: 0,
+        credit: v.amount,
+      },
+    })),
   ];
   rows.sort((a, b) => a.at.localeCompare(b.at) || a.seq - b.seq);
   return rows.map((r, i) => ({ ...r.entry, entryNo: i + 1 }));
@@ -186,7 +240,12 @@ export interface EmployeeBalance {
 
 /** Per employee: total of approved claims, payments made, and what is still owed. */
 export function employeeBalances(
-  claims: Array<{ user_id: string; total_amount: number | string }>,
+  /** Approved claims. The approved amount counts (less than claimed when lines were cut). */
+  claims: Array<{
+    user_id: string;
+    total_amount: number | string;
+    approved_amount?: number | string | null;
+  }>,
   payments: Array<{ employee_id: string; amount: number | string }>,
   /** An adjustment moves paid money: the payer's paid goes down, the receiver's goes up. */
   adjustments: Array<{ from_id: string; to_id: string; amount: number | string }> = [],
@@ -200,7 +259,7 @@ export function employeeBalances(
   for (const c of claims)
     get(c.user_id).approved = sumAmounts([
       { amount: get(c.user_id).approved },
-      { amount: c.total_amount },
+      { amount: c.approved_amount ?? c.total_amount },
     ]);
   for (const p of payments)
     get(p.employee_id).paid = sumAmounts([

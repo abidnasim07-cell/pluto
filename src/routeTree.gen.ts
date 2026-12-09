@@ -24,6 +24,7 @@ import { Route as AdminLedgerRouteImport } from './routes/admin/ledger'
 import { Route as AdminOrganisationRouteImport } from './routes/admin/organisation'
 import { Route as AdminPaymentsRouteImport } from './routes/admin/payments'
 import { Route as AdminReportsRouteImport } from './routes/admin/reports'
+import { Route as AdminVendorPaymentsRouteImport } from './routes/admin/vendor-payments'
 import { Route as AppIndexRouteImport } from './routes/app/index'
 import { Route as AppAccountRouteImport } from './routes/app/account'
 import { Route as AppNewRouteImport } from './routes/app/new'
@@ -108,6 +109,11 @@ const AdminReportsRoute = AdminReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminVendorPaymentsRoute = AdminVendorPaymentsRouteImport.update({
+  id: '/vendor-payments',
+  path: '/vendor-payments',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -164,6 +170,7 @@ export interface FileRoutesByFullPath {
   '/admin/organisation': typeof AdminOrganisationRoute
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reports': typeof AdminReportsRoute
+  '/admin/vendor-payments': typeof AdminVendorPaymentsRoute
   '/app/account': typeof AppAccountRoute
   '/app/new': typeof AppNewRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -187,6 +194,7 @@ export interface FileRoutesByTo {
   '/admin/organisation': typeof AdminOrganisationRoute
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reports': typeof AdminReportsRoute
+  '/admin/vendor-payments': typeof AdminVendorPaymentsRoute
   '/app/account': typeof AppAccountRoute
   '/app/new': typeof AppNewRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -213,6 +221,7 @@ export interface FileRoutesById {
   '/admin/organisation': typeof AdminOrganisationRoute
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reports': typeof AdminReportsRoute
+  '/admin/vendor-payments': typeof AdminVendorPaymentsRoute
   '/app/account': typeof AppAccountRoute
   '/app/new': typeof AppNewRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -240,6 +249,7 @@ export interface FileRouteTypes {
     | '/admin/organisation'
     | '/admin/payments'
     | '/admin/reports'
+    | '/admin/vendor-payments'
     | '/app/account'
     | '/app/new'
     | '/app/payments'
@@ -263,6 +273,7 @@ export interface FileRouteTypes {
     | '/admin/organisation'
     | '/admin/payments'
     | '/admin/reports'
+    | '/admin/vendor-payments'
     | '/app/account'
     | '/app/new'
     | '/app/payments'
@@ -288,6 +299,7 @@ export interface FileRouteTypes {
     | '/admin/organisation'
     | '/admin/payments'
     | '/admin/reports'
+    | '/admin/vendor-payments'
     | '/app/account'
     | '/app/new'
     | '/app/payments'
@@ -414,6 +426,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminReportsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/vendor-payments': {
+      id: '/admin/vendor-payments'
+      path: '/vendor-payments'
+      fullPath: '/admin/vendor-payments'
+      preLoaderRoute: typeof AdminVendorPaymentsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/app/': {
       id: '/app/'
       path: '/'
@@ -483,6 +502,7 @@ interface AdminRouteChildren {
   AdminOrganisationRoute: typeof AdminOrganisationRoute
   AdminPaymentsRoute: typeof AdminPaymentsRoute
   AdminReportsRoute: typeof AdminReportsRoute
+  AdminVendorPaymentsRoute: typeof AdminVendorPaymentsRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminClaimsIdRoute: typeof AdminClaimsIdRoute
   AdminClaimsIndexRoute: typeof AdminClaimsIndexRoute
@@ -498,6 +518,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminOrganisationRoute: AdminOrganisationRoute,
   AdminPaymentsRoute: AdminPaymentsRoute,
   AdminReportsRoute: AdminReportsRoute,
+  AdminVendorPaymentsRoute: AdminVendorPaymentsRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminClaimsIdRoute: AdminClaimsIdRoute,
   AdminClaimsIndexRoute: AdminClaimsIndexRoute,

@@ -17,6 +17,7 @@ import { downloadCsv } from "@/lib/export";
 import { useAllClaims } from "@/lib/queries";
 import {
   STATUS_LABEL,
+  claimAmount,
   claimRef,
   docSearchText,
   personName,
@@ -68,7 +69,16 @@ function AllClaims() {
           disabled={shown.length === 0}
           onClick={() =>
             downloadCsv("claims", [
-              ["RC no.", "PRC no.", "User", "Description", "Status", "Submitted", "Amount (INR)"],
+              [
+                "RC no.",
+                "PRC no.",
+                "User",
+                "Description",
+                "Status",
+                "Submitted",
+                "Claimed (INR)",
+                "Approved (INR)",
+              ],
               ...shown.map((c) => [
                 claimRef(c.claim_number),
                 c.posted_number ? postedRef(c.posted_number) : "",
@@ -77,6 +87,7 @@ function AllClaims() {
                 STATUS_LABEL[c.status],
                 c.submitted_at?.slice(0, 10) ?? "",
                 Number(c.total_amount).toFixed(2),
+                c.status === "approved" || c.status === "paid" ? claimAmount(c).toFixed(2) : "",
               ]),
             ])
           }

@@ -24,6 +24,12 @@ Admins and employees use separate panels. Users (employees) can never approve an
 Admin, Adjustments page: "A paid B ₹X" for money passed between users (for example one person was reimbursed for the whole team and shares it out).
 It is a real transfer: the payer's Paid goes down and the receiver's Paid goes up by the amount (company total unchanged). It posts two ledger lines (document ADJ-0001...), shows in each user's Payments list and balances, and flows into Reports. Entries cannot be edited or deleted.
 
+## Vendor payments
+Admin, search "Vendor payment": money the office pays straight to a vendor (payee, date, amount, category, reference, note), numbered VP-0001... Append-only. It shows in the Ledger as "Vendor payment" (a credit, with its category, no user) and in Reports as a separate **Direct spend** section (total and by category). It never changes any user's Claimed, Approved, Paid or Due. SQL: `supabase/vendor-payments-migration.sql`.
+
+## Partial approval
+An approver can approve a claim waiting for approval for less than claimed, line by line (claim card, Approve). Each line starts approved in full; a lowered line (down to ₹0) needs a reason. If every line is ₹0 the claim must be rejected instead. The cut is final, and the claim stays a normal PRC. The ledger, the user's due and Reports use the approved amount; Claimed keeps what was claimed, and Reports show the difference as **Not approved**. The user sees the claimed and approved amounts and the reason on each line, plus a notice on Home for 30 days. Bulk approve on Approvals always approves in full. Approved claims from before this change have no approved amount, and the app counts them in full. RPC `review_claim_lines(claim, decision, comment, cuts)`; SQL: `supabase/partial-approval-migration.sql`.
+
 ## Document numbers
 - **RC** is given when a claim is first submitted online.
 - **PRC** is given on approval.
