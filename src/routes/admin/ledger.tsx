@@ -59,6 +59,7 @@ import {
   sumAmounts,
   type Claim,
 } from "@/lib/reimbursement";
+import { orgDay } from "@/lib/dates";
 
 export const Route = createFileRoute("/admin/ledger")({
   head: () => ({ meta: [{ title: "Ledger — Pluto" }] }),
@@ -163,7 +164,7 @@ function LedgerPage() {
         : ledger.filter((e) => e.type === t).length;
 
   function exportCsv() {
-    downloadText(`pluto-ledger-${new Date().toISOString().slice(0, 10)}.csv`, ledgerToCsv(shown));
+    downloadText(`pluto-ledger-${orgDay()}.csv`, ledgerToCsv(shown));
   }
 
   return (

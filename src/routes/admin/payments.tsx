@@ -45,6 +45,7 @@ import {
   parseAmount,
   personName,
 } from "@/lib/reimbursement";
+import { orgDay } from "@/lib/dates";
 
 /** Positive: still owed. Negative: paid in advance. */
 const balanceText = (n: number) =>
@@ -57,11 +58,7 @@ export const Route = createFileRoute("/admin/payments")({
   component: Payments,
 });
 
-function today(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+const today = () => orgDay();
 
 function Payments() {
   const { isAdmin, loading, can, featureOn } = useAuth();

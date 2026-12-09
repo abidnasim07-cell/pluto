@@ -3,6 +3,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf
 
 import { isCloudinaryPath } from "@/lib/receipts";
 import { STATUS_LABEL, db, type ClaimStatus } from "@/lib/reimbursement";
+import { orgDay } from "@/lib/dates";
 
 /** One receipt with everything needed to print it under its document numbers. */
 export interface ReceiptLine {
@@ -453,7 +454,7 @@ export function printPdf(bytes: Uint8Array) {
 /** "receipts-PRC-0004" or "receipts-12-items-2026-12-09". */
 export function packName(lines: ReceiptLine[]): string {
   const groups = groupByClaim(lines);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = orgDay();
   return groups.length === 1
     ? `receipts-${groups[0]!.documentNo}`
     : `receipts-${lines.length}-items-${today}`;

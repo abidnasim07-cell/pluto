@@ -82,6 +82,7 @@ import {
   type ClaimItem,
   type Panel,
 } from "@/lib/reimbursement";
+import { orgDay } from "@/lib/dates";
 
 type Dialogs = "approve" | "reject" | "revise" | null;
 
@@ -906,7 +907,7 @@ function AddItemForm({
   onAdded: () => void;
   threshold: number;
 }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = orgDay();
   const [date, setDate] = useState(today);
   const [categoryId, setCategoryId] = useState("");
   const [description, setDescription] = useState("");

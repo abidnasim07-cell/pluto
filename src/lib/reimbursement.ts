@@ -468,11 +468,29 @@ export function parseAmount(input: string): number | null {
   return n > 0 && n < 10_000_000 ? n : null;
 }
 
+/** Plain words for database rules that can be broken from a form. */
+const FRIENDLY_DB_ERRORS: Array<[RegExp, string]> = [
+  [/expense_date_check/, "The expense date can't be in the future (dates follow India time)."],
+  [
+    /violates check constraint/,
+    "Some details aren't allowed. Check the dates and amounts and try again.",
+  ],
+  [
+    /violates (foreign key|not-null) constraint/,
+    "Something this needs is missing. Refresh and try again.",
+  ],
+  [/duplicate key value/, "This already exists."],
+];
+
 export function errMsg(e: unknown): string {
-  if (e instanceof Error) return e.message;
-  if (typeof e === "object" && e && "message" in e)
-    return String((e as { message: unknown }).message);
-  return "Something went wrong";
+  const raw =
+    e instanceof Error
+      ? e.message
+      : typeof e === "object" && e && "message" in e
+        ? String((e as { message: unknown }).message)
+        : "";
+  if (!raw) return "Something went wrong";
+  return FRIENDLY_DB_ERRORS.find(([re]) => re.test(raw))?.[1] ?? raw;
 }
 
 export const APP_NAME = "Pluto";
