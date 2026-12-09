@@ -1,7 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Download, Printer, Undo2 } from "lucide-react";
-import { toast } from "sonner";
 import { useMemo, useState } from "react";
 
 import {
@@ -10,10 +9,17 @@ import {
   ListSurface,
   PageHeader,
   RibbonAction,
-  TextDialog,
 } from "@/components/bc/page";
+import { ReverseDialog, type ReverseTarget } from "@/components/reverse-dialog";
 import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -33,6 +39,7 @@ import {
   ledgerToCsv,
   type LedgerApproval,
   type LedgerEntry,
+  type LedgerSource,
   type LedgerType,
 } from "@/lib/ledger";
 import {
@@ -44,8 +51,6 @@ import {
   useVendorPayments,
 } from "@/lib/queries";
 import {
-  db,
-  errMsg,
   formatDate,
   formatDateTime,
   formatINR,
@@ -74,25 +79,7 @@ function LedgerPage() {
   const adjustments = useAdjustments(isAdmin, true);
   const vendors = useVendorPayments(isAdmin, true);
   const reversals = useLedgerReversals(isAdmin);
-  const qc = useQueryClient();
-  const [reversing, setReversing] = useState<LedgerEntry | null>(null);
-  const reverse = useMutation({
-    mutationFn: async (a: { entry: LedgerEntry; reason: string }) => {
-      const { error } = await db.rpc("reverse_ledger_entry", {
-        p_type: a.entry.source!.type,
-        p_id: a.entry.source!.id,
-        p_reason: a.reason,
-      });
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success("Entry reversed");
-      setReversing(null);
-      for (const key of ["admin", "payments", "adjustments", "vendor-payments", "claim", "claims"])
-        void qc.invalidateQueries({ queryKey: [key] });
-    },
-    onError: (e) => toast.error(errMsg(e)),
-  });
+  const [openDoc, setOpenDoc] = useState<{ type: LedgerSource; id: string } | null>(null);
   const approvals = useLedgerApprovals(isAdmin);
   const revisions = useLedgerRevisions(isAdmin);
   const q = {
@@ -260,7 +247,6 @@ function LedgerPage() {
                 <TableHead>Submission date</TableHead>
                 <TableHead>Approval date</TableHead>
                 <TableHead className="w-16">Entry</TableHead>
-                <TableHead className="w-24 print:hidden" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -276,6 +262,14 @@ function LedgerPage() {
                       >
                         {e.documentNo}
                       </Link>
+                    ) : e.source ? (
+                      <button
+                        type="button"
+                        onClick={() => setOpenDoc(e.source!)}
+                        className="font-mono text-xs text-primary underline-offset-2 hover:underline"
+                      >
+                        {e.documentNo}
+                      </button>
                     ) : (
                       <span className="font-mono text-xs">{e.documentNo}</span>
                     )}
@@ -313,18 +307,6 @@ function LedgerPage() {
                     {formatDateTime(e.approvedAt)}
                   </TableCell>
                   <TableCell className="tabular-nums text-muted-foreground">{e.entryNo}</TableCell>
-                  <TableCell className="print:hidden">
-                    {e.source && !e.reversed && !e.reversal && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 gap-1 px-2 text-[12px]"
-                        onClick={() => setReversing(e)}
-                      >
-                        <Undo2 className="size-3.5" /> Reverse
-                      </Button>
-                    )}
-                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -334,42 +316,196 @@ function LedgerPage() {
                   Total · {shown.length} {shown.length === 1 ? "entry" : "entries"}
                 </td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(net)}</td>
-                <td className="px-3 py-1.5" colSpan={4} />
+                <td className="px-3 py-1.5" colSpan={3} />
               </tr>
             </tfoot>
           </Table>
         )}
       </ListSurface>
-      <TextDialog
-        open={reversing !== null}
-        onOpenChange={(o) => !o && setReversing(null)}
-        title={reversing ? `Reverse ${reversing.documentNo}` : "Reverse"}
-        description={reversing ? reverseNote(reversing) : undefined}
-        label="Reason"
-        required
-        danger
-        confirmLabel="Post reversal"
-        busy={reverse.isPending}
-        onConfirm={(reason) => reversing && reverse.mutate({ entry: reversing, reason })}
+      <DocumentCard
+        source={openDoc}
+        lines={openDoc ? ledger.filter((l) => sameSource(l, openDoc)) : []}
+        adjustment={
+          openDoc?.type === "adjustment"
+            ? adjustments.data?.find((j) => j.id === openDoc.id)
+            : undefined
+        }
+        onClose={() => setOpenDoc(null)}
       />
     </>
   );
 }
 
-/** What reversing this entry does, in one or two sentences. */
-function reverseNote(e: LedgerEntry): string {
-  const amount = formatINR(Math.abs(e.debit - e.credit));
-  const base = `Posts the exact opposite (${amount}) under ${e.documentNo} with the same posting date. It cannot be undone.`;
-  switch (e.source?.type) {
-    case "approval":
-      return `${base} The claim itself stays as it is and can no longer be revised. Reverse its claim revisions first.`;
-    case "revision":
-      return `${base} The claim's line amounts go back to what they were before this revision. Reverse later revisions first.`;
-    case "adjustment":
-      return `${base} Both lines of the adjustment are reversed.`;
-    case "payment":
-      return `${base} The payment no longer counts as paid to the user.`;
-    default:
-      return base;
-  }
+const sameSource = (e: LedgerEntry, s: { type: LedgerSource; id: string }) =>
+  e.source?.type === s.type && e.source.id === s.id;
+
+const DOC_TITLE: Partial<Record<LedgerSource, string>> = {
+  payment: "Payment",
+  adjustment: "Adjustment",
+  vendor: "Vendor payment",
+};
+
+/**
+ * The card a payment, adjustment or vendor payment number opens: its lines in the ledger, and the
+ * Reverse action (with the warning) while it is still standing.
+ */
+function DocumentCard({
+  source,
+  lines,
+  adjustment,
+  onClose,
+}: {
+  source: { type: LedgerSource; id: string } | null;
+  lines: LedgerEntry[];
+  adjustment: { from: string; to: string; amount: number } | undefined;
+  onClose: () => void;
+}) {
+  const [target, setTarget] = useState<ReverseTarget | null>(null);
+  const originals = lines.filter((l) => !l.reversal);
+  const reversals = lines.filter((l) => l.reversal);
+  const first = originals[0];
+  const reversed = originals.some((l) => l.reversed);
+  const amount = first ? Math.abs(first.debit - first.credit) : 0;
+
+  const effects = (): string[] => {
+    if (!first || !source) return [];
+    const x = formatINR(amount);
+    switch (source.type) {
+      case "payment":
+        return [`${first.employee}'s Due goes up by ${x}: the payment no longer counts as paid.`];
+      case "adjustment":
+        return [
+          `${adjustment?.from ?? "The payer"}'s Due goes up by ${x} and ${adjustment?.to ?? "the receiver"}'s goes down by ${x}.`,
+          "Both lines of the adjustment are reversed.",
+        ];
+      case "vendor":
+        return [`Direct spend goes down by ${x}. No user's Due changes.`];
+      default:
+        return [];
+    }
+  };
+
+  return (
+    <>
+      <Dialog open={source !== null && target === null} onOpenChange={(o) => !o && onClose()}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <span className="font-mono">{first?.documentNo}</span>
+              <span className="text-sm font-normal text-muted-foreground">
+                {source ? DOC_TITLE[source.type] : ""}
+              </span>
+              {reversed && (
+                <span className="rounded-sm bg-muted px-1.5 py-px text-[11px] font-medium text-muted-foreground">
+                  Reversed
+                </span>
+              )}
+            </DialogTitle>
+          </DialogHeader>
+          {first ? (
+            <div className="space-y-4 text-[13px]">
+              <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1.5 sm:grid-cols-[8rem_1fr_8rem_1fr]">
+                <dt className="text-muted-foreground">Posting date</dt>
+                <dd>{formatDate(first.date)}</dd>
+                <dt className="text-muted-foreground">Amount</dt>
+                <dd className="tabular-nums">{formatINR(amount)}</dd>
+                {source?.type === "adjustment" && adjustment ? (
+                  <>
+                    <dt className="text-muted-foreground">From user</dt>
+                    <dd>{adjustment.from}</dd>
+                    <dt className="text-muted-foreground">To user</dt>
+                    <dd>{adjustment.to}</dd>
+                  </>
+                ) : source?.type === "payment" ? (
+                  <>
+                    <dt className="text-muted-foreground">User</dt>
+                    <dd>{first.employee}</dd>
+                  </>
+                ) : null}
+                {source?.type === "vendor" && (
+                  <>
+                    <dt className="text-muted-foreground">Category</dt>
+                    <dd>{first.category}</dd>
+                  </>
+                )}
+                <dt className="text-muted-foreground">Reference</dt>
+                <dd>{first.reference || "—"}</dd>
+                <dt className="text-muted-foreground">Created by</dt>
+                <dd>{createdBy(first)}</dd>
+                <dt className="text-muted-foreground">Status</dt>
+                <dd>{reversed ? "Reversed" : "Posted"}</dd>
+                <dt className="text-muted-foreground">Description</dt>
+                <dd className="sm:col-span-3">{first.description}</dd>
+              </dl>
+              <div className="overflow-x-auto rounded-md border">
+                <table className="w-full text-[13px]">
+                  <thead className="bg-muted/40 text-left text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-1.5 font-medium">Entry</th>
+                      <th className="px-3 py-1.5 font-medium">Line</th>
+                      <th className="px-3 py-1.5 font-medium">User</th>
+                      <th className="px-3 py-1.5 font-medium">Created by</th>
+                      <th className="px-3 py-1.5 text-right font-medium">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...originals, ...reversals].map((l) => (
+                      <tr key={l.entryNo} className="border-t">
+                        <td className="px-3 py-1.5 tabular-nums text-muted-foreground">
+                          {l.entryNo}
+                        </td>
+                        <td className="px-3 py-1.5">{l.reversal ? "Reversal" : "Original"}</td>
+                        <td className="px-3 py-1.5">{l.employee || "—"}</td>
+                        <td className="px-3 py-1.5">{createdBy(l)}</td>
+                        <td
+                          className={cn(
+                            "px-3 py-1.5 text-right tabular-nums",
+                            l.credit > 0 && "text-destructive",
+                          )}
+                        >
+                          {formatINR(l.debit - l.credit)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {reversals[0] && (
+                <p className="text-muted-foreground">
+                  Reversed on {formatDateTime(reversals[0].approvedAt)} by {createdBy(reversals[0])}
+                  .
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">This entry is not in the current view.</p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>
+              Close
+            </Button>
+            {first && source && !reversed && (
+              <Button
+                variant="destructive"
+                className="gap-1.5"
+                onClick={() =>
+                  setTarget({
+                    type: source.type,
+                    id: source.id,
+                    documentNo: first.documentNo,
+                    date: first.date,
+                    amount,
+                    effects: effects(),
+                  })
+                }
+              >
+                <Undo2 className="size-4" /> Reverse
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <ReverseDialog target={target} onClose={() => setTarget(null)} onDone={onClose} />
+    </>
+  );
 }

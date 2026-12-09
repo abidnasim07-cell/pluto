@@ -1,6 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Check, History, PencilLine, Scissors, Send, Trash2, Undo2, X } from "lucide-react";
+import {
+  Check,
+  History,
+  PencilLine,
+  RotateCcw,
+  Scissors,
+  Send,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -17,6 +27,7 @@ import {
 } from "@/components/bc/page";
 import { ApproveDialog } from "@/components/approve-dialog";
 import { ReviseDialog } from "@/components/revise-dialog";
+import { ReverseDialog, type ReverseTarget } from "@/components/reverse-dialog";
 import { CardPageSkeleton } from "@/components/skeletons";
 import { PartBadge, ReversedBadge, RevisedBadge, StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -77,6 +88,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const qc = useQueryClient();
   const { userId, isApprover, isAdmin, receiptThreshold } = useAuth();
   const [dialog, setDialog] = useState<Dialogs>(null);
+  const [reversing, setReversing] = useState<ReverseTarget | null>(null);
 
   const claimQ = useQuery({
     queryKey: ["claim", id],
@@ -197,6 +209,50 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
     !approvalReversed &&
     (claim.status === "approved" || claim.status === "paid");
   const approvedTotal = claimAmount(claim);
+  // Reversals happen here, from the claim's own card, with a warning first.
+  const userName = personName(claim.profiles);
+  const postingDate =
+    items
+      .map((i) => i.expense_date)
+      .sort()
+      .at(-1) ?? claim.created_at;
+  const approvalEvent = (eventsQ.data ?? []).filter((e) => e.to_status === "approved").at(-1);
+  const canReverseApproval = canRevise && !!approvalEvent;
+  const reverseApproval = () => {
+    if (!approvalEvent) return;
+    if (lastRevision) {
+      toast.error("Reverse this claim's revisions first, newest first (see Revisions below).");
+      return;
+    }
+    const x = revisions[0]?.old_total ?? approvedTotal;
+    setReversing({
+      type: "approval",
+      id: approvalEvent.id,
+      documentNo: docRef(claim),
+      date: postingDate,
+      amount: x,
+      effects: [
+        `${userName}'s Due goes down by ${formatINR(x)}.`,
+        "The claim keeps its status and amounts, but no longer counts as due and can no longer be revised.",
+      ],
+    });
+  };
+  const reverseRevision = (rv: (typeof revisions)[number]) => {
+    const diff = rv.new_total - rv.old_total;
+    setReversing({
+      type: "revision",
+      id: rv.id,
+      documentNo: docRef(claim),
+      date: postingDate,
+      amount: Math.abs(diff),
+      effects: [
+        diff >= 0
+          ? `${userName}'s Due goes down by ${formatINR(Math.abs(diff))}.`
+          : `${userName}'s Due goes up by ${formatINR(Math.abs(diff))}.`,
+        `The approved amount goes back from ${formatINR(rv.new_total)} to ${formatINR(rv.old_total)}, and each line returns to its amount before this revision.`,
+      ],
+    });
+  };
   const cutLines = items.filter(
     (i) => i.approved_amount != null && Number(i.approved_amount) < Number(i.amount),
   );
@@ -269,6 +325,11 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
         {canRevise && (
           <RibbonAction icon={PencilLine} onClick={() => setDialog("revise")}>
             Revise approved amount
+          </RibbonAction>
+        )}
+        {canReverseApproval && (
+          <RibbonAction icon={RotateCcw} tone="danger" onClick={reverseApproval}>
+            Reverse approval
           </RibbonAction>
         )}
         {canReview && (
@@ -481,6 +542,16 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                             Reversed {formatDate(rv.reversed_at)}
                           </span>
                         )}
+                        {canRevise && rv.id === lastRevision?.id && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 gap-1 px-1.5 text-[12px] text-destructive"
+                            onClick={() => reverseRevision(rv)}
+                          >
+                            <RotateCcw className="size-3.5" /> Reverse
+                          </Button>
+                        )}
                         {rv.comment && (
                           <span className="text-muted-foreground">— {rv.comment}</span>
                         )}
@@ -599,6 +670,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
           })
         }
       />
+      <ReverseDialog target={reversing} onClose={() => setReversing(null)} onDone={refresh} />
       <ReviseDialog
         open={dialog === "revise"}
         onOpenChange={(o) => !o && setDialog(null)}
