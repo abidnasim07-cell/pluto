@@ -3,7 +3,6 @@ import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { ForgotPassword } from "@/components/forgot-password";
 import { AuthShell, authButton, authInput } from "@/components/auth-shell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,7 +37,7 @@ function signInMessage(err: unknown): string {
 function LoginPage() {
   const navigate = useNavigate();
   const { session, loading, orgId, isApprover } = useAuth();
-  const [mode, setMode] = useState<"signin" | "register" | "forgot">("signin");
+  const [mode, setMode] = useState<"signin" | "register">("signin");
   const [fullName, setFullName] = useState("");
   const [orgName, setOrgName] = useState("");
   const [orgCode, setOrgCode] = useState("");
@@ -99,14 +98,6 @@ function LoginPage() {
   }
 
   const register = mode === "register";
-
-  if (mode === "forgot") {
-    return (
-      <AuthShell title="Reset password">
-        <ForgotPassword onBack={() => setMode("signin")} />
-      </AuthShell>
-    );
-  }
 
   return (
     <AuthShell
@@ -199,15 +190,6 @@ function LoginPage() {
           >
             {signInError}
           </p>
-        )}
-        {!register && (
-          <button
-            type="button"
-            className="block w-full text-center text-sm underline underline-offset-4"
-            onClick={() => setMode("forgot")}
-          >
-            Forgot password? (admins)
-          </button>
         )}
       </form>
     </AuthShell>
