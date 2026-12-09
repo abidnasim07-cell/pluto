@@ -15,6 +15,7 @@ import {
 } from "recharts";
 
 import { Cue, EmptyState, PageHeader, RibbonAction } from "@/components/bc/page";
+import { ReportDetail, type DetailKind } from "@/components/report-detail";
 import { CueRowSkeleton, DashboardSkeleton, TableSkeleton } from "@/components/skeletons";
 import { downloadCsv, printPage } from "@/lib/export";
 import { useAuth } from "@/lib/auth";
@@ -173,6 +174,7 @@ function Reports() {
   const payQ = useEmployeePayments(isAdmin);
   // All time by default: due and advance are only a true balance over the whole history.
   const [f, setF] = useState<ReportFilters>({ basis: "approved", range: "all" });
+  const [detail, setDetail] = useState<DetailKind | null>(null);
 
   const approvalsQ = useLedgerApprovals(isAdmin);
   const adjQ = useAdjustments(isAdmin);
@@ -230,6 +232,10 @@ function Reports() {
       ]),
     ]);
   }
+
+  const filterText = [RANGES.find(([k]) => k === f.range)?.[1], ...slicers.map((s) => s.label)]
+    .filter(Boolean)
+    .join(" · ");
 
   const pct = report.autoApprovedShare;
   const hrs = report.avgReviewHours;
@@ -326,10 +332,22 @@ function Reports() {
                 label="Claimed"
                 value={formatINR(report.claimed)}
                 caption={`${report.claimCount} claims`}
+                onClick={() => setDetail("claimed")}
               />
-              <Cue label="Approved" value={formatINR(report.approved)} tone="good" />
-              <Cue label="Paid" value={formatINR(report.paid)} tone="good" />
               <Cue
+                label="Approved"
+                value={formatINR(report.approved)}
+                tone="good"
+                onClick={() => setDetail("approved")}
+              />
+              <Cue
+                label="Paid"
+                value={formatINR(report.paid)}
+                tone="good"
+                onClick={() => setDetail("paid")}
+              />
+              <Cue
+                onClick={() => setDetail("due")}
                 label={report.due !== null && report.due < 0 ? "Advance" : "Due"}
                 value={report.due === null ? "—" : formatINR(Math.abs(report.due))}
                 caption={
@@ -432,6 +450,16 @@ function Reports() {
           </>
         )}
       </div>
+      <ReportDetail
+        kind={detail}
+        report={report}
+        filterText={filterText}
+        onClose={() => setDetail(null)}
+        onPickUser={(id) => {
+          setF((c) => ({ ...c, employee: id }));
+          setDetail(null);
+        }}
+      />
     </>
   );
 }
