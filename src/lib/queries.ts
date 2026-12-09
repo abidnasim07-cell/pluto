@@ -192,7 +192,7 @@ export function useLedgerApprovals(enabled: boolean) {
       const { data, error } = await db
         .from("claim_events")
         .select(
-          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, posted_number, title, total_amount, user_id, auto_approved, submitted_at, claim_items(expense_date, expense_categories(name)), profiles!claims_user_id_fkey(full_name, email))",
+          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, posted_number, title, total_amount, approved_amount, user_id, auto_approved, submitted_at, claim_items(expense_date, expense_categories(name)), profiles!claims_user_id_fkey(full_name, email))",
         )
         .eq("to_status", "approved")
         .order("created_at", { ascending: true });
@@ -209,7 +209,9 @@ export function useLedgerApprovals(enabled: boolean) {
           title: r.claims!.title,
           employee_id: r.claims!.user_id,
           employee: personName(r.claims!.profiles),
-          amount: Number(r.claims!.total_amount),
+          // The ledger posts what was approved (less than claimed when lines were cut).
+          amount: Number(r.claims!.approved_amount ?? r.claims!.total_amount),
+          claimed: Number(r.claims!.total_amount),
           auto_approved: !!r.claims!.auto_approved,
           submitted_at: r.claims!.submitted_at,
           expense_date:
@@ -340,6 +342,8 @@ export function useAutoApprovedClaims(enabled: boolean) {
 
 interface ReportRow {
   amount: number;
+  approved_amount: number | null;
+  cut_reason: string | null;
   description: string;
   expense_date: string;
   category_id: string | null;
@@ -369,7 +373,7 @@ export function useReportItems(enabled: boolean) {
         const { data, error } = await db
           .from("claim_items")
           .select(
-            "amount, description, expense_date, category_id, expense_categories(name), claims!inner(id, claim_number, posted_number, status, user_id, auto_approved, submitted_at, reviewed_at, profiles!claims_user_id_fkey(full_name, email))",
+            "amount, approved_amount, cut_reason, description, expense_date, category_id, expense_categories(name), claims!inner(id, claim_number, posted_number, status, user_id, auto_approved, submitted_at, reviewed_at, profiles!claims_user_id_fkey(full_name, email))",
           )
           .neq("claims.status", "draft")
           .order("expense_date", { ascending: true })
@@ -390,6 +394,11 @@ export function useReportItems(enabled: boolean) {
             submittedAt: r.claims.submitted_at,
             reviewedAt: r.claims.reviewed_at,
             documentNo: docRef(r.claims),
+            approvedAmount:
+              r.claims.status === "approved"
+                ? Number(r.approved_amount ?? r.amount)
+                : Number(r.amount),
+            cutReason: r.cut_reason,
             description: r.description,
           });
         }

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { MessageSquareWarning, Paperclip, Plus, Send, Trash2, Undo2 } from "lucide-react";
+import { MessageSquareWarning, Paperclip, Plus, Scissors, Send, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/lib/auth";
@@ -9,7 +9,10 @@ import { useCategories } from "@/lib/queries";
 import { openReceipt as openReceiptFile } from "@/lib/receipts";
 import {
   STATUS_LABEL,
+  claimAmount,
   docRef,
+  isPartlyApproved,
+  itemApproved,
   db,
   formatDate,
   formatINR,
@@ -52,6 +55,7 @@ function ItemRow({
       Number(item.amount),
       effectiveThreshold(item.category_id, categories, threshold),
     ) && !item.receipt_path;
+  const cut = item.approved_amount != null && Number(item.approved_amount) < Number(item.amount);
   return (
     <div className="flex items-center gap-3 px-4 py-3">
       <span className="min-w-0 flex-1">
@@ -62,6 +66,11 @@ function ItemRow({
           {item.expense_categories?.name ?? "Uncategorised"} · {formatDate(item.expense_date)}
         </span>
         {missing && <span className="text-[12px] font-medium text-red-600">Receipt needed</span>}
+        {item.cut_reason && cut && (
+          <span className="block text-[12px] font-medium text-amber-700 dark:text-amber-300">
+            Cut: {item.cut_reason}
+          </span>
+        )}
       </span>
       {item.receipt_path && (
         <button
@@ -73,8 +82,20 @@ function ItemRow({
           <Paperclip className="size-4" />
         </button>
       )}
-      <span className="text-[15px] font-semibold tabular-nums text-foreground">
-        {formatINR(item.amount)}
+      <span className="flex flex-col items-end">
+        <span
+          className={cn(
+            "text-[15px] font-semibold tabular-nums text-foreground",
+            cut && "text-amber-700 dark:text-amber-300",
+          )}
+        >
+          {formatINR(cut ? itemApproved(item) : item.amount)}
+        </span>
+        {cut && (
+          <span className="text-[12px] tabular-nums text-muted-foreground line-through">
+            {formatINR(item.amount)}
+          </span>
+        )}
       </span>
     </div>
   );
@@ -131,6 +152,7 @@ export function MobileClaim({ id }: { id: string }) {
   }
 
   const isDraft = claim.status === "draft";
+  const partial = isPartlyApproved(claim);
   const events = [...(eventsQ.data ?? [])].reverse();
 
   return (
@@ -144,12 +166,29 @@ export function MobileClaim({ id }: { id: string }) {
         <section className={cn(card, "p-5 text-center")}>
           <p className="truncate text-[14px] text-muted-foreground">{claim.title}</p>
           <p className="mt-1 text-[36px] font-bold leading-tight tracking-tight tabular-nums text-foreground">
-            {formatINR(claim.total_amount)}
+            {formatINR(claimAmount(claim))}
           </p>
           <p className="text-[13px] text-muted-foreground">
-            {items.length} {items.length === 1 ? "expense" : "expenses"}
+            {partial
+              ? `approved of ${formatINR(claim.total_amount)} claimed`
+              : `${items.length} ${items.length === 1 ? "expense" : "expenses"}`}
           </p>
         </section>
+
+        {partial && (
+          <div className="flex gap-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200 dark:bg-amber-950/30 dark:ring-amber-900">
+            <Scissors className="mt-0.5 size-5 shrink-0 text-amber-600" />
+            <div>
+              <p className="text-[14px] font-semibold text-amber-900 dark:text-amber-100">
+                Part approved
+              </p>
+              <p className="text-[14px] text-amber-800 dark:text-amber-200">
+                {formatINR(Number(claim.total_amount) - claimAmount(claim))} was not approved. The
+                reason is shown on each line below.
+              </p>
+            </div>
+          </div>
+        )}
 
         {claim.status === "rejected" && claim.review_comment && (
           <div className="flex gap-3 rounded-2xl bg-red-50 p-4 ring-1 ring-red-100">

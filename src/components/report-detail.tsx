@@ -16,10 +16,10 @@ import {
 import { downloadCsv } from "@/lib/export";
 import { LEDGER_TYPE_LABEL, type LedgerEntry } from "@/lib/ledger";
 import { STATUS_LABEL, formatDate, formatINR, type ClaimStatus } from "@/lib/reimbursement";
-import type { Report, ReportItem, UserRow } from "@/lib/report";
+import { cutOf, spendOf, type Report, type ReportItem, type UserRow } from "@/lib/report";
 import { cn } from "@/lib/utils";
 
-export type DetailKind = "claimed" | "approved" | "paid" | "due" | "direct";
+export type DetailKind = "claimed" | "approved" | "cut" | "paid" | "due" | "direct";
 
 const num = "text-right tabular-nums";
 const total = (xs: number[]) => Math.round(xs.reduce((a, b) => a + Math.round(b * 100), 0)) / 100;
@@ -67,8 +67,13 @@ function Footer({
   );
 }
 
-function ItemsTable({ items }: { items: ReportItem[] }) {
+/**
+ * Expense lines. With `approved`, the amount is what was approved (less than claimed on cut lines,
+ * which also show the claimed amount and the reason).
+ */
+function ItemsTable({ items, approved }: { items: ReportItem[]; approved?: boolean }) {
   if (items.length === 0) return <EmptyState>No lines in this view.</EmptyState>;
+  const value = (i: ReportItem) => (approved ? spendOf(i) : i.amount);
   return (
     <Table>
       <TableHeader>
@@ -91,13 +96,19 @@ function ItemsTable({ items }: { items: ReportItem[] }) {
             </TableCell>
             <TableCell className="max-w-64 truncate" title={i.description}>
               {i.description}
+              {approved && cutOf(i) > 0 && (
+                <span className="block truncate text-[12px] text-amber-800 dark:text-amber-300">
+                  Part approved, claimed {formatINR(i.amount)}
+                  {i.cutReason ? ` · ${i.cutReason}` : ""}
+                </span>
+              )}
             </TableCell>
             <TableCell className="max-w-48 truncate">{i.category}</TableCell>
             <TableCell>{i.employee}</TableCell>
             <TableCell>
               <StatusBadge status={i.status} />
             </TableCell>
-            <TableCell className={num}>{formatINR(i.amount)}</TableCell>
+            <TableCell className={num}>{formatINR(value(i))}</TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -105,8 +116,60 @@ function ItemsTable({ items }: { items: ReportItem[] }) {
         count={items.length}
         noun={["line", "lines"]}
         before={6}
-        amount={total(items.map((i) => i.amount))}
+        amount={total(items.map(value))}
       />
+    </Table>
+  );
+}
+
+/** Lines approved for less than claimed: claimed, approved, the cut and the approver's reason. */
+function CutTable({ items }: { items: ReportItem[] }) {
+  if (items.length === 0) return <EmptyState>No lines were cut in this view.</EmptyState>;
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Expense date</TableHead>
+          <TableHead>Document no.</TableHead>
+          <TableHead>Description</TableHead>
+          <TableHead>Reason for cut</TableHead>
+          <TableHead>User</TableHead>
+          <TableHead className="text-right">Claimed</TableHead>
+          <TableHead className="text-right">Approved</TableHead>
+          <TableHead className="text-right">Not approved</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {items.map((i, n) => (
+          <TableRow key={`${i.claimId}-${n}`}>
+            <TableCell className="whitespace-nowrap">{formatDate(i.date)}</TableCell>
+            <TableCell>
+              <DocNo claimId={i.claimId}>{i.documentNo ?? "Claim"}</DocNo>
+            </TableCell>
+            <TableCell className="max-w-56 truncate" title={i.description}>
+              {i.description}
+              <span className="block text-[12px] text-muted-foreground">{i.category}</span>
+            </TableCell>
+            <TableCell className="max-w-72 whitespace-normal">{i.cutReason || "—"}</TableCell>
+            <TableCell>{i.employee}</TableCell>
+            <TableCell className={num}>{formatINR(i.amount)}</TableCell>
+            <TableCell className={num}>{formatINR(spendOf(i))}</TableCell>
+            <TableCell className={cn(num, "font-medium text-amber-800 dark:text-amber-300")}>
+              {formatINR(cutOf(i))}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+      <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
+        <tr>
+          <td className="px-3 py-1.5" colSpan={5}>
+            Total · {items.length} {items.length === 1 ? "line" : "lines"}
+          </td>
+          <td className={cn("px-3 py-1.5", num)}>{formatINR(total(items.map((i) => i.amount)))}</td>
+          <td className={cn("px-3 py-1.5", num)}>{formatINR(total(items.map(spendOf)))}</td>
+          <td className={cn("px-3 py-1.5", num)}>{formatINR(total(items.map(cutOf)))}</td>
+        </tr>
+      </tfoot>
     </Table>
   );
 }
@@ -243,7 +306,17 @@ function DueTable({ users, onPickUser }: { users: UserRow[]; onPickUser: (id: st
 }
 
 const itemsCsv = (xs: ReportItem[]) => [
-  ["Expense date", "Document no.", "Description", "Category", "User", "Status", "Amount (INR)"],
+  [
+    "Expense date",
+    "Document no.",
+    "Description",
+    "Category",
+    "User",
+    "Status",
+    "Claimed (INR)",
+    "Approved (INR)",
+    "Reason for cut",
+  ],
   ...xs.map((i) => [
     i.date,
     i.documentNo ?? "",
@@ -252,6 +325,8 @@ const itemsCsv = (xs: ReportItem[]) => [
     i.employee,
     STATUS_LABEL[i.status],
     i.amount.toFixed(2),
+    i.status === "approved" ? spendOf(i).toFixed(2) : "",
+    i.cutReason ?? "",
   ]),
 ];
 const entriesCsv = (xs: LedgerEntry[], paid: boolean) => [
@@ -372,8 +447,13 @@ export function ReportDetail({
     body = d.approvedEntries ? (
       <EntriesTable entries={d.approvedEntries} />
     ) : (
-      <ItemsTable items={d.approvedItems} />
+      <ItemsTable items={d.approvedItems} approved />
     );
+  } else if (kind === "cut") {
+    title = "Not approved";
+    source = "Lines the approver cut: approved for less than claimed";
+    csv = () => downloadCsv("not-approved", itemsCsv(d.cut));
+    body = <CutTable items={d.cut} />;
   } else if (kind === "paid") {
     title = "Paid";
     source = "Payment and adjustment entries from the ledger";

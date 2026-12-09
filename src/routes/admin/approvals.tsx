@@ -95,10 +95,11 @@ function Approvals() {
           tone="primary"
           disabled={selected.length === 0 || bulk.isPending}
           onClick={() => bulk.mutate({ decision: "approved", comment: null })}
+          title="Approves every line in full. To approve less on a line, open the claim."
         >
           {selected.length > 0
-            ? `Approve ${selected.length} · ${formatINR(selectedTotal)}`
-            : "Approve selected"}
+            ? `Approve ${selected.length} in full · ${formatINR(selectedTotal)}`
+            : "Approve selected in full"}
         </RibbonAction>
         <RibbonAction
           icon={XCircle}

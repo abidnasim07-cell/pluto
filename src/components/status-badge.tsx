@@ -17,3 +17,15 @@ export function StatusBadge({ status, className }: { status: ClaimStatus; classN
     </Badge>
   );
 }
+
+/** Shown next to the status when an approved claim was approved for less than claimed. */
+export function PartBadge({ className }: { className?: string }) {
+  return (
+    <Badge
+      variant="outline"
+      className={cn("border-transparent bg-amber-100 font-medium text-amber-900", className)}
+    >
+      Part approved
+    </Badge>
+  );
+}

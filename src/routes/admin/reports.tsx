@@ -30,6 +30,7 @@ import {
 import { STATUS_LABEL, formatINR, type ClaimStatus } from "@/lib/reimbursement";
 import {
   buildReport,
+  spendOf,
   type Basis,
   type RangeKey,
   type ReportFilters,
@@ -218,14 +219,26 @@ function Reports() {
 
   function exportRows() {
     downloadCsv("report", [
-      ["Date", "User", "Category", "Status", "Claim", "Amount (INR)", "Auto approved"],
+      [
+        "Date",
+        "User",
+        "Category",
+        "Status",
+        "Claim",
+        "Claimed (INR)",
+        "Approved (INR)",
+        "Reason for cut",
+        "Auto approved",
+      ],
       ...report.rows.map((r) => [
         r.date,
         r.employee,
         r.category,
         STATUS_LABEL[r.status],
-        r.claimId,
+        r.documentNo ?? r.claimId,
         r.amount.toFixed(2),
+        r.status === "approved" ? spendOf(r).toFixed(2) : "",
+        r.cutReason ?? "",
         r.autoApproved ? "Yes" : "No",
       ]),
     ]);
@@ -351,6 +364,15 @@ function Reports() {
                 tone="good"
                 onClick={() => setDetail("approved")}
               />
+              {report.notApproved > 0 && (
+                <Cue
+                  label="Not approved"
+                  value={formatINR(report.notApproved)}
+                  caption={`cut on ${report.detail.cut.length} ${report.detail.cut.length === 1 ? "line" : "lines"}`}
+                  tone="attention"
+                  onClick={() => setDetail("cut")}
+                />
+              )}
               <Cue
                 label="Paid"
                 value={formatINR(report.paid)}

@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 
-import { StatusBadge } from "@/components/status-badge";
+import { PartBadge, StatusBadge } from "@/components/status-badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
@@ -11,10 +11,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  claimAmount,
   claimRef,
   docRef,
   formatDate,
   formatINR,
+  isPartlyApproved,
   personName,
   sumAmounts,
   type Claim,
@@ -62,7 +64,7 @@ export function ClaimsTable({
   const checkable = claims.filter((c) => (canCheck ? canCheck(c) : true));
   const allChecked = checkable.length > 0 && checkable.every((c) => checkedIds?.has(c.id));
   const someChecked = checkable.some((c) => checkedIds?.has(c.id));
-  const total = sumAmounts(claims.map((c) => ({ amount: c.total_amount })));
+  const total = sumAmounts(claims.map((c) => ({ amount: claimAmount(c) })));
   return (
     <Table>
       <TableHeader>
@@ -134,9 +136,19 @@ export function ClaimsTable({
             )}
             <TableCell className="max-w-72 truncate">{c.title}</TableCell>
             <TableCell className="whitespace-nowrap">{formatDate(c[dateKey])}</TableCell>
-            <TableCell className="text-right tabular-nums">{formatINR(c.total_amount)}</TableCell>
+            <TableCell className="text-right tabular-nums">
+              {formatINR(claimAmount(c))}
+              {isPartlyApproved(c) && (
+                <div className="text-[11px] text-muted-foreground line-through">
+                  {formatINR(c.total_amount)}
+                </div>
+              )}
+            </TableCell>
             <TableCell>
-              <StatusBadge status={c.status} />
+              <span className="flex flex-wrap items-center gap-1">
+                <StatusBadge status={c.status} />
+                {isPartlyApproved(c) && <PartBadge />}
+              </span>
             </TableCell>
           </TableRow>
         ))}

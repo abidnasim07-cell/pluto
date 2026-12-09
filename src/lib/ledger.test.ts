@@ -237,3 +237,28 @@ describe("vendor payment", () => {
     expect(l[0]?.category).toBe("Uncategorised");
   });
 });
+
+describe("partial approval", () => {
+  it("posts the approved amount and says what was claimed", () => {
+    const l = buildLedger([appr({ amount: 750, claimed: 1000 })], []);
+    expect(l[0]!.debit).toBe(750);
+    expect(l[0]!.description).toBe("Client visit (part approved, claimed 1000.00)");
+  });
+
+  it("keeps the plain title when approved in full", () => {
+    const l = buildLedger([appr({ amount: 1000, claimed: 1000 })], []);
+    expect(l[0]!.description).toBe("Client visit");
+  });
+
+  it("balances count the approved amount, falling back to the claimed total", () => {
+    const b = employeeBalances(
+      [
+        { user_id: "u1", total_amount: 1000, approved_amount: 600 },
+        { user_id: "u1", total_amount: 200, approved_amount: null },
+      ],
+      [{ employee_id: "u1", amount: 500 }],
+    ).get("u1")!;
+    expect(b.approved).toBe(800);
+    expect(b.outstanding).toBe(300);
+  });
+});

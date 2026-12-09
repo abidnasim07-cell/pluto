@@ -15,6 +15,13 @@ export interface ReportItem {
   autoApproved: boolean;
   submittedAt: string | null;
   reviewedAt: string | null;
+  /**
+   * Approved for this line once the claim is approved (less than amount when cut). For claims not
+   * yet approved it is the claimed amount. Absent means the same as amount.
+   */
+  approvedAmount?: number;
+  /** Why the line was approved for less than claimed. */
+  cutReason?: string | null;
   /** RC / PRC number of the claim, for the detail lists. */
   documentNo?: string;
   /** What the expense line was for. */
@@ -66,12 +73,23 @@ export function rangeStart(range: RangeKey, now: Date = new Date()): string | nu
   return iso(d);
 }
 
+/**
+ * What a line counts as in spend charts: the approved amount once approved (less than claimed when
+ * the approver cut it), otherwise the claimed amount.
+ */
+export const spendOf = (i: ReportItem) =>
+  i.status === "approved" ? (i.approvedAmount ?? i.amount) : i.amount;
+
+/** Claimed minus approved for an approved line (0 when approved in full or not approved yet). */
+export const cutOf = (i: ReportItem) =>
+  i.status === "approved" ? money(paise(i.amount) - paise(i.approvedAmount ?? i.amount)) : 0;
+
 function rollup(items: ReportItem[], key: (i: ReportItem) => [string, string]): Slice[] {
   const m = new Map<string, { label: string; p: number }>();
   for (const it of items) {
     const [k, label] = key(it);
     const cur = m.get(k) ?? { label, p: 0 };
-    cur.p += paise(it.amount);
+    cur.p += paise(spendOf(it));
     m.set(k, cur);
   }
   return [...m.entries()].map(([k, v]) => ({ key: k, label: v.label, amount: money(v.p) }));
@@ -111,6 +129,8 @@ export interface Report {
   /** Lines after every filter (what the numbers below are computed from). */
   rows: ReportItem[];
   claimed: number;
+  /** Cut by approvers: claimed minus approved on approved lines (partial approval). */
+  notApproved: number;
   approved: number;
   /** Total payments made to users in the period (for the selected user, if one is chosen). */
   paid: number;
@@ -130,6 +150,8 @@ export interface Report {
     claimed: ReportItem[];
     approvedEntries: LedgerEntry[] | null;
     approvedItems: ReportItem[];
+    /** Approved lines that were cut (approved for less than claimed), with their reasons. */
+    cut: ReportItem[];
     /** Payments and adjustment lines (credit minus debit is what each line adds to paid). */
     paid: LedgerEntry[];
     /** Users with something due (positive) or an advance (negative). Null when due is hidden. */
@@ -207,7 +229,11 @@ export function buildReport(
       .reduce((a, e) => a + paise(e.credit) - paise(e.debit), 0),
   );
   const approvedItems = rows.filter((i) => i.status === "approved");
-  const approvedTotal = noSplit ? ledgerApproved : sum(approvedItems);
+  const approvedTotal = noSplit
+    ? ledgerApproved
+    : money(approvedItems.reduce((a, i) => a + paise(spendOf(i)), 0));
+  // Partial approval: lines approved for less than claimed.
+  const cutItems = approvedItems.filter((i) => cutOf(i) > 0);
 
   // User-wise table: every user, whatever category, month or user is picked.
   const perUser = new Map<
@@ -259,6 +285,7 @@ export function buildReport(
   return {
     rows,
     claimed: sum(rows),
+    notApproved: money(cutItems.reduce((a, i) => a + paise(cutOf(i)), 0)),
     approved: approvedTotal,
     paid: paidTotal,
     due: noSplit ? money(paise(approvedTotal) - paise(paidTotal)) : null,
@@ -269,6 +296,7 @@ export function buildReport(
         ? newestFirst(ledgerIn.filter((e) => e.type === "approved" && forUser(e)))
         : null,
       approvedItems: newestFirst(approvedItems),
+      cut: newestFirst(cutItems),
       paid: newestFirst(ledgerIn.filter((e) => isPaid(e) && forUser(e))),
       due: noSplit
         ? users.filter((u) => (!f.employee || u.id === f.employee) && paise(u.due) !== 0)

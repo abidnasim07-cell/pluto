@@ -42,6 +42,11 @@ export interface Claim {
   description: string | null;
   status: ClaimStatus;
   total_amount: number;
+  /**
+   * What was approved: the sum of the lines' approved amounts. Null until the claim is approved.
+   * Lower than total_amount when the approver cut some lines (partial approval).
+   */
+  approved_amount?: number | null;
   currency: string;
   submitted_at: string | null;
   reviewed_by: string | null;
@@ -62,8 +67,113 @@ export interface ClaimItem {
   category_id: string | null;
   description: string;
   amount: number;
+  /** Approved for this line (null until the claim is approved). Less than amount when cut. */
+  approved_amount?: number | null;
+  /** Why the line was approved for less than claimed. */
+  cut_reason?: string | null;
   receipt_path: string | null;
   expense_categories?: Pick<Category, "name"> | null;
+}
+
+/** The amount that counts for a claim: what was approved once approved, otherwise what was claimed. */
+export function claimAmount(c: {
+  status: ClaimStatus;
+  total_amount: number | string;
+  approved_amount?: number | string | null;
+}): number {
+  return (c.status === "approved" || c.status === "paid") && c.approved_amount != null
+    ? Number(c.approved_amount)
+    : Number(c.total_amount);
+}
+
+/** True when an approved claim was approved for less than claimed. */
+export function isPartlyApproved(c: {
+  status: ClaimStatus;
+  total_amount: number | string;
+  approved_amount?: number | string | null;
+}): boolean {
+  return (
+    (c.status === "approved" || c.status === "paid") &&
+    c.approved_amount != null &&
+    Math.round(Number(c.approved_amount) * 100) < Math.round(Number(c.total_amount) * 100)
+  );
+}
+
+/** Approved amount of one line: what was approved, or the claimed amount before approval. */
+export function itemApproved(i: {
+  amount: number | string;
+  approved_amount?: number | string | null;
+}) {
+  return i.approved_amount != null ? Number(i.approved_amount) : Number(i.amount);
+}
+
+/** Claims part-approved in the last `days` days, newest first: the user is told about these. */
+export function recentlyCut<
+  T extends {
+    status: ClaimStatus;
+    total_amount: number | string;
+    approved_amount?: number | string | null;
+    reviewed_at: string | null;
+  },
+>(claims: T[], now: Date = new Date(), days = 30): T[] {
+  const since = now.getTime() - days * 86_400_000;
+  return claims
+    .filter((c) => isPartlyApproved(c) && c.reviewed_at && Date.parse(c.reviewed_at) >= since)
+    .sort((a, b) => Date.parse(b.reviewed_at ?? "") - Date.parse(a.reviewed_at ?? ""));
+}
+
+export interface CutInput {
+  /** What the approver typed as the approved amount. Empty means approved in full. */
+  approved: string;
+  reason: string;
+}
+
+/**
+ * Turns the approver's per-line edits into the cuts sent to review_claim, checking the same rules
+ * as the database: 0 to claimed, a reason for every cut, and something left to approve.
+ */
+export function buildCuts(
+  items: Array<{ id: string; amount: number | string }>,
+  edits: Record<string, CutInput | undefined>,
+):
+  | {
+      ok: true;
+      cuts: Array<{ item_id: string; approved_amount: number; reason: string }>;
+      approvedTotal: number;
+      claimedTotal: number;
+    }
+  | { ok: false; error: string; itemId?: string } {
+  const cuts: Array<{ item_id: string; approved_amount: number; reason: string }> = [];
+  let approvedP = 0;
+  let claimedP = 0;
+  for (const it of items) {
+    const claimed = Math.round(Number(it.amount) * 100);
+    claimedP += claimed;
+    const e = edits[it.id];
+    const raw = (e?.approved ?? "").replace(/[₹,\s]/g, "");
+    if (raw === "") {
+      approvedP += claimed;
+      continue;
+    }
+    if (!/^\d+(\.\d{1,2})?$/.test(raw))
+      return { ok: false, error: "Enter a valid approved amount", itemId: it.id };
+    const p = Math.round(Number(raw) * 100);
+    if (p > claimed)
+      return { ok: false, error: "Approved amount cannot be more than claimed", itemId: it.id };
+    approvedP += p;
+    if (p === claimed) continue;
+    const reason = (e?.reason ?? "").trim();
+    if (!reason)
+      return {
+        ok: false,
+        error: "Give a reason for every line approved for less than claimed",
+        itemId: it.id,
+      };
+    cuts.push({ item_id: it.id, approved_amount: p / 100, reason });
+  }
+  if (approvedP <= 0)
+    return { ok: false, error: "Nothing is left to approve: reject the claim instead" };
+  return { ok: true, cuts, approvedTotal: approvedP / 100, claimedTotal: claimedP / 100 };
 }
 
 export interface ClaimEvent {

@@ -12,7 +12,10 @@ export interface LedgerApproval {
   title: string;
   employee_id: string;
   employee: string;
+  /** Approved amount: what the ledger posts. */
   amount: number;
+  /** Claimed amount, when known. More than amount when some lines were cut. */
+  claimed?: number;
   /** True when the system approved the claim because it was within the organisation limit. */
   auto_approved?: boolean;
   /** Expense date of the claim (latest of its items): this is the posting date. */
@@ -137,7 +140,10 @@ export function buildLedger(
         type: "approved",
         documentNo: a.posted_number ? postedRef(a.posted_number) : claimRef(a.claim_number),
         claimId: a.claim_id,
-        description: a.title,
+        description:
+          a.claimed !== undefined && Math.round(a.claimed * 100) > Math.round(a.amount * 100)
+            ? `${a.title} (part approved, claimed ${a.claimed.toFixed(2)})`
+            : a.title,
         category: [...new Set(a.categories ?? [])].sort().join(", "),
         employeeId: a.employee_id,
         employee: a.employee,
@@ -234,7 +240,12 @@ export interface EmployeeBalance {
 
 /** Per employee: total of approved claims, payments made, and what is still owed. */
 export function employeeBalances(
-  claims: Array<{ user_id: string; total_amount: number | string }>,
+  /** Approved claims. The approved amount counts (less than claimed when lines were cut). */
+  claims: Array<{
+    user_id: string;
+    total_amount: number | string;
+    approved_amount?: number | string | null;
+  }>,
   payments: Array<{ employee_id: string; amount: number | string }>,
   /** An adjustment moves paid money: the payer's paid goes down, the receiver's goes up. */
   adjustments: Array<{ from_id: string; to_id: string; amount: number | string }> = [],
@@ -248,7 +259,7 @@ export function employeeBalances(
   for (const c of claims)
     get(c.user_id).approved = sumAmounts([
       { amount: get(c.user_id).approved },
-      { amount: c.total_amount },
+      { amount: c.approved_amount ?? c.total_amount },
     ]);
   for (const p of payments)
     get(p.employee_id).paid = sumAmounts([

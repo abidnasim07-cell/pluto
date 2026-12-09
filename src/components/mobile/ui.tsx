@@ -13,7 +13,9 @@ import type { ReactNode } from "react";
 import { statusTone } from "@/lib/mobile";
 import {
   STATUS_LABEL,
+  claimAmount,
   docRef,
+  isPartlyApproved,
   formatDate,
   formatINR,
   type Claim,
@@ -77,9 +79,15 @@ export function ClaimRow({ claim }: { claim: Claim }) {
       </span>
       <span className="flex flex-col items-end gap-1">
         <span className="text-[15px] font-semibold tabular-nums text-foreground">
-          {formatINR(claim.total_amount)}
+          {formatINR(claimAmount(claim))}
         </span>
-        <StatusChip status={claim.status} />
+        {isPartlyApproved(claim) ? (
+          <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+            Part approved
+          </span>
+        ) : (
+          <StatusChip status={claim.status} />
+        )}
       </span>
       <ChevronRight className="size-4 shrink-0 text-foreground/80" />
     </Link>
