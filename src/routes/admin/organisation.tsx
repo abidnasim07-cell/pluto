@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { FastTab, Field, FieldGrid, PageHeader, RibbonAction } from "@/components/bc/page";
+import { CardPageSkeleton } from "@/components/skeletons";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
 import { db, errMsg, formatINR, normalizeOrgCode } from "@/lib/reimbursement";
@@ -83,7 +84,7 @@ function OrganisationPage() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
-  if (loading) return null;
+  if (loading) return <CardPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
 
   const changed = name.trim() !== (orgName ?? "") && name.trim().length > 1;

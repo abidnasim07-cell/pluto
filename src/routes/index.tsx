@@ -24,9 +24,5 @@ function Index() {
     else void navigate({ to: homePathFor({ hasOrg: !!orgId, isApprover }), replace: true });
   }, [session, loading, orgId, isApprover, navigate]);
 
-  return (
-    <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
-      Loading…
-    </div>
-  );
+  return <div className="min-h-screen bg-bc-page" role="status" aria-label="Loading" />;
 }

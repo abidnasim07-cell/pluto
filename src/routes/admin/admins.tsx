@@ -11,6 +11,7 @@ import {
   RibbonAction,
   RibbonSeparator,
 } from "@/components/bc/page";
+import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -115,7 +116,7 @@ function Admins() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
-  if (loading) return null;
+  if (loading) return <ListPageSkeleton />;
   if (!isSuperAdmin) return <p className="p-6 text-sm">Only the super admin can open this page.</p>;
 
   const rows = q.data ?? [];
@@ -149,8 +150,10 @@ function Admins() {
         </RibbonAction>
       </PageHeader>
       <ListSurface>
-        {rows.length === 0 ? (
-          <EmptyState>{q.isLoading ? "Loading…" : "No admins yet."}</EmptyState>
+        {q.isLoading ? (
+          <TableSkeleton />
+        ) : rows.length === 0 ? (
+          <EmptyState>No admins yet.</EmptyState>
         ) : (
           <Table>
             <TableHeader>

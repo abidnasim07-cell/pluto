@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 
 import { ClaimsTable } from "@/components/claims-table";
 import { Cue, EmptyState, PageHeader, RibbonAction, SectionTitle } from "@/components/bc/page";
+import { CueRowSkeleton, TableSkeleton } from "@/components/skeletons";
 import { MobileHome } from "@/components/mobile/home";
 import { useAuth } from "@/lib/auth";
 import { useIsMobile } from "@/lib/mobile";
@@ -53,6 +54,7 @@ function DesktopHome() {
   };
   const balance = sumAmounts([{ amount: approved.amount }, { amount: -received.amount }]);
   const rejected = totals(myClaims, "rejected");
+  const loading = mine.isLoading || paymentsQ.isLoading || adjQ.isLoading;
 
   return (
     <>
@@ -70,55 +72,61 @@ function DesktopHome() {
       <div className="space-y-8 p-6">
         <section className="space-y-3">
           <SectionTitle>My activities</SectionTitle>
-          <div className="flex flex-wrap gap-3">
-            <Cue
-              label="Drafts"
-              value={draft.count}
-              caption={formatINR(draft.amount)}
-              onClick={() => void navigate({ to: "/app/claims" })}
-            />
-            <Cue
-              label="Awaiting approval"
-              value={submitted.count}
-              caption={formatINR(submitted.amount)}
-              tone={submitted.count > 0 ? "attention" : "default"}
-              onClick={() => void navigate({ to: "/app/claims" })}
-            />
-            <Cue
-              label="Approved"
-              value={approved.count}
-              caption={formatINR(approved.amount)}
-              onClick={() => void navigate({ to: "/app/claims" })}
-            />
-            <Cue
-              label="Received"
-              value={received.count}
-              caption={formatINR(received.amount)}
-              tone="good"
-              onClick={() => void navigate({ to: "/app/payments" })}
-            />
-            <Cue
-              label={balance < 0 ? "Advance" : "Due to you"}
-              value={formatINR(Math.abs(balance))}
-              tone={balance > 0 ? "attention" : "default"}
-            />
-            {rejected.count > 0 && (
+          {loading ? (
+            <CueRowSkeleton count={5} />
+          ) : (
+            <div className="flex flex-wrap gap-3">
               <Cue
-                label="Rejected, needs changes"
-                value={rejected.count}
-                caption={formatINR(rejected.amount)}
-                tone="attention"
+                label="Drafts"
+                value={draft.count}
+                caption={formatINR(draft.amount)}
                 onClick={() => void navigate({ to: "/app/claims" })}
               />
-            )}
-          </div>
+              <Cue
+                label="Awaiting approval"
+                value={submitted.count}
+                caption={formatINR(submitted.amount)}
+                tone={submitted.count > 0 ? "attention" : "default"}
+                onClick={() => void navigate({ to: "/app/claims" })}
+              />
+              <Cue
+                label="Approved"
+                value={approved.count}
+                caption={formatINR(approved.amount)}
+                onClick={() => void navigate({ to: "/app/claims" })}
+              />
+              <Cue
+                label="Received"
+                value={received.count}
+                caption={formatINR(received.amount)}
+                tone="good"
+                onClick={() => void navigate({ to: "/app/payments" })}
+              />
+              <Cue
+                label={balance < 0 ? "Advance" : "Due to you"}
+                value={formatINR(Math.abs(balance))}
+                tone={balance > 0 ? "attention" : "default"}
+              />
+              {rejected.count > 0 && (
+                <Cue
+                  label="Rejected, needs changes"
+                  value={rejected.count}
+                  caption={formatINR(rejected.amount)}
+                  tone="attention"
+                  onClick={() => void navigate({ to: "/app/claims" })}
+                />
+              )}
+            </div>
+          )}
         </section>
 
         <div className="grid gap-6">
           <section className="space-y-2">
             <SectionTitle>My recent claims</SectionTitle>
             <div className="border bg-background">
-              {myClaims.length === 0 ? (
+              {mine.isLoading ? (
+                <TableSkeleton rows={4} />
+              ) : myClaims.length === 0 ? (
                 <EmptyState>No claims yet.</EmptyState>
               ) : (
                 <ClaimsTable claims={myClaims.slice(0, 6)} />

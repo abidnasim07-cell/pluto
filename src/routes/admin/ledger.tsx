@@ -10,6 +10,7 @@ import {
   PageHeader,
   RibbonAction,
 } from "@/components/bc/page";
+import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -108,7 +109,7 @@ function LedgerPage() {
     });
   }, [ledger, view, from, to, filter]);
 
-  if (loading) return null;
+  if (loading) return <ListPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
 
   const net = sumAmounts(shown.map((e) => ({ amount: e.debit - e.credit })));
@@ -179,14 +180,10 @@ function LedgerPage() {
             />
           </label>
         </div>
-        {shown.length === 0 ? (
-          <EmptyState>
-            {q.isLoading
-              ? "Loading…"
-              : ledger.length === 0
-                ? "No entries yet."
-                : "No entries match."}
-          </EmptyState>
+        {q.isLoading ? (
+          <TableSkeleton rows={10} cols={8} />
+        ) : shown.length === 0 ? (
+          <EmptyState>{ledger.length === 0 ? "No entries yet." : "No entries match."}</EmptyState>
         ) : (
           <Table>
             <TableHeader>

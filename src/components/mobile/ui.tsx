@@ -124,7 +124,7 @@ export function ScreenHeader({
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-xl bg-muted", className)} />;
+  return <div className={cn("skeleton rounded-xl", className)} />;
 }
 
 export function EmptyNote({

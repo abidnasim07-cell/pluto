@@ -10,6 +10,7 @@ import {
   PageHeader,
   RibbonAction,
 } from "@/components/bc/page";
+import { TableSkeleton } from "@/components/skeletons";
 import { Input } from "@/components/ui/input";
 import { MobileClaims } from "@/components/mobile/claims";
 import { useAuth } from "@/lib/auth";
@@ -80,7 +81,7 @@ function DesktopClaims() {
           />
         </div>
         {claims.isLoading ? (
-          <EmptyState>Loading…</EmptyState>
+          <TableSkeleton />
         ) : claims.error ? (
           <EmptyState>Could not load your claims.</EmptyState>
         ) : shown.length === 0 ? (

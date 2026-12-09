@@ -11,6 +11,7 @@ import {
   RibbonAction,
   SectionTitle,
 } from "@/components/bc/page";
+import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -123,7 +124,7 @@ function Payments() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
-  if (loading) return null;
+  if (loading) return <ListPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
 
   function pick(id: string, outstanding: number) {
@@ -184,7 +185,7 @@ function Payments() {
       </PageHeader>
       <ListSurface>
         {payments.isLoading ? (
-          <EmptyState>Loading…</EmptyState>
+          <TableSkeleton cols={6} />
         ) : history.length === 0 ? (
           <EmptyState>No payments yet.</EmptyState>
         ) : (

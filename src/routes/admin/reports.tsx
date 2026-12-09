@@ -15,6 +15,7 @@ import {
 } from "recharts";
 
 import { Cue, EmptyState, PageHeader, RibbonAction } from "@/components/bc/page";
+import { CueRowSkeleton, DashboardSkeleton, TableSkeleton } from "@/components/skeletons";
 import { downloadCsv, printPage } from "@/lib/export";
 import { useAuth } from "@/lib/auth";
 import { buildLedger } from "@/lib/ledger";
@@ -182,7 +183,7 @@ function Reports() {
   );
   const report = useMemo(() => buildReport(q.data ?? [], f, ledger), [q.data, f, ledger]);
 
-  if (loading) return null;
+  if (loading) return <DashboardSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
 
   const pick = (dim: "category" | "employee" | "month") => (key: string) =>
@@ -310,7 +311,12 @@ function Reports() {
         </div>
 
         {q.isLoading ? (
-          <EmptyState>Loading…</EmptyState>
+          <div className="space-y-6">
+            <CueRowSkeleton />
+            <div className="border bg-background">
+              <TableSkeleton rows={5} cols={4} />
+            </div>
+          </div>
         ) : empty ? (
           <EmptyState>No claims match this view yet.</EmptyState>
         ) : (

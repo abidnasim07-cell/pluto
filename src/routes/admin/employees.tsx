@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { EmptyState, ListSurface, PageHeader, RibbonAction } from "@/components/bc/page";
+import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -101,7 +102,7 @@ function Users() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
-  if (loading) return null;
+  if (loading) return <ListPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
 
   // admin side accounts live on the Admins page; this list is employees only
@@ -149,8 +150,10 @@ function Users() {
         )}
       </PageHeader>
       <ListSurface>
-        {rows.length === 0 ? (
-          <EmptyState>{q.isLoading ? "Loading…" : "No users yet."}</EmptyState>
+        {q.isLoading ? (
+          <TableSkeleton />
+        ) : rows.length === 0 ? (
+          <EmptyState>No users yet.</EmptyState>
         ) : (
           <Table>
             <TableHeader>
