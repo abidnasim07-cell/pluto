@@ -95,6 +95,21 @@ export function countsAsApproved(c: { status: ClaimStatus; approval_reversed_at?
   return (c.status === "approved" || c.status === "paid") && !c.approval_reversed_at;
 }
 
+/**
+ * What a claim adds to Approved, the way Reports and the ledger count it: the approved amount
+ * after cuts and revisions, and nothing once its approval was reversed. Null for claims that are
+ * not approved (awaiting, rejected, draft).
+ */
+export function netApproved(c: {
+  status: ClaimStatus;
+  total_amount: number | string;
+  approved_amount?: number | string | null;
+  approval_reversed_at?: string | null;
+}): number | null {
+  if (c.status !== "approved" && c.status !== "paid") return null;
+  return c.approval_reversed_at ? 0 : claimAmount(c);
+}
+
 /** True when an approved claim was approved for less than claimed. */
 export function isPartlyApproved(c: {
   status: ClaimStatus;

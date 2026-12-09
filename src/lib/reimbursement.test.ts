@@ -6,6 +6,7 @@ import {
   categoryCap,
   claimAmount,
   countsAsApproved,
+  netApproved,
   isPartlyApproved,
   itemApproved,
   recentlyCut,
@@ -323,5 +324,22 @@ describe("approval reversal", () => {
       false,
     );
     expect(countsAsApproved({ status: "submitted" })).toBe(false);
+  });
+});
+
+describe("netApproved", () => {
+  it("counts like Reports: after cuts and revisions, zero once reversed, null if not approved", () => {
+    expect(netApproved({ status: "approved", total_amount: 400, approved_amount: 250 })).toBe(250);
+    expect(netApproved({ status: "paid", total_amount: 400, approved_amount: null })).toBe(400);
+    expect(
+      netApproved({
+        status: "approved",
+        total_amount: 400,
+        approved_amount: 400,
+        approval_reversed_at: "2026-12-09",
+      }),
+    ).toBe(0);
+    expect(netApproved({ status: "submitted", total_amount: 400 })).toBeNull();
+    expect(netApproved({ status: "rejected", total_amount: 400 })).toBeNull();
   });
 });
