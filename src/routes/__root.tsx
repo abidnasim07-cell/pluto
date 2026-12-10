@@ -8,13 +8,14 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { Toaster } from "@/components/ui/sonner";
 import { isStaleBuildError, reloadForNewBuild } from "@/lib/stale-build";
+import { autoRepairOnce, describeError, logClientError, repairAndReload } from "@/lib/recovery";
 
 function NotFoundComponent() {
   return (
@@ -41,45 +42,83 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
-  // A page file from the build before the latest deploy is gone: reload once to get the new build
-  // instead of showing this screen.
+  const [showDetails, setShowDetails] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // A page file from the build before the latest deploy is gone: reload once to get the new build.
+  // Any other crash: clear what this browser kept from earlier visits (old service worker, caches,
+  // app data; the sign-in stays) and reload once. Both are guarded so a real bug can't loop.
   const staleBuild = isStaleBuildError(error);
+  const [recovering, setRecovering] = useState(true);
   useEffect(() => {
     if (staleBuild && reloadForNewBuild()) return;
+    if (autoRepairOnce()) return;
+    setRecovering(false);
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    logClientError(error, { boundary: "root" });
   }, [error, staleBuild]);
+
+  const details = describeError(error);
+
+  if (recovering) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        <p className="text-sm text-muted-foreground">Loading the latest version…</p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
+      <div className="w-full max-w-md text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           This page didn't load
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
+          Something went wrong. Repair clears this browser's saved copy of Pluto and reloads; you
+          stay signed in.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
+            disabled={busy}
             onClick={() => {
-              // A missing page file only comes back with a full reload.
-              if (staleBuild) {
-                window.location.reload();
-                return;
-              }
+              setBusy(true);
+              void repairAndReload();
+            }}
+            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
+          >
+            Repair and reload
+          </button>
+          <button
+            onClick={() => {
               router.invalidate();
               reset();
             }}
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
             Try again
           </button>
-          <a
-            href="/"
-            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+          <button
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void repairAndReload({ signOut: true });
+            }}
+            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-60"
           >
-            Go home
-          </a>
+            Sign out and reload
+          </button>
         </div>
+        <button
+          onClick={() => setShowDetails((v) => !v)}
+          className="mt-6 text-xs text-muted-foreground underline underline-offset-2"
+        >
+          {showDetails ? "Hide details" : "Show details"}
+        </button>
+        {showDetails && (
+          <pre className="mt-2 max-h-64 overflow-auto rounded-md border bg-muted p-3 text-left text-[11px] leading-snug whitespace-pre-wrap break-words text-foreground">
+            {details}
+          </pre>
+        )}
       </div>
     </div>
   );
@@ -141,6 +180,7 @@ function RootShell({ children }: { children: ReactNode }) {
         <HeadContent />
         {/* Inline so the launch screen paints before any stylesheet or script arrives. */}
         <style dangerouslySetInnerHTML={{ __html: BOOT_CSS }} />
+        <script dangerouslySetInnerHTML={{ __html: SW_CLEANUP_JS }} />
       </head>
       <body>
         <div id="boot-splash" aria-hidden="true">
@@ -191,6 +231,18 @@ function RootComponent() {
     </QueryClientProvider>
   );
 }
+
+/**
+ * Pluto has no service worker any more. A browser that still runs the old offline one (installed
+ * app or an earlier visit) can serve stale files, so remove it and its caches before the app code
+ * loads, then reload once from the network. Runs inline in <head>, before any app script.
+ */
+const SW_CLEANUP_JS = `(function(){try{if(/[?&]_r=/.test(location.search)){var u=new URL(location.href);u.searchParams.delete("_r");history.replaceState(history.state,"",u.pathname+u.search+u.hash)}}catch(e){}
+try{var n=navigator;if(!("serviceWorker" in n)||!n.serviceWorker.controller)return;
+var k="pluto-sw-cleaned";if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1");
+var w=n.serviceWorker.getRegistrations().then(function(l){return Promise.all(l.map(function(r){return r.unregister()}))});
+var c=window.caches?caches.keys().then(function(a){return Promise.all(a.map(function(x){return caches.delete(x)}))}):null;
+Promise.all([w,c]).then(function(){location.reload()},function(){location.reload()})}catch(e){}})();`;
 
 /**
  * Launch screen for the installed app (standalone display only, so browser tabs never flash it).

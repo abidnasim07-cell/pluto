@@ -25,6 +25,7 @@ import { Route as AdminPaymentsRouteImport } from './routes/admin/payments'
 import { Route as AdminReceiptsRouteImport } from './routes/admin/receipts'
 import { Route as AdminReportsRouteImport } from './routes/admin/reports'
 import { Route as AdminVendorPaymentsRouteImport } from './routes/admin/vendor-payments'
+import { Route as ApiClientErrorRouteImport } from './routes/api/client-error'
 import { Route as AppIndexRouteImport } from './routes/app/index'
 import { Route as AppAccountRouteImport } from './routes/app/account'
 import { Route as AppNewRouteImport } from './routes/app/new'
@@ -116,6 +117,11 @@ const AdminVendorPaymentsRoute = AdminVendorPaymentsRouteImport.update({
   path: '/vendor-payments',
   getParentRoute: () => AdminRoute,
 } as any)
+const ApiClientErrorRoute = ApiClientErrorRouteImport.update({
+  id: '/api/client-error',
+  path: '/api/client-error',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -183,6 +189,7 @@ export interface FileRoutesByFullPath {
   '/admin/receipts': typeof AdminReceiptsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/vendor-payments': typeof AdminVendorPaymentsRoute
+  '/api/client-error': typeof ApiClientErrorRoute
   '/app/account': typeof AppAccountRoute
   '/app/new': typeof AppNewRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -209,6 +216,7 @@ export interface FileRoutesByTo {
   '/admin/receipts': typeof AdminReceiptsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/vendor-payments': typeof AdminVendorPaymentsRoute
+  '/api/client-error': typeof ApiClientErrorRoute
   '/app/account': typeof AppAccountRoute
   '/app/new': typeof AppNewRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -238,6 +246,7 @@ export interface FileRoutesById {
   '/admin/receipts': typeof AdminReceiptsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/vendor-payments': typeof AdminVendorPaymentsRoute
+  '/api/client-error': typeof ApiClientErrorRoute
   '/app/account': typeof AppAccountRoute
   '/app/new': typeof AppNewRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -268,6 +277,7 @@ export interface FileRouteTypes {
     | '/admin/receipts'
     | '/admin/reports'
     | '/admin/vendor-payments'
+    | '/api/client-error'
     | '/app/account'
     | '/app/new'
     | '/app/payments'
@@ -294,6 +304,7 @@ export interface FileRouteTypes {
     | '/admin/receipts'
     | '/admin/reports'
     | '/admin/vendor-payments'
+    | '/api/client-error'
     | '/app/account'
     | '/app/new'
     | '/app/payments'
@@ -322,6 +333,7 @@ export interface FileRouteTypes {
     | '/admin/receipts'
     | '/admin/reports'
     | '/admin/vendor-payments'
+    | '/api/client-error'
     | '/app/account'
     | '/app/new'
     | '/app/payments'
@@ -341,6 +353,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
   OnboardingRoute: typeof OnboardingRoute
+  ApiClientErrorRoute: typeof ApiClientErrorRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -456,6 +469,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/vendor-payments'
       preLoaderRoute: typeof AdminVendorPaymentsRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/api/client-error': {
+      id: '/api/client-error'
+      path: '/api/client-error'
+      fullPath: '/api/client-error'
+      preLoaderRoute: typeof ApiClientErrorRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/app/': {
       id: '/app/'
@@ -594,6 +614,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
   OnboardingRoute: OnboardingRoute,
+  ApiClientErrorRoute: ApiClientErrorRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
