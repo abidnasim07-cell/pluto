@@ -72,6 +72,8 @@ export interface ClaimItem {
   expense_date: string;
   category_id: string | null;
   description: string;
+  /** Vendor or platform the spend was made through (optional free text). */
+  source?: string | null;
   amount: number;
   /** Approved for this line (null until the claim is approved). Less than amount when cut. */
   approved_amount?: number | null;

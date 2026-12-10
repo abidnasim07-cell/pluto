@@ -194,6 +194,7 @@ interface ApprovalRow {
     | (Claim & {
         claim_items?: Array<{
           expense_date: string;
+          source?: string | null;
           expense_categories: { name: string } | null;
         }> | null;
       })
@@ -209,7 +210,7 @@ export function useLedgerApprovals(enabled: boolean) {
       const { data, error } = await db
         .from("claim_events")
         .select(
-          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, posted_number, title, total_amount, approved_amount, user_id, auto_approved, submitted_at, claim_items(expense_date, expense_categories(name)), profiles!claims_user_id_fkey(full_name, email))",
+          "id, claim_id, created_at, profiles!claim_events_actor_id_fkey(full_name, email), claims(claim_number, posted_number, title, total_amount, approved_amount, user_id, auto_approved, submitted_at, claim_items(expense_date, source, expense_categories(name)), profiles!claims_user_id_fkey(full_name, email))",
         )
         .eq("to_status", "approved")
         .order("created_at", { ascending: true });
@@ -239,6 +240,7 @@ export function useLedgerApprovals(enabled: boolean) {
           categories: (r.claims!.claim_items ?? []).map(
             (i) => i.expense_categories?.name ?? "Uncategorised",
           ),
+          sources: (r.claims!.claim_items ?? []).map((i) => i.source ?? ""),
         }));
     },
   });
@@ -260,6 +262,7 @@ interface RevisionRow {
     submitted_at: string | null;
     claim_items: Array<{
       expense_date: string;
+      source?: string | null;
       expense_categories: { name: string } | null;
     }> | null;
     profiles: { full_name: string | null; email: string | null } | null;
@@ -275,7 +278,7 @@ export function useLedgerRevisions(enabled: boolean) {
       const { data, error } = await db
         .from("claim_revisions")
         .select(
-          "id, claim_id, old_total, new_total, comment, created_at, profiles!claim_revisions_created_by_fkey(full_name, email), claims(claim_number, posted_number, title, user_id, submitted_at, claim_items(expense_date, expense_categories(name)), profiles!claims_user_id_fkey(full_name, email))",
+          "id, claim_id, old_total, new_total, comment, created_at, profiles!claim_revisions_created_by_fkey(full_name, email), claims(claim_number, posted_number, title, user_id, submitted_at, claim_items(expense_date, source, expense_categories(name)), profiles!claims_user_id_fkey(full_name, email))",
         )
         .order("created_at", { ascending: true });
       if (error) throw error;
@@ -303,6 +306,7 @@ export function useLedgerRevisions(enabled: boolean) {
           categories: (r.claims!.claim_items ?? []).map(
             (i) => i.expense_categories?.name ?? "Uncategorised",
           ),
+          sources: (r.claims!.claim_items ?? []).map((i) => i.source ?? ""),
         }));
     },
   });

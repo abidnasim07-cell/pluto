@@ -487,6 +487,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                       <TableHead>Date</TableHead>
                       <TableHead>Category</TableHead>
                       <TableHead>Description</TableHead>
+                      <TableHead>Source</TableHead>
                       <TableHead>Receipt</TableHead>
                       <TableHead className="text-right">
                         {showApproved ? "Claimed" : "Amount"}
@@ -510,7 +511,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                   </TableBody>
                   <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
                     <tr>
-                      <td className="px-3 py-1.5" colSpan={4}>
+                      <td className="px-3 py-1.5" colSpan={5}>
                         Total
                       </td>
                       <td className="px-3 py-1.5 text-right tabular-nums">
@@ -848,6 +849,7 @@ function ItemRow({
           </span>
         )}
       </TableCell>
+      <TableCell>{item.source || "—"}</TableCell>
       <TableCell>
         {item.receipt_path ? (
           <button
@@ -911,6 +913,7 @@ function AddItemForm({
   const [date, setDate] = useState(today);
   const [categoryId, setCategoryId] = useState("");
   const [description, setDescription] = useState("");
+  const [source, setSource] = useState("");
   const [amount, setAmount] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileKey, setFileKey] = useState(0);
@@ -973,6 +976,7 @@ function AddItemForm({
         expense_date: date,
         category_id: categoryId || null,
         description: description.trim(),
+        source: source.trim() || null,
         amount: value,
         receipt_path: receiptPath,
       });
@@ -981,6 +985,7 @@ function AddItemForm({
     onSuccess: () => {
       upload.release();
       setDescription("");
+      setSource("");
       setAmount("");
       setFile(null);
       setFileKey((k) => k + 1);
@@ -1034,7 +1039,7 @@ function AddItemForm({
           required
         />
       </div>
-      <div className="space-y-1 sm:col-span-6">
+      <div className="space-y-1 sm:col-span-4">
         <Label htmlFor="what">Description</Label>
         <Input
           id="what"
@@ -1042,6 +1047,15 @@ function AddItemForm({
           maxLength={500}
           onChange={(e) => setDescription(e.target.value)}
           required
+        />
+      </div>
+      <div className="space-y-1 sm:col-span-2">
+        <Label htmlFor="source">Source</Label>
+        <Input
+          id="source"
+          value={source}
+          maxLength={120}
+          onChange={(e) => setSource(e.target.value)}
         />
       </div>
       <div className="space-y-1 sm:col-span-4">

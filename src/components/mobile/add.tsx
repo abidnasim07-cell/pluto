@@ -53,6 +53,7 @@ interface FormDraft {
   amount: string;
   categoryId: string;
   note: string;
+  source: string;
   day: DayChoice;
   otherDate: string;
 }
@@ -104,6 +105,7 @@ export function MobileAdd() {
   const [amount, setAmount] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [note, setNote] = useState("");
+  const [source, setSource] = useState("");
   const [day, setDay] = useState<DayChoice>("today");
   const [otherDate, setOtherDate] = useState(isoDay());
   const [file, setFile] = useState<File | null>(null);
@@ -144,14 +146,15 @@ export function MobileAdd() {
     if (d.amount) setAmount(d.amount);
     if (d.categoryId) setCategoryId(d.categoryId);
     if (d.note) setNote(d.note);
+    if (d.source) setSource(d.source);
     if (d.day) setDay(d.day);
     if (d.otherDate) setOtherDate(d.otherDate);
     restored.current = true;
   }, []);
   useEffect(() => {
     if (!restored.current || saved) return;
-    writeDraft({ amount, categoryId, note, day, otherDate });
-  }, [amount, categoryId, note, day, otherDate, saved]);
+    writeDraft({ amount, categoryId, note, source, day, otherDate });
+  }, [amount, categoryId, note, source, day, otherDate, saved]);
 
   const ordered = useMemo(() => {
     const list = cats.data ?? [];
@@ -242,6 +245,7 @@ export function MobileAdd() {
         expense_date: date,
         category_id: categoryId || null,
         description: note.trim() || categoryName || "Expense",
+        source: source.trim() || null,
         amount: value,
         receipt_path: receiptPath,
       });
@@ -268,6 +272,7 @@ export function MobileAdd() {
     void clearPendingReceipt();
     setAmount("");
     setNote("");
+    setSource("");
     setFile(null);
     upload.clear();
     setDay("today");
@@ -522,15 +527,27 @@ export function MobileAdd() {
           </div>
         </div>
 
-        <input
-          value={note}
-          onChange={(e) => {
-            setNote(e.target.value);
-          }}
-          placeholder="Add a note (optional)"
-          maxLength={200}
-          className="h-12 w-full rounded-xl bg-muted px-4 text-[16px] text-foreground ring-1 ring-border placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-[#FDB813]"
-        />
+        <div className="grid grid-cols-[3fr_2fr] gap-2">
+          <input
+            value={note}
+            onChange={(e) => {
+              setNote(e.target.value);
+            }}
+            placeholder="Add a note (optional)"
+            maxLength={200}
+            className="h-12 w-full min-w-0 rounded-xl bg-muted px-4 text-[16px] text-foreground ring-1 ring-border placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-[#FDB813]"
+          />
+          <input
+            value={source}
+            onChange={(e) => {
+              setSource(e.target.value);
+            }}
+            placeholder="Source (optional)"
+            aria-label="Source"
+            maxLength={120}
+            className="h-12 w-full min-w-0 rounded-xl bg-muted px-4 text-[16px] text-foreground ring-1 ring-border placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-[#FDB813]"
+          />
+        </div>
       </div>
 
       <div className="sticky bottom-0 border-t border-border bg-card/95 px-5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 backdrop-blur">

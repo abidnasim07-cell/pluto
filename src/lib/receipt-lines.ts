@@ -15,6 +15,7 @@ interface Row {
   id: string;
   claim_id: string;
   description: string;
+  source: string | null;
   amount: number | string;
   approved_amount: number | string | null;
   expense_date: string;
@@ -58,7 +59,7 @@ export function useReceiptLines(enabled: boolean) {
         const { data, error } = await db
           .from("claim_items")
           .select(
-            "id, claim_id, description, amount, approved_amount, expense_date, receipt_path, expense_categories(name), claims!inner(id, title, claim_number, posted_number, status, submitted_at, reviewed_at, approval_reversed_at, profiles!claims_user_id_fkey(full_name, email))",
+            "id, claim_id, description, source, amount, approved_amount, expense_date, receipt_path, expense_categories(name), claims!inner(id, title, claim_number, posted_number, status, submitted_at, reviewed_at, approval_reversed_at, profiles!claims_user_id_fkey(full_name, email))",
           )
           .not("receipt_path", "is", null)
           .neq("claims.status", "draft")
@@ -77,6 +78,7 @@ export function useReceiptLines(enabled: boolean) {
             user: personName(r.claims.profiles),
             date: r.expense_date,
             description: r.description,
+            source: r.source ?? "",
             category: r.expense_categories?.name ?? "Uncategorised",
             amount: Number(r.amount),
             approved: lineApproved(r.claims, r),
@@ -108,7 +110,13 @@ export function claimReceiptLines(
   items: Array<
     Pick<
       ClaimItem,
-      "id" | "description" | "amount" | "approved_amount" | "expense_date" | "receipt_path"
+      | "id"
+      | "description"
+      | "source"
+      | "amount"
+      | "approved_amount"
+      | "expense_date"
+      | "receipt_path"
     > & { expense_categories?: { name: string } | null }
   >,
 ): ReceiptLine[] {
@@ -124,6 +132,7 @@ export function claimReceiptLines(
       user: personName(claim.profiles ?? null),
       date: i.expense_date,
       description: i.description,
+      source: i.source ?? "",
       category: i.expense_categories?.name ?? "Uncategorised",
       amount: Number(i.amount),
       approved: lineApproved(claim, i),
