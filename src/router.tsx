@@ -8,7 +8,7 @@ import { reloadForNewBuild } from "@/lib/stale-build";
 // which no longer exist. Reload once to pick up the new build.
 if (typeof window !== "undefined") {
   window.addEventListener("vite:preloadError", (event) => {
-    if (reloadForNewBuild()) event.preventDefault();
+    if (reloadForNewBuild((event as Event & { payload?: unknown }).payload)) event.preventDefault();
   });
 }
 

@@ -50,8 +50,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const staleBuild = isStaleBuildError(error);
   const [recovering, setRecovering] = useState(true);
   useEffect(() => {
-    if (staleBuild && reloadForNewBuild()) return;
-    if (autoRepairOnce()) return;
+    if (staleBuild && reloadForNewBuild(error)) return;
+    if (autoRepairOnce(error)) return;
     setRecovering(false);
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
     logClientError(error, { boundary: "root" });
@@ -82,7 +82,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
             disabled={busy}
             onClick={() => {
               setBusy(true);
-              void repairAndReload();
+              void repairAndReload({ error });
             }}
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
           >
@@ -101,7 +101,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
             disabled={busy}
             onClick={() => {
               setBusy(true);
-              void repairAndReload({ signOut: true });
+              void repairAndReload({ signOut: true, error });
             }}
             className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-60"
           >

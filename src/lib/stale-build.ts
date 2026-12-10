@@ -17,11 +17,43 @@ export function isStaleBuildError(error: unknown): boolean {
   );
 }
 
+/** Same-site page files (.js/.css) named in an error message, e.g. the module that failed to load. */
+export function failedFileUrls(error: unknown): string[] {
+  const text = error instanceof Error ? `${error.message}` : typeof error === "string" ? error : "";
+  if (typeof window === "undefined") return [];
+  const urls = new Set<string>();
+  for (const m of text.matchAll(/https?:\/\/[^\s"'<>)]+?\.(?:js|css)\b/g)) {
+    try {
+      const u = new URL(m[0]);
+      if (u.origin === window.location.origin) urls.add(u.href);
+    } catch {
+      // not a URL
+    }
+  }
+  return [...urls];
+}
+
+/**
+ * A browser can keep a failed answer for a page file in its own download cache (an old server
+ * reply said to keep it for a year), so a plain reload fails again with the same error. Fetching
+ * the file with cache "reload" replaces that copy with the real file.
+ */
+export async function refreshFailedFiles(error: unknown): Promise<void> {
+  const urls = failedFileUrls(error);
+  await Promise.all(
+    urls.map((u) =>
+      fetch(u, { cache: "reload", credentials: "same-origin" })
+        .then((r) => r.arrayBuffer())
+        .catch(() => undefined),
+    ),
+  );
+}
+
 /**
  * Reloads the tab unless it already reloaded in the last 10 seconds (stops a loop when the files
  * are really missing). Returns true when a reload was started.
  */
-export function reloadForNewBuild(): boolean {
+export function reloadForNewBuild(error?: unknown): boolean {
   if (typeof window === "undefined") return false;
   let last = 0;
   try {
@@ -35,6 +67,6 @@ export function reloadForNewBuild(): boolean {
   } catch {
     // ignore
   }
-  window.location.reload();
+  void refreshFailedFiles(error).finally(() => window.location.reload());
   return true;
 }
