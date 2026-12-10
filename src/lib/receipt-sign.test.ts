@@ -5,6 +5,7 @@ import {
   sha1Hex,
   signParams,
   signedDeliveryUrl,
+  downloadApiUrl,
 } from "../../supabase/functions/receipt-media/sign";
 
 describe("cloudinary signing", () => {
@@ -40,6 +41,19 @@ describe("cloudinary signing", () => {
     );
     expect(u).toMatch(
       /^https:\/\/res\.cloudinary\.com\/demo\/image\/authenticated\/s--[\w-]{8}--\/a\/b\.jpg$/,
+    );
+  });
+  it("builds a signed download API url for PDFs", async () => {
+    const ref = { resourceType: "image", publicId: "pluto/receipts/c/i", format: "pdf" };
+    const u = new URL(await downloadApiUrl("demo", ref, "key", "secret", 1000));
+    expect(u.origin + u.pathname).toBe("https://api.cloudinary.com/v1_1/demo/image/download");
+    expect(u.searchParams.get("public_id")).toBe("pluto/receipts/c/i");
+    expect(u.searchParams.get("type")).toBe("authenticated");
+    expect(u.searchParams.get("expires_at")).toBe("1300");
+    expect(u.searchParams.get("signature")).toBe(
+      await sha1Hex(
+        "expires_at=1300&format=pdf&public_id=pluto/receipts/c/i&timestamp=1000&type=authenticatedsecret",
+      ),
     );
   });
 });

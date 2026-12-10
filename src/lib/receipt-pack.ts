@@ -1,7 +1,7 @@
 import { zipSync } from "fflate";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 
-import { isCloudinaryPath } from "@/lib/receipts";
+import { fetchReceiptFile, isCloudinaryPath, isCloudinaryPdf } from "@/lib/receipts";
 import { STATUS_LABEL, db, type ClaimStatus } from "@/lib/reimbursement";
 import { orgDay } from "@/lib/dates";
 
@@ -132,10 +132,11 @@ export function indexCsv(lines: ReceiptLine[]): string {
 
 // ---- Fetching receipts -------------------------------------------------------------------------
 
-/** Short-lived links for many receipts at once. Needs the "Receipts and print" right. */
+/** Short-lived links for many receipts at once. Needs the "Receipts and print" right.
+ * Cloudinary PDFs get no link: Cloudinary won't deliver them directly, see fetchReceiptFile. */
 export async function signReceipts(lines: ReceiptLine[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  const cloud = lines.filter((l) => isCloudinaryPath(l.path));
+  const cloud = lines.filter((l) => isCloudinaryPath(l.path) && !isCloudinaryPdf(l.path));
   for (let i = 0; i < cloud.length; i += 100) {
     const chunk = cloud.slice(i, i + 100);
     const { data, error } = await db.functions.invoke("receipt-media", {
@@ -182,16 +183,20 @@ async function fetchAll(
       const url = urls.get(line.itemId);
       let bytes: Uint8Array | null = null;
       let type = "";
-      if (url) {
-        try {
+      try {
+        if (url) {
           const res = await fetch(url);
           if (res.ok) {
             type = res.headers.get("content-type") ?? "";
             bytes = new Uint8Array(await res.arrayBuffer());
           }
-        } catch {
-          /* counted as missing below */
+        } else if (isCloudinaryPdf(line.path)) {
+          const blob = await fetchReceiptFile(line.claimId, line.path);
+          type = blob.type;
+          bytes = new Uint8Array(await blob.arrayBuffer());
         }
+      } catch {
+        /* counted as missing below */
       }
       out[i] = { line, bytes, type };
       onProgress?.(++done, lines.length);

@@ -47,6 +47,7 @@ import {
   type ReceiptLine,
 } from "@/lib/receipt-pack";
 import { useReceiptLines } from "@/lib/receipt-lines";
+import { fetchReceiptFile, isCloudinaryPdf, openReceipt } from "@/lib/receipts";
 import { errMsg, formatDate, formatINR, type ClaimStatus } from "@/lib/reimbursement";
 
 export const Route = createFileRoute("/admin/receipts")({
@@ -160,6 +161,16 @@ function ReceiptsPage() {
 
   async function openOne(l: ReceiptLine, download: boolean) {
     try {
+      if (isCloudinaryPdf(l.path)) {
+        if (!download) return await openReceipt(l.claimId, l.path);
+        const blob = await fetchReceiptFile(l.claimId, l.path);
+        saveBytes(
+          new Uint8Array(await blob.arrayBuffer()),
+          `${l.documentNo}-${slug(l.description)}.pdf`,
+          "application/pdf",
+        );
+        return;
+      }
       const url = (await signReceipts([l])).get(l.itemId);
       if (!url) throw new Error("Could not open the receipt");
       if (!download) {

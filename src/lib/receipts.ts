@@ -87,17 +87,68 @@ export async function uploadReceipt(
   return `${CLD}${json.resource_type}:${json.public_id}.${format}`;
 }
 
+/** PDF receipts on Cloudinary can't be linked to directly (the account blocks PDF delivery),
+ * so their bytes come through the receipt-media function instead. */
+export const isCloudinaryPdf = (p: string) => isCloudinaryPath(p) && /\.pdf$/i.test(p);
+
+const MIME: Record<string, string> = {
+  pdf: "application/pdf",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+  heic: "image/heic",
+};
+export const mimeOf = (path: string) =>
+  MIME[(/\.([a-z0-9]+)$/i.exec(path)?.[1] ?? "").toLowerCase()] ?? "application/octet-stream";
+
+/** Downloads one Cloudinary receipt through the receipt-media function. */
+export async function fetchReceiptFile(claimId: string, path: string): Promise<Blob> {
+  const { data, error } = await db.functions.invoke("receipt-media", {
+    body: { action: "file", claimId, path },
+  });
+  if (error) {
+    let msg = error.message;
+    try {
+      const ctx = (error as { context?: Response }).context;
+      const j = ctx ? ((await ctx.json()) as { error?: string }) : null;
+      if (j?.error) msg = j.error;
+    } catch {
+      /* keep the generic message */
+    }
+    throw new Error(msg || "Could not open the receipt");
+  }
+  if (!(data instanceof Blob)) throw new Error("Could not open the receipt");
+  return new Blob([data], { type: mimeOf(path) });
+}
+
 /** Opens a receipt in a new tab. Older receipts saved in Supabase storage still open. */
 export async function openReceipt(claimId: string, path: string): Promise<void> {
-  let url: string;
-  if (isCloudinaryPath(path)) {
-    url = (await call<{ url: string }>({ action: "sign-url", claimId, path })).url;
-  } else {
-    const { data, error } = await db.storage.from("receipts").createSignedUrl(path, 300);
-    if (error || !data) throw new Error("Could not open the receipt");
-    url = data.signedUrl;
+  // Open the tab now, while the click still counts, so popup blockers leave it alone.
+  const win = window.open("", "_blank");
+  try {
+    let url: string;
+    if (isCloudinaryPdf(path)) {
+      url = URL.createObjectURL(await fetchReceiptFile(claimId, path));
+      setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
+    } else if (isCloudinaryPath(path)) {
+      url = (await call<{ url: string }>({ action: "sign-url", claimId, path })).url;
+    } else {
+      const { data, error } = await db.storage.from("receipts").createSignedUrl(path, 300);
+      if (error || !data) throw new Error("Could not open the receipt");
+      url = data.signedUrl;
+    }
+    if (win) {
+      win.opener = null;
+      win.location.href = url;
+    } else {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  } catch (e) {
+    win?.close();
+    throw e;
   }
-  window.open(url, "_blank", "noopener,noreferrer");
 }
 
 /** Removes receipts. Best effort: a failure here must never block deleting the expense. */
