@@ -1,9 +1,15 @@
 // Receipt storage on Cloudinary. The API secret never leaves this function.
-// Actions (POST JSON): sign-upload, sign-url, delete. The caller must be signed in and
+// Actions (POST JSON): sign-upload, sign-url, sign-urls, file, delete. The caller must be signed in and
 // allowed to edit (upload, delete) or view (open) the claim.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-import { claimPrefix, parseReceiptPath, signParams, signedDeliveryUrl } from "./sign.ts";
+import {
+  claimPrefix,
+  downloadApiUrl,
+  parseReceiptPath,
+  signParams,
+  signedDeliveryUrl,
+} from "./sign.ts";
 
 const CLOUD = "lbzypv49";
 const cors = {
@@ -109,6 +115,31 @@ Deno.serve(async (req) => {
     }
     if (!(await allowed("can_view_claim"))) return reply({ error: "Not allowed" }, 403);
     return reply({ url: await signedDeliveryUrl(CLOUD, ref, secret) });
+  }
+
+  // The receipt's bytes, fetched here. PDFs come this way because Cloudinary blocks direct PDF
+  // delivery on accounts without "Allow delivery of PDF and ZIP files".
+  if (body.action === "file") {
+    const ref = parseReceiptPath(body.path ?? "");
+    if (!ref || !ref.publicId.startsWith(claimPrefix(claimId))) {
+      return reply({ error: "Invalid receipt" }, 400);
+    }
+    if (!(await allowed("can_view_claim"))) return reply({ error: "Not allowed" }, 403);
+    const tried: number[] = [];
+    for (const url of [
+      await signedDeliveryUrl(CLOUD, ref, secret),
+      await downloadApiUrl(CLOUD, ref, API_KEY, secret),
+    ]) {
+      const res = await fetch(url);
+      if (res.ok) {
+        return new Response(res.body, {
+          headers: { ...cors, "Content-Type": "application/octet-stream" },
+        });
+      }
+      tried.push(res.status);
+      await res.body?.cancel();
+    }
+    return reply({ error: `Cloudinary refused the receipt (${tried.join(", ")})` }, 502);
   }
 
   if (body.action === "delete") {

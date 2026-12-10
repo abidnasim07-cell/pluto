@@ -50,3 +50,31 @@ export async function signedDeliveryUrl(
 export function claimPrefix(claimId: string): string {
   return `pluto/receipts/${claimId}/`;
 }
+
+/**
+ * Signed link to Cloudinary's private download API for an `authenticated` asset. Used for PDF
+ * receipts: Cloudinary refuses normal delivery of PDF files ("deny or ACL failure") unless the
+ * account allows PDF delivery, but the download API still serves them. Only ever fetched by the
+ * edge function, never handed to the browser.
+ */
+export async function downloadApiUrl(
+  cloud: string,
+  ref: ReceiptRef,
+  apiKey: string,
+  secret: string,
+  now = Math.floor(Date.now() / 1000),
+): Promise<string> {
+  const params = {
+    expires_at: now + 300,
+    format: ref.format,
+    public_id: ref.publicId,
+    timestamp: now,
+    type: "authenticated",
+  };
+  const q = new URLSearchParams({
+    ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])),
+    api_key: apiKey,
+    signature: await signParams(params, secret),
+  });
+  return `https://api.cloudinary.com/v1_1/${cloud}/${ref.resourceType}/download?${q}`;
+}
