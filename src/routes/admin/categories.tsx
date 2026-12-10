@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Ban, CheckCircle2, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ArchiveRestore, Ban, CheckCircle2, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import {
   EmptyState,
+  FilterTabs,
   ListSurface,
   PageHeader,
   RibbonAction,
@@ -46,7 +47,8 @@ export const Route = createFileRoute("/admin/categories")({
 function Categories() {
   const { isAdmin, loading, can, featureOn } = useAuth();
   const qc = useQueryClient();
-  const q = useCategories(true);
+  const q = useCategories(true, true);
+  const [view, setView] = useState<"active" | "archived">("active");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editingPolicy, setEditingPolicy] = useState(false);
@@ -78,7 +80,8 @@ function Categories() {
     },
     onSuccess: (how) => {
       setAdding(false);
-      if (how === "restored") toast.success("This category was deleted before. It is back now.");
+      if (how === "restored")
+        toast.success("This name was in Archived, so that category is restored.");
       refresh();
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -97,13 +100,30 @@ function Categories() {
 
   const remove = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await db.rpc("delete_category", { p_category: id });
+      const { data, error } = await db.rpc("remove_category", { p_category: id });
+      if (error) throw error;
+      return data as "deleted" | "archived";
+    },
+    onSuccess: (how) => {
+      toast.success(
+        how === "archived" ? "Category is in use, so it was moved to Archived" : "Category deleted",
+      );
+      setDeleting(false);
+      setSelectedId(null);
+      refresh();
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
+  const restore = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await db.rpc("restore_category", { p_category: id });
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Category deleted");
-      setDeleting(false);
+      toast.success("Category restored");
       setSelectedId(null);
+      setView("active");
       refresh();
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -136,45 +156,77 @@ function Categories() {
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
   if (!can("setup")) return <NoAccess right="setup" featureOn={featureOn} />;
 
-  const rows = q.data ?? [];
+  const all = q.data ?? [];
+  const archived = all.filter((c) => !!c.deleted_at);
+  const rows = view === "archived" ? archived : all.filter((c) => !c.deleted_at);
   const sel = rows.find((c) => c.id === selectedId);
+  const inArchive = view === "archived";
 
   return (
     <>
       <PageHeader title="Expense categories">
-        <RibbonAction icon={Plus} tone="primary" onClick={() => setAdding(true)}>
-          New
-        </RibbonAction>
-        <RibbonAction
-          icon={sel?.is_active === false ? CheckCircle2 : Ban}
-          disabled={!sel || setActive.isPending}
-          onClick={() => sel && setActive.mutate({ id: sel.id, active: !sel.is_active })}
-        >
-          {sel?.is_active === false ? "Enable" : "Disable"}
-        </RibbonAction>
-        <RibbonAction
-          icon={SlidersHorizontal}
-          disabled={!sel}
-          onClick={() => setEditingPolicy(true)}
-        >
-          Edit policy
-        </RibbonAction>
-        <RibbonSeparator />
-        <RibbonAction
-          icon={Trash2}
-          tone="danger"
-          disabled={!sel || remove.isPending}
-          title={sel ? undefined : "Select a category in the list first"}
-          onClick={() => setDeleting(true)}
-        >
-          Delete
-        </RibbonAction>
+        {inArchive ? (
+          <RibbonAction
+            icon={ArchiveRestore}
+            tone="primary"
+            disabled={!sel || restore.isPending}
+            title={sel ? undefined : "Select a category in the list first"}
+            onClick={() => sel && restore.mutate(sel.id)}
+          >
+            Restore
+          </RibbonAction>
+        ) : (
+          <>
+            <RibbonAction icon={Plus} tone="primary" onClick={() => setAdding(true)}>
+              New
+            </RibbonAction>
+            <RibbonAction
+              icon={sel?.is_active === false ? CheckCircle2 : Ban}
+              disabled={!sel || setActive.isPending}
+              onClick={() => sel && setActive.mutate({ id: sel.id, active: !sel.is_active })}
+            >
+              {sel?.is_active === false ? "Enable" : "Disable"}
+            </RibbonAction>
+            <RibbonAction
+              icon={SlidersHorizontal}
+              disabled={!sel}
+              onClick={() => setEditingPolicy(true)}
+            >
+              Edit policy
+            </RibbonAction>
+            <RibbonSeparator />
+            <RibbonAction
+              icon={Trash2}
+              tone="danger"
+              disabled={!sel || remove.isPending}
+              title={sel ? undefined : "Select a category in the list first"}
+              onClick={() => setDeleting(true)}
+            >
+              Delete
+            </RibbonAction>
+          </>
+        )}
       </PageHeader>
+      <FilterTabs
+        value={view}
+        onChange={(v) => {
+          setView(v);
+          setSelectedId(null);
+        }}
+        tabs={[
+          { id: "active", label: "Categories", count: all.length - archived.length },
+          { id: "archived", label: "Archived", count: archived.length },
+        ]}
+      />
       <ListSurface>
         {q.isLoading ? (
           <TableSkeleton />
         ) : rows.length === 0 ? (
-          <EmptyState>No categories yet.</EmptyState>
+          <EmptyState>
+            {inArchive
+              ? "Nothing archived. A category that is in use goes here when you delete it."
+              : "No categories yet."}
+          </EmptyState>
         ) : (
           <Table>
             <TableHeader>
@@ -218,7 +270,9 @@ function Categories() {
                       <span className="text-muted-foreground">Follows auto approval</span>
                     )}
                   </TableCell>
-                  <TableCell>{c.is_active ? "Active" : "Disabled"}</TableCell>
+                  <TableCell>
+                    {c.deleted_at ? "Archived" : c.is_active ? "Active" : "Disabled"}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -377,7 +431,9 @@ function DeleteCategoryDialog({
         <DialogHeader>
           <DialogTitle>Delete {category.name}?</DialogTitle>
           <DialogDescription>
-            It disappears from this list and from every category picker.
+            {used > 0
+              ? "It is in use, so it will be moved to Archived instead of being deleted."
+              : "It is not used anywhere, so it will be deleted for good."}
           </DialogDescription>
         </DialogHeader>
         <div className="text-sm">
@@ -399,19 +455,16 @@ function DeleteCategoryDialog({
                 .filter(Boolean)
                 .join(" and ")}
               . Those keep showing &ldquo;{category.name}&rdquo; and the ledger and reports do not
-              change.
+              change. You can restore it from the Archived tab.
             </p>
           )}
-          <p className="mt-2 text-muted-foreground">
-            To bring it back later, add a new category with the same name.
-          </p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="destructive" disabled={busy} onClick={onConfirm}>
-            {busy ? "Deleting…" : "Delete category"}
+          <Button variant="destructive" disabled={busy || usage.isLoading} onClick={onConfirm}>
+            {busy ? "Please wait…" : used > 0 ? "Move to Archived" : "Delete category"}
           </Button>
         </DialogFooter>
       </DialogContent>
