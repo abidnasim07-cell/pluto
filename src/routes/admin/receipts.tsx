@@ -92,7 +92,7 @@ function ReceiptsPage() {
         (!from || l.date >= from) &&
         (!to || l.date <= to) &&
         (!t ||
-          `${l.documentNo} ${l.claimNo} ${l.user} ${l.description} ${l.category} ${l.claimTitle}`
+          `${l.documentNo} ${l.claimNo} ${l.user} ${l.description} ${l.source ?? ""} ${l.category} ${l.claimTitle}`
             .toLowerCase()
             .includes(t)),
     );

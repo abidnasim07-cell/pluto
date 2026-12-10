@@ -144,6 +144,7 @@ function LedgerPage() {
         !text ||
         e.description.toLowerCase().includes(text) ||
         e.category.toLowerCase().includes(text) ||
+        e.sources.toLowerCase().includes(text) ||
         e.employee.toLowerCase().includes(text) ||
         e.documentNo.toLowerCase().includes(text) ||
         (e.reference ?? "").toLowerCase().includes(text)
@@ -243,6 +244,7 @@ function LedgerPage() {
                 <TableHead>Type</TableHead>
                 <TableHead>Description</TableHead>
                 <TableHead>Category</TableHead>
+                <TableHead>Source</TableHead>
                 <TableHead>User</TableHead>
                 <TableHead>Created by</TableHead>
                 <TableHead>Reference</TableHead>
@@ -292,6 +294,9 @@ function LedgerPage() {
                     {e.description}
                   </TableCell>
                   <TableCell className="max-w-48 truncate">{e.category}</TableCell>
+                  <TableCell className="max-w-40 truncate" title={e.sources || undefined}>
+                    {e.sources || "—"}
+                  </TableCell>
                   <TableCell>{e.employee}</TableCell>
                   <TableCell>{createdBy(e)}</TableCell>
                   <TableCell>{e.reference ?? ""}</TableCell>
@@ -315,7 +320,7 @@ function LedgerPage() {
             </TableBody>
             <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
               <tr>
-                <td className="px-3 py-1.5" colSpan={8}>
+                <td className="px-3 py-1.5" colSpan={9}>
                   Total · {shown.length} {shown.length === 1 ? "entry" : "entries"}
                 </td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(net)}</td>

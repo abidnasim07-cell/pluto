@@ -17,6 +17,8 @@ export interface ReceiptLine {
   user: string;
   date: string;
   description: string;
+  /** Vendor or platform the spend was made through; empty when not given. */
+  source?: string;
   category: string;
   amount: number;
   approved: number | null;
@@ -99,6 +101,7 @@ export function indexCsv(lines: ReceiptLine[]): string {
     "User",
     "Date",
     "Description",
+    "Source",
     "Category",
     "Amount",
     "Approved",
@@ -113,6 +116,7 @@ export function indexCsv(lines: ReceiptLine[]): string {
         l.user,
         l.date,
         l.description,
+        l.source ?? "",
         l.category,
         l.amount.toFixed(2),
         l.approved === null ? "" : l.approved.toFixed(2),
@@ -241,7 +245,7 @@ function stamp(page: PDFPage, font: PDFFont, bold: PDFFont, l: ReceiptLine, n: s
     font: bold,
   });
   const right = pdfText(
-    `${l.user}  ·  ${day(l.date)}  ·  ${money(l.approved ?? l.amount)}  ·  ${l.description}`,
+    `${l.user}  ·  ${day(l.date)}  ·  ${money(l.approved ?? l.amount)}  ·  ${l.description}${l.source ? `  ·  ${l.source}` : ""}`,
   ).slice(0, 110);
   page.drawText(right, {
     x: Math.max(160, width - 12 - font.widthOfTextAtSize(right, 8)),
@@ -280,8 +284,8 @@ function coverPage(pdf: PDFDocument, font: PDFFont, bold: PDFFont, g: ReceiptGro
   field("Reviewed", day(first.reviewedAt), M + 390);
   y -= 44;
 
-  const cols = [M, M + 22, M + 92, M + 300, M + 410, M + 470];
-  const heads = ["#", "Date", "Description", "Category", "Claimed", "Approved"];
+  const cols = [M, M + 22, M + 92, M + 250, M + 340, M + 410, M + 470];
+  const heads = ["#", "Date", "Description", "Source", "Category", "Claimed", "Approved"];
   page.drawRectangle({
     x: M - 4,
     y: y - 5,
@@ -300,8 +304,9 @@ function coverPage(pdf: PDFDocument, font: PDFFont, bold: PDFFont, g: ReceiptGro
     const cells = [
       String(i + 1),
       day(l.date),
-      pdfText(l.description).slice(0, 42),
-      pdfText(l.category).slice(0, 20),
+      pdfText(l.description).slice(0, 30),
+      pdfText(l.source ?? "").slice(0, 16) || "-",
+      pdfText(l.category).slice(0, 13),
       money(l.amount),
       l.approved === null ? "-" : money(l.approved),
     ];
@@ -311,8 +316,8 @@ function coverPage(pdf: PDFDocument, font: PDFFont, bold: PDFFont, g: ReceiptGro
   y -= 6;
   page.drawLine({ start: { x: M, y: y + 10 }, end: { x: w - M, y: y + 10 }, thickness: 0.5 });
   page.drawText("Total of receipts in this pack", { x: cols[2]!, y: y - 2, size: 9, font: bold });
-  page.drawText(money(claimed), { x: cols[4]!, y: y - 2, size: 9, font: bold });
-  page.drawText(money(approved), { x: cols[5]!, y: y - 2, size: 9, font: bold });
+  page.drawText(money(claimed), { x: cols[5]!, y: y - 2, size: 9, font: bold });
+  page.drawText(money(approved), { x: cols[6]!, y: y - 2, size: 9, font: bold });
   page.drawText(
     pdfText(`Printed ${new Date().toLocaleString("en-GB")} · ${g.lines.length} receipt(s) follow`),
     { x: M, y: M - 10, size: 8, font, color: rgb(0.4, 0.4, 0.4) },

@@ -181,7 +181,7 @@ describe("ledger category", () => {
     expect(l[0]?.category).toBe("Meals, Travel");
     expect(l[1]?.category).toBe("");
     const csv = ledgerToCsv(l).split("\n");
-    expect(csv[0]).toContain("Description,Category,User");
+    expect(csv[0]).toContain("Description,Category,Source,User");
     expect(csv[1]).toContain('"Meals, Travel"');
   });
 });
@@ -417,5 +417,19 @@ describe("reversal", () => {
 
   it("the CSV says Created By", () => {
     expect(ledgerToCsv([]).split("\n")[0]).toContain("Created By");
+  });
+});
+
+describe("expense line sources", () => {
+  it("joins distinct, non-blank sources of a claim's lines", () => {
+    const l = buildLedger([appr({ sources: ["Shop B", "", "shop b", " Shop A ", ""] })], []);
+    expect(l[0]!.sources).toBe("Shop A, Shop B");
+  });
+  it("leaves the source blank on payment lines and adds a Source column to the export", () => {
+    const l = buildLedger([appr({ sources: ["Shop A"] })], [pay({})]);
+    expect(l.find((e) => e.type === "payment")!.sources).toBe("");
+    const csv = ledgerToCsv(l).split("\n");
+    expect(csv[0]).toContain(",Category,Source,User,");
+    expect(csv.some((row) => row.includes(",Shop A,"))).toBe(true);
   });
 });

@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { Toaster } from "@/components/ui/sonner";
+import { isStaleBuildError, reloadForNewBuild } from "@/lib/stale-build";
 
 function NotFoundComponent() {
   return (
@@ -40,9 +41,13 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
+  // A page file from the build before the latest deploy is gone: reload once to get the new build
+  // instead of showing this screen.
+  const staleBuild = isStaleBuildError(error);
   useEffect(() => {
+    if (staleBuild && reloadForNewBuild()) return;
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
+  }, [error, staleBuild]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -56,6 +61,11 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
+              // A missing page file only comes back with a full reload.
+              if (staleBuild) {
+                window.location.reload();
+                return;
+              }
               router.invalidate();
               reset();
             }}

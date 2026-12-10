@@ -30,6 +30,8 @@ export interface LedgerApproval {
   submitted_at?: string | null;
   /** Categories of the claim's expense lines. */
   categories?: string[];
+  /** Sources (vendor or platform) of the claim's expense lines; blank ones left out. */
+  sources?: string[];
 }
 
 /** A payment made to an employee (not to one claim): this is what credits the ledger. */
@@ -104,6 +106,7 @@ export interface LedgerRevision {
   expense_date?: string | null;
   submitted_at?: string | null;
   categories?: string[];
+  sources?: string[];
 }
 
 /** What a ledger line comes from: the row a reversal points at. */
@@ -144,6 +147,8 @@ export interface LedgerEntry {
   description: string;
   /** Categories of the claim's expense lines, joined with ", ". Empty for payments and adjustments. */
   category: string;
+  /** Sources (vendor or platform) of the claim's expense lines, joined with ", ". Empty for other lines. */
+  sources: string;
   /** Category id of a vendor payment, so reports can filter it. Absent for other lines. */
   categoryId?: string | null;
   employeeId: string;
@@ -210,6 +215,7 @@ export function buildLedger(
               ? `${a.title} (part approved, claimed ${a.claimed.toFixed(2)})`
               : a.title,
           category: [...new Set(a.categories ?? [])].sort().join(", "),
+          sources: joinSources(a.sources),
           employeeId: a.employee_id,
           employee: a.employee,
           postedBy: a.actor,
@@ -238,6 +244,7 @@ export function buildLedger(
               `${r.title}: approved revised from ${r.old_total.toFixed(2)} to ${r.new_total.toFixed(2)}` +
               (r.comment ? ` (${r.comment})` : ""),
             category: [...new Set(r.categories ?? [])].sort().join(", "),
+            sources: joinSources(r.sources),
             employeeId: r.employee_id,
             employee: r.employee,
             postedBy: r.actor,
@@ -262,6 +269,7 @@ export function buildLedger(
         claimId: null,
         description: p.note || `Payment to ${p.employee}`,
         category: "",
+        sources: "",
         employeeId: p.employee_id,
         employee: p.employee,
         postedBy: p.actor,
@@ -285,6 +293,7 @@ export function buildLedger(
           documentNo: adjRef(j.adjustment_number),
           claimId: null,
           category: "",
+          sources: "",
           description:
             (side === "from" ? `Paid to ${j.to}` : `Received from ${j.from}`) +
             (j.note ? `: ${j.note}` : ""),
@@ -313,6 +322,7 @@ export function buildLedger(
         claimId: null,
         description: `Paid to ${v.payee}` + (v.note ? `: ${v.note}` : ""),
         category: v.category ?? "Uncategorised",
+        sources: "",
         categoryId: v.category_id,
         employeeId: "",
         employee: "",
@@ -421,6 +431,7 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
     "Type",
     "Description",
     "Category",
+    "Source",
     "User",
     "Created By",
     "Reference",
@@ -437,6 +448,7 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
       LEDGER_TYPE_LABEL[e.type],
       e.description,
       e.category,
+      e.sources,
       e.employee,
       createdBy(e),
       e.reference ?? "",
@@ -450,4 +462,14 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
       .join(","),
   );
   return [head.join(","), ...lines].join("\n");
+}
+
+/** Distinct, non-blank sources of a claim's lines, sorted and joined (case-insensitive dedupe). */
+export function joinSources(sources: Array<string | null | undefined> | undefined): string {
+  const seen = new Map<string, string>();
+  for (const raw of sources ?? []) {
+    const v = (raw ?? "").trim();
+    if (v && !seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v);
+  }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b)).join(", ");
 }

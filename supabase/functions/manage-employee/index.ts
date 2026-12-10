@@ -65,7 +65,14 @@ Deno.serve(async (req) => {
     const { data: created, error } = await admin.auth.admin.createUser({
       email, password, email_confirm: true, user_metadata: { full_name: fullName },
     });
-    if (error || !created.user) return reply({ error: error?.message ?? "Could not create the account" }, 400);
+    if (error || !created.user) {
+      // A leftover login from another organisation (e.g. one that used this code before) still owns
+      // this address. change_org_code now moves logins along with the code, so this should be rare.
+      const msg = error?.message ?? "";
+      if (/already (been )?registered|already exists/i.test(msg))
+        return reply({ error: `${username}@${org!.org_code} is already used by another account. Pick a different login name.` }, 409);
+      return reply({ error: msg || "Could not create the account" }, 400);
+    }
 
     const { error: pErr } = await admin
       .from("profiles").update({ org_id: me.org_id, username, full_name: fullName }).eq("id", created.user.id);

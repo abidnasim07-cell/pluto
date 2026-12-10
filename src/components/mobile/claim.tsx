@@ -73,7 +73,8 @@ function ItemRow({
           {item.description}
         </span>
         <span className="block truncate text-[13px] text-muted-foreground">
-          {item.expense_categories?.name ?? "Uncategorised"} · {formatDate(item.expense_date)}
+          {item.expense_categories?.name ?? "Uncategorised"}
+          {item.source ? ` · ${item.source}` : ""} · {formatDate(item.expense_date)}
         </span>
         {missing && <span className="text-[12px] font-medium text-red-600">Receipt needed</span>}
         {item.cut_reason && cut && (
