@@ -1,0 +1,51 @@
+plugins { id 'com.android.application' }
+
+def host = 'cloudpluto.vercel.app'
+def startUrl = '/app?source=twa'
+
+android {
+    namespace 'app.vercel.cloudpluto.twa'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.vercel.cloudpluto.twa'
+        minSdk 21
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+        manifestPlaceholders = [
+            hostName: host,
+            defaultUrl: "https://${host}${startUrl}",
+            launcherName: 'Pluto',
+            themeColor: '#FDB813',
+            navigationColor: '#FFFFFF',
+            backgroundColor: '#FDB813',
+        ]
+        resValue 'string', 'appName', 'Pluto'
+        resValue 'string', 'launcherName', 'Pluto'
+        resValue 'string', 'assetStatements', """[{ "relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "web", "site": "https://${host}"} }]"""
+    }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('PLUTO_KEYSTORE') ?: 'missing.jks')
+            storePassword System.getenv('PLUTO_KEYSTORE_PASSWORD')
+            keyAlias 'pluto'
+            keyPassword System.getenv('PLUTO_KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { checkReleaseBuilds false }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}

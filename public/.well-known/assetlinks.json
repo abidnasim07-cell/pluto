@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.cloudpluto.twa",
+      "sha256_cert_fingerprints": [
+        "90:60:37:41:AC:92:C6:33:3D:DF:14:4F:E6:72:69:9F:1D:5C:67:EA:65:46:40:51:A9:3B:58:4A:0B:6E:C3:6E"
+      ]
+    }
+  }
+]
