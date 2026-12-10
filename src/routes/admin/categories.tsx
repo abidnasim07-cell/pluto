@@ -1,6 +1,6 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Ban, CheckCircle2, Plus, SlidersHorizontal } from "lucide-react";
+import { Ban, CheckCircle2, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -9,6 +9,7 @@ import {
   ListSurface,
   PageHeader,
   RibbonAction,
+  RibbonSeparator,
   TextDialog,
 } from "@/components/bc/page";
 import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
@@ -49,16 +50,35 @@ function Categories() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editingPolicy, setEditingPolicy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const refresh = () => void qc.invalidateQueries({ queryKey: ["categories"] });
 
   const add = useMutation({
-    mutationFn: async (name: string) => {
+    mutationFn: async (raw: string): Promise<"created" | "restored"> => {
+      const name = raw.trim();
+      // A deleted category keeps its name for old claims, so adding the same name brings it back.
+      const old = await db
+        .from("expense_categories")
+        .select("id")
+        .eq("name", name)
+        .not("deleted_at", "is", null)
+        .maybeSingle();
+      if (old.error) throw old.error;
+      if (old.data) {
+        const { error } = await db.rpc("restore_category", {
+          p_category: (old.data as { id: string }).id,
+        });
+        if (error) throw error;
+        return "restored";
+      }
       const { error } = await db.from("expense_categories").insert({ name });
       if (error) throw error;
+      return "created";
     },
-    onSuccess: () => {
+    onSuccess: (how) => {
       setAdding(false);
+      if (how === "restored") toast.success("This category was deleted before. It is back now.");
       refresh();
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -72,6 +92,20 @@ function Categories() {
       if (error) throw error;
     },
     onSuccess: refresh,
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
+  const remove = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await db.rpc("delete_category", { p_category: id });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Category deleted");
+      setDeleting(false);
+      setSelectedId(null);
+      refresh();
+    },
     onError: (e) => toast.error(errMsg(e)),
   });
 
@@ -124,6 +158,16 @@ function Categories() {
           onClick={() => setEditingPolicy(true)}
         >
           Edit policy
+        </RibbonAction>
+        <RibbonSeparator />
+        <RibbonAction
+          icon={Trash2}
+          tone="danger"
+          disabled={!sel || remove.isPending}
+          title={sel ? undefined : "Select a category in the list first"}
+          onClick={() => setDeleting(true)}
+        >
+          Delete
         </RibbonAction>
       </PageHeader>
       <ListSurface>
@@ -191,6 +235,16 @@ function Categories() {
         busy={add.isPending}
         onConfirm={(name) => add.mutate(name)}
       />
+      {sel && (
+        <DeleteCategoryDialog
+          key={`del-${sel.id}-${deleting}`}
+          category={sel}
+          open={deleting}
+          onOpenChange={setDeleting}
+          busy={remove.isPending}
+          onConfirm={() => remove.mutate(sel.id)}
+        />
+      )}
       {sel && (
         <PolicyDialog
           key={`${sel.id}-${editingPolicy}`}
@@ -275,6 +329,89 @@ function PolicyDialog({
           </Button>
           <Button disabled={busy} onClick={submit}>
             Save policy
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Confirms a delete and says how many existing lines use the category (they keep its name). */
+function DeleteCategoryDialog({
+  category,
+  open,
+  onOpenChange,
+  busy,
+  onConfirm,
+}: {
+  category: Category;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  busy: boolean;
+  onConfirm: () => void;
+}) {
+  const usage = useQuery({
+    queryKey: ["category-usage", category.id],
+    enabled: open,
+    queryFn: async () => {
+      const [items, vendor] = await Promise.all([
+        db
+          .from("claim_items")
+          .select("id", { count: "exact", head: true })
+          .eq("category_id", category.id),
+        db
+          .from("vendor_payments")
+          .select("id", { count: "exact", head: true })
+          .eq("category_id", category.id),
+      ]);
+      if (items.error) throw items.error;
+      if (vendor.error) throw vendor.error;
+      return { items: items.count ?? 0, vendor: vendor.count ?? 0 };
+    },
+  });
+  const used = (usage.data?.items ?? 0) + (usage.data?.vendor ?? 0);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Delete {category.name}?</DialogTitle>
+          <DialogDescription>
+            It disappears from this list and from every category picker.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="text-sm">
+          {usage.isLoading ? (
+            <p className="text-muted-foreground">Checking where it is used…</p>
+          ) : usage.isError ? (
+            <p className="text-muted-foreground">Could not check where it is used.</p>
+          ) : used === 0 ? (
+            <p>No claim or vendor payment uses it.</p>
+          ) : (
+            <p>
+              It is used on{" "}
+              {[
+                usage.data!.items > 0 &&
+                  `${usage.data!.items} expense line${usage.data!.items === 1 ? "" : "s"}`,
+                usage.data!.vendor > 0 &&
+                  `${usage.data!.vendor} vendor payment${usage.data!.vendor === 1 ? "" : "s"}`,
+              ]
+                .filter(Boolean)
+                .join(" and ")}
+              . Those keep showing &ldquo;{category.name}&rdquo; and the ledger and reports do not
+              change.
+            </p>
+          )}
+          <p className="mt-2 text-muted-foreground">
+            To bring it back later, add a new category with the same name.
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button variant="destructive" disabled={busy} onClick={onConfirm}>
+            {busy ? "Deleting…" : "Delete category"}
           </Button>
         </DialogFooter>
       </DialogContent>

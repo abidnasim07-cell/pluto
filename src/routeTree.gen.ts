@@ -16,7 +16,6 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAdjustmentsRouteImport } from './routes/admin/adjustments'
-import { Route as AdminAdminsRouteImport } from './routes/admin/admins'
 import { Route as AdminApprovalsRouteImport } from './routes/admin/approvals'
 import { Route as AdminCategoriesRouteImport } from './routes/admin/categories'
 import { Route as AdminEmployeesRouteImport } from './routes/admin/employees'
@@ -30,6 +29,8 @@ import { Route as AppIndexRouteImport } from './routes/app/index'
 import { Route as AppAccountRouteImport } from './routes/app/account'
 import { Route as AppNewRouteImport } from './routes/app/new'
 import { Route as AppPaymentsRouteImport } from './routes/app/payments'
+import { Route as AdminAdminsIndexRouteImport } from './routes/admin/admins/index'
+import { Route as AdminAdminsIdRouteImport } from './routes/admin/admins/$id'
 import { Route as AdminClaimsIndexRouteImport } from './routes/admin/claims/index'
 import { Route as AdminClaimsIdRouteImport } from './routes/admin/claims/$id'
 import { Route as AppClaimsIndexRouteImport } from './routes/app/claims/index'
@@ -68,11 +69,6 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const AdminAdjustmentsRoute = AdminAdjustmentsRouteImport.update({
   id: '/adjustments',
   path: '/adjustments',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminAdminsRoute = AdminAdminsRouteImport.update({
-  id: '/admins',
-  path: '/admins',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminApprovalsRoute = AdminApprovalsRouteImport.update({
@@ -140,6 +136,16 @@ const AppPaymentsRoute = AppPaymentsRouteImport.update({
   path: '/payments',
   getParentRoute: () => AppRoute,
 } as any)
+const AdminAdminsIndexRoute = AdminAdminsIndexRouteImport.update({
+  id: '/admins/',
+  path: '/admins/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAdminsIdRoute = AdminAdminsIdRouteImport.update({
+  id: '/admins/$id',
+  path: '/admins/$id',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminClaimsIndexRoute = AdminClaimsIndexRouteImport.update({
   id: '/claims/',
   path: '/claims/',
@@ -168,7 +174,6 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/admin/adjustments': typeof AdminAdjustmentsRoute
-  '/admin/admins': typeof AdminAdminsRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/categories': typeof AdminCategoriesRoute
   '/admin/employees': typeof AdminEmployeesRoute
@@ -183,8 +188,10 @@ export interface FileRoutesByFullPath {
   '/app/payments': typeof AppPaymentsRoute
   '/admin/': typeof AdminIndexRoute
   '/app/': typeof AppIndexRoute
+  '/admin/admins/$id': typeof AdminAdminsIdRoute
   '/admin/claims/$id': typeof AdminClaimsIdRoute
   '/app/claims/$id': typeof AppClaimsIdRoute
+  '/admin/admins/': typeof AdminAdminsIndexRoute
   '/admin/claims/': typeof AdminClaimsIndexRoute
   '/app/claims/': typeof AppClaimsIndexRoute
 }
@@ -193,7 +200,6 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/admin/adjustments': typeof AdminAdjustmentsRoute
-  '/admin/admins': typeof AdminAdminsRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/categories': typeof AdminCategoriesRoute
   '/admin/employees': typeof AdminEmployeesRoute
@@ -208,8 +214,10 @@ export interface FileRoutesByTo {
   '/app/payments': typeof AppPaymentsRoute
   '/admin': typeof AdminIndexRoute
   '/app': typeof AppIndexRoute
+  '/admin/admins/$id': typeof AdminAdminsIdRoute
   '/admin/claims/$id': typeof AdminClaimsIdRoute
   '/app/claims/$id': typeof AppClaimsIdRoute
+  '/admin/admins': typeof AdminAdminsIndexRoute
   '/admin/claims': typeof AdminClaimsIndexRoute
   '/app/claims': typeof AppClaimsIndexRoute
 }
@@ -221,7 +229,6 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/admin/adjustments': typeof AdminAdjustmentsRoute
-  '/admin/admins': typeof AdminAdminsRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/categories': typeof AdminCategoriesRoute
   '/admin/employees': typeof AdminEmployeesRoute
@@ -236,8 +243,10 @@ export interface FileRoutesById {
   '/app/payments': typeof AppPaymentsRoute
   '/admin/': typeof AdminIndexRoute
   '/app/': typeof AppIndexRoute
+  '/admin/admins/$id': typeof AdminAdminsIdRoute
   '/admin/claims/$id': typeof AdminClaimsIdRoute
   '/app/claims/$id': typeof AppClaimsIdRoute
+  '/admin/admins/': typeof AdminAdminsIndexRoute
   '/admin/claims/': typeof AdminClaimsIndexRoute
   '/app/claims/': typeof AppClaimsIndexRoute
 }
@@ -250,7 +259,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/onboarding'
     | '/admin/adjustments'
-    | '/admin/admins'
     | '/admin/approvals'
     | '/admin/categories'
     | '/admin/employees'
@@ -265,8 +273,10 @@ export interface FileRouteTypes {
     | '/app/payments'
     | '/admin/'
     | '/app/'
+    | '/admin/admins/$id'
     | '/admin/claims/$id'
     | '/app/claims/$id'
+    | '/admin/admins/'
     | '/admin/claims/'
     | '/app/claims/'
   fileRoutesByTo: FileRoutesByTo
@@ -275,7 +285,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/onboarding'
     | '/admin/adjustments'
-    | '/admin/admins'
     | '/admin/approvals'
     | '/admin/categories'
     | '/admin/employees'
@@ -290,8 +299,10 @@ export interface FileRouteTypes {
     | '/app/payments'
     | '/admin'
     | '/app'
+    | '/admin/admins/$id'
     | '/admin/claims/$id'
     | '/app/claims/$id'
+    | '/admin/admins'
     | '/admin/claims'
     | '/app/claims'
   id:
@@ -302,7 +313,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/onboarding'
     | '/admin/adjustments'
-    | '/admin/admins'
     | '/admin/approvals'
     | '/admin/categories'
     | '/admin/employees'
@@ -317,8 +327,10 @@ export interface FileRouteTypes {
     | '/app/payments'
     | '/admin/'
     | '/app/'
+    | '/admin/admins/$id'
     | '/admin/claims/$id'
     | '/app/claims/$id'
+    | '/admin/admins/'
     | '/admin/claims/'
     | '/app/claims/'
   fileRoutesById: FileRoutesById
@@ -380,13 +392,6 @@ declare module '@tanstack/react-router' {
       path: '/adjustments'
       fullPath: '/admin/adjustments'
       preLoaderRoute: typeof AdminAdjustmentsRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/admins': {
-      id: '/admin/admins'
-      path: '/admins'
-      fullPath: '/admin/admins'
-      preLoaderRoute: typeof AdminAdminsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/approvals': {
@@ -480,6 +485,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPaymentsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/admin/admins/': {
+      id: '/admin/admins/'
+      path: '/admins'
+      fullPath: '/admin/admins/'
+      preLoaderRoute: typeof AdminAdminsIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/admins/$id': {
+      id: '/admin/admins/$id'
+      path: '/admins/$id'
+      fullPath: '/admin/admins/$id'
+      preLoaderRoute: typeof AdminAdminsIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/claims/': {
       id: '/admin/claims/'
       path: '/claims'
@@ -513,7 +532,6 @@ declare module '@tanstack/react-router' {
 
 interface AdminRouteChildren {
   AdminAdjustmentsRoute: typeof AdminAdjustmentsRoute
-  AdminAdminsRoute: typeof AdminAdminsRoute
   AdminApprovalsRoute: typeof AdminApprovalsRoute
   AdminCategoriesRoute: typeof AdminCategoriesRoute
   AdminEmployeesRoute: typeof AdminEmployeesRoute
@@ -524,13 +542,14 @@ interface AdminRouteChildren {
   AdminReportsRoute: typeof AdminReportsRoute
   AdminVendorPaymentsRoute: typeof AdminVendorPaymentsRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminAdminsIdRoute: typeof AdminAdminsIdRoute
   AdminClaimsIdRoute: typeof AdminClaimsIdRoute
+  AdminAdminsIndexRoute: typeof AdminAdminsIndexRoute
   AdminClaimsIndexRoute: typeof AdminClaimsIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAdjustmentsRoute: AdminAdjustmentsRoute,
-  AdminAdminsRoute: AdminAdminsRoute,
   AdminApprovalsRoute: AdminApprovalsRoute,
   AdminCategoriesRoute: AdminCategoriesRoute,
   AdminEmployeesRoute: AdminEmployeesRoute,
@@ -541,7 +560,9 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminReportsRoute: AdminReportsRoute,
   AdminVendorPaymentsRoute: AdminVendorPaymentsRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminAdminsIdRoute: AdminAdminsIdRoute,
   AdminClaimsIdRoute: AdminClaimsIdRoute,
+  AdminAdminsIndexRoute: AdminAdminsIndexRoute,
   AdminClaimsIndexRoute: AdminClaimsIndexRoute,
 }
 

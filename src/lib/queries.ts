@@ -93,7 +93,8 @@ export function useCategories(includeInactive = false) {
   return useQuery({
     queryKey: ["categories", includeInactive],
     queryFn: async () => {
-      let q = db.from("expense_categories").select("*").order("name");
+      // Deleted categories never show in a list or picker; old lines still read their name.
+      let q = db.from("expense_categories").select("*").is("deleted_at", null).order("name");
       if (!includeInactive) q = q.eq("is_active", true);
       const { data, error } = await q;
       if (error) throw error;

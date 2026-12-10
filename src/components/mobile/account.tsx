@@ -1,4 +1,7 @@
-import { Building2, LogOut } from "lucide-react";
+import { Building2, ChevronRight, KeyRound, LogOut } from "lucide-react";
+import { useState } from "react";
+
+import { ChangePasswordDialog } from "@/components/change-password-dialog";
 
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -11,6 +14,7 @@ function initials(name: string): string {
 
 export function MobileAccount() {
   const { session, fullName, orgName, orgCode, signOut } = useAuth();
+  const [changingPassword, setChangingPassword] = useState(false);
   const email = session?.user.email ?? "";
   const loginId = email.endsWith(".pluto-login.app") ? `${email.split("@")[0]}@${orgCode}` : email;
 
@@ -32,6 +36,17 @@ export function MobileAccount() {
         <ListCard>
           <button
             type="button"
+            onClick={() => setChangingPassword(true)}
+            className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-muted"
+          >
+            <KeyRound className="size-5 text-muted-foreground" />
+            <span className="flex-1 text-[15px] font-medium text-foreground">Change password</span>
+            <ChevronRight className="size-4 text-muted-foreground" />
+          </button>
+        </ListCard>
+        <ListCard>
+          <button
+            type="button"
             onClick={() => void signOut()}
             className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-muted"
           >
@@ -40,6 +55,7 @@ export function MobileAccount() {
           </button>
         </ListCard>
       </div>
+      <ChangePasswordDialog open={changingPassword} onOpenChange={setChangingPassword} />
     </>
   );
 }
