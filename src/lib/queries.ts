@@ -89,11 +89,14 @@ export function useReviewedClaims(enabled: boolean) {
   });
 }
 
-export function useCategories(includeInactive = false) {
+/** Categories for pickers and lists. Archived ones only come back with includeArchived. */
+export function useCategories(includeInactive = false, includeArchived = false) {
   return useQuery({
-    queryKey: ["categories", includeInactive],
+    queryKey: ["categories", includeInactive, includeArchived],
     queryFn: async () => {
+      // Archived categories never show in a picker; old lines still read their name.
       let q = db.from("expense_categories").select("*").order("name");
+      if (!includeArchived) q = q.is("deleted_at", null);
       if (!includeInactive) q = q.eq("is_active", true);
       const { data, error } = await q;
       if (error) throw error;

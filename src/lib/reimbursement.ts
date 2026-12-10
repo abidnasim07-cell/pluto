@@ -29,6 +29,8 @@ export interface Category {
   max_amount?: number | null;
   /** Claims with this category are never auto approved. */
   manual_approval?: boolean;
+  /** Set when an admin archived it (deleted while in use): hidden from pickers, kept for history. */
+  deleted_at?: string | null;
 }
 
 export interface Claim {

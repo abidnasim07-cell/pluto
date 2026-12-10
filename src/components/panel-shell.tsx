@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
-import { ChevronDown, LogOut, Search } from "lucide-react";
+import { ChevronDown, KeyRound, LogOut, Search } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import {
@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import type { Right } from "@/lib/rights";
 import { useAuth } from "@/lib/auth";
 import { MobileShell } from "@/components/mobile/shell";
@@ -97,6 +98,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
     can,
   } = useAuth();
   const [query, setQuery] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
   const isAdminPanel = panel === "admin";
   const isMobile = useIsMobile();
 
@@ -421,12 +423,17 @@ export function PanelShell({ panel }: { panel: Panel }) {
                 <div className="text-xs font-normal text-muted-foreground">{orgName}</div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setChangingPassword(true)}>
+                <KeyRound className="mr-2 size-4" />
+                Change password
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => void signOut()}>
                 <LogOut className="mr-2 size-4" />
                 Sign out
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <ChangePasswordDialog open={changingPassword} onOpenChange={setChangingPassword} />
         </div>
       </header>
 
