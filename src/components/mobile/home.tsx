@@ -3,6 +3,7 @@ import { ArrowUpRight, Receipt, Send } from "lucide-react";
 import { useMemo } from "react";
 
 import { useAuth } from "@/lib/auth";
+import { firstName, greeting } from "@/lib/greeting";
 import { employeeBalances } from "@/lib/ledger";
 import { haptic, useClaimActions, useClaimItems } from "@/lib/mobile";
 import { useAdjustments, useEmployeePayments, useMyClaims } from "@/lib/queries";
@@ -10,11 +11,6 @@ import { claimAmount, formatINR, sumAmounts, type Claim } from "@/lib/reimbursem
 import { CutNotice } from "@/components/cut-notice";
 import { ClaimRow, EmptyNote, ListCard, Skeleton, card } from "@/components/mobile/ui";
 import { cn } from "@/lib/utils";
-
-function greeting(): string {
-  const h = new Date().getHours();
-  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-}
 
 function DraftBanner({ draft }: { draft: Claim }) {
   const items = useClaimItems(draft.id);
@@ -70,7 +66,7 @@ export function MobileHome() {
   }, [claims, paymentsQ.data, adjQ.data, userId]);
 
   const draft = claims.find((c) => c.status === "draft" && Number(c.total_amount) > 0);
-  const first = (fullName ?? "").split(" ")[0];
+  const first = firstName(fullName);
   const loading = claimsQ.isLoading;
 
   return (
