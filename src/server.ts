@@ -49,6 +49,15 @@ function isH3SwallowedErrorBody(body: string): boolean {
 // twice and renders garbled.
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    // Existing page files are served before this code runs, so a request for /assets/* that gets
+    // here is a file that does not exist (yet). Answer "not found, don't keep this": the hosting
+    // marks /assets/* as cache-for-a-year, and a browser that kept a not-found answer stayed broken.
+    if (new URL(request.url).pathname.startsWith("/assets/")) {
+      return new Response("Not found", {
+        status: 404,
+        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);

@@ -1,3 +1,5 @@
+import { refreshFailedFiles } from "./stale-build";
+
 // When a page crashes in one browser but works in another, the cause is almost always something
 // that browser kept from earlier visits: an old offline service worker or its cache, or app data
 // saved in storage. These helpers wipe that (keeping the sign-in unless asked) and reload, so the
@@ -83,9 +85,13 @@ async function deleteAppDatabase() {
  * Removes old service workers, every cache and the app's saved data, then reloads the page from
  * the server. With `signOut` the sign-in is removed too and the person lands on the login page.
  */
-export async function repairAndReload({ signOut = false }: { signOut?: boolean } = {}) {
+export async function repairAndReload({
+  signOut = false,
+  error,
+}: { signOut?: boolean; error?: unknown } = {}) {
   if (typeof window === "undefined") return;
   await removeServiceWorkersAndCaches();
+  await refreshFailedFiles(error);
   clearStorage(signOut);
   if (signOut) await deleteAppDatabase();
   const url = new URL(signOut ? "/login" : window.location.href);
@@ -97,7 +103,7 @@ export async function repairAndReload({ signOut = false }: { signOut?: boolean }
  * Runs repairAndReload once when a page crashes. Returns false (show the error screen instead) if
  * a repair already ran in the last two minutes, so a real bug can't cause a reload loop.
  */
-export function autoRepairOnce(): boolean {
+export function autoRepairOnce(error?: unknown): boolean {
   if (typeof window === "undefined") return false;
   let last = 0;
   try {
@@ -111,7 +117,7 @@ export function autoRepairOnce(): boolean {
   } catch {
     return false;
   }
-  void repairAndReload();
+  void repairAndReload({ error });
   return true;
 }
 

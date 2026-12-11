@@ -169,7 +169,9 @@ function LedgerPage() {
   }
 
   return (
-    <>
+    // data-fit-viewport: the shell sizes itself to the window, so only the
+    // entries table scrolls (both ways); header, tabs and filters stay put.
+    <div data-fit-viewport className="flex min-h-0 flex-1 flex-col print:block">
       <PageHeader title="Ledger entries">
         <RibbonAction icon={Download} disabled={shown.length === 0} onClick={exportCsv}>
           Export to Excel (CSV)
@@ -191,8 +193,8 @@ function LedgerPage() {
           { id: "reversal", label: "Reversals", count: count("reversal") },
         ]}
       />
-      <ListSurface>
-        <div className="flex flex-wrap items-center gap-2 border-b p-2 text-[13px]">
+      <ListSurface className="flex min-h-0 flex-1 flex-col print:block">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b p-2 text-[13px]">
           <Input
             className="h-8 w-56 text-[13px]"
             placeholder="Filter by claim, payment or reference"
@@ -236,9 +238,12 @@ function LedgerPage() {
         ) : shown.length === 0 ? (
           <EmptyState>{ledger.length === 0 ? "No entries yet." : "No entries match."}</EmptyState>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
+          <Table
+            containerClassName="min-h-0 flex-1 overscroll-contain print:overflow-visible"
+            className="[&_td]:h-9 [&_td]:whitespace-nowrap"
+          >
+            <TableHeader className="sticky top-0 z-10 bg-muted shadow-[inset_0_-1px_0_var(--color-border)]">
+              <TableRow className="hover:bg-transparent">
                 <TableHead>Posting date</TableHead>
                 <TableHead>Document no.</TableHead>
                 <TableHead>Type</TableHead>
@@ -251,7 +256,7 @@ function LedgerPage() {
                 <TableHead className="text-right">Amount</TableHead>
                 <TableHead>Submission date</TableHead>
                 <TableHead>Approval date</TableHead>
-                <TableHead className="w-16">Entry</TableHead>
+                <TableHead className="w-16 text-right">Entry</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -280,7 +285,7 @@ function LedgerPage() {
                     )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{LEDGER_TYPE_LABEL[e.type]}</TableCell>
-                  <TableCell className="max-w-64 truncate" title={e.description}>
+                  <TableCell className="max-w-72 truncate" title={e.description}>
                     {e.reversal && (
                       <span className="mr-1.5 rounded-sm bg-red-100 px-1 py-px text-[11px] font-medium text-red-900">
                         Reversal
@@ -293,13 +298,19 @@ function LedgerPage() {
                     )}
                     {e.description}
                   </TableCell>
-                  <TableCell className="max-w-48 truncate">{e.category}</TableCell>
+                  <TableCell className="max-w-48 truncate" title={e.category}>
+                    {e.category}
+                  </TableCell>
                   <TableCell className="max-w-40 truncate" title={e.sources || undefined}>
                     {e.sources || "—"}
                   </TableCell>
-                  <TableCell>{e.employee}</TableCell>
-                  <TableCell>{createdBy(e)}</TableCell>
-                  <TableCell>{e.reference ?? ""}</TableCell>
+                  <TableCell className="max-w-48 truncate" title={e.employee}>
+                    {e.employee}
+                  </TableCell>
+                  <TableCell className="max-w-48 truncate">{createdBy(e)}</TableCell>
+                  <TableCell className="max-w-48 truncate" title={e.reference ?? undefined}>
+                    {e.reference ?? ""}
+                  </TableCell>
                   <TableCell
                     className={cn(
                       "whitespace-nowrap text-right tabular-nums",
@@ -314,16 +325,20 @@ function LedgerPage() {
                   <TableCell className="whitespace-nowrap">
                     {formatDateTime(e.approvedAt)}
                   </TableCell>
-                  <TableCell className="tabular-nums text-muted-foreground">{e.entryNo}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">
+                    {e.entryNo}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
-            <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
+            <tfoot className="sticky bottom-0 z-10 bg-muted text-[13px] font-semibold shadow-[inset_0_1px_0_var(--color-border)]">
               <tr>
-                <td className="px-3 py-1.5" colSpan={9}>
+                <td className="h-9 whitespace-nowrap px-3" colSpan={9}>
                   Total · {shown.length} {shown.length === 1 ? "entry" : "entries"}
                 </td>
-                <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(net)}</td>
+                <td className="h-9 whitespace-nowrap px-3 text-right tabular-nums">
+                  {formatINR(net)}
+                </td>
                 <td className="px-3 py-1.5" colSpan={3} />
               </tr>
             </tfoot>
@@ -341,7 +356,7 @@ function LedgerPage() {
         canReverse={can("reverse")}
         onClose={() => setOpenDoc(null)}
       />
-    </>
+    </div>
   );
 }
 

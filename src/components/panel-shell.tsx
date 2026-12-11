@@ -322,7 +322,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
   const home = isAdminPanel ? "/admin" : "/app";
 
   return (
-    <div className="min-h-screen bg-bc-page">
+    <div className="min-h-screen bg-bc-page has-[[data-fit-viewport]]:flex has-[[data-fit-viewport]]:h-dvh has-[[data-fit-viewport]]:min-h-0 has-[[data-fit-viewport]]:flex-col print:block! print:h-auto!">
       <header
         className={cn(
           "print:hidden",
@@ -469,7 +469,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
         )}
       </nav>
 
-      <main>
+      <main className="has-[[data-fit-viewport]]:flex has-[[data-fit-viewport]]:min-h-0 has-[[data-fit-viewport]]:flex-1 has-[[data-fit-viewport]]:flex-col print:block!">
         <Outlet />
       </main>
     </div>
