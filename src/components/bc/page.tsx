@@ -231,8 +231,8 @@ export function FilterTabs<T extends string>({
   );
 }
 
-export function ListSurface({ children }: { children: ReactNode }) {
-  return <div className="m-6 border bg-background">{children}</div>;
+export function ListSurface({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn("m-6 border bg-background", className)}>{children}</div>;
 }
 
 export function EmptyState({ children }: { children: ReactNode }) {
