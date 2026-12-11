@@ -4,6 +4,7 @@ import { ClaimsTable } from "@/components/claims-table";
 import { Cue, EmptyState, PageHeader, SectionTitle } from "@/components/bc/page";
 import { CueRowSkeleton, TableSkeleton } from "@/components/skeletons";
 import { useAuth } from "@/lib/auth";
+import { greetingFor } from "@/lib/greeting";
 import { useAllClaims, useEmployeePayments, usePendingApprovals } from "@/lib/queries";
 import {
   claimAmount,
@@ -26,7 +27,7 @@ function totals(claims: Claim[], status: ClaimStatus) {
 
 function Dashboard() {
   const navigate = useNavigate();
-  const { userId, orgName } = useAuth();
+  const { userId, fullName, orgName } = useAuth();
   const all = useAllClaims(true);
   const pending = usePendingApprovals(true);
   const payments = useEmployeePayments(true);
@@ -44,7 +45,8 @@ function Dashboard() {
 
   return (
     <>
-      <PageHeader title="Dashboard" subtitle={orgName ?? undefined} />
+      {/* The top bar already says "Dashboard", so the page opens with a greeting instead. */}
+      <PageHeader title={greetingFor(fullName)} subtitle={orgName ?? undefined} />
       <div className="space-y-8 p-6">
         <section className="space-y-3">
           <SectionTitle>Needs your attention</SectionTitle>

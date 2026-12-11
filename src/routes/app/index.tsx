@@ -7,6 +7,7 @@ import { Cue, EmptyState, PageHeader, RibbonAction, SectionTitle } from "@/compo
 import { CueRowSkeleton, TableSkeleton } from "@/components/skeletons";
 import { MobileHome } from "@/components/mobile/home";
 import { useAuth } from "@/lib/auth";
+import { greetingFor } from "@/lib/greeting";
 import { employeeBalances } from "@/lib/ledger";
 import { useIsMobile } from "@/lib/mobile";
 import { useAdjustments, useCreateClaim, useEmployeePayments, useMyClaims } from "@/lib/queries";
@@ -42,7 +43,6 @@ function DesktopHome() {
   const adjQ = useAdjustments(true);
 
   const myClaims = mine.data ?? [];
-  const name = fullName ?? "";
 
   const draft = totals(myClaims, "draft");
   const submitted = totals(myClaims, "submitted");
@@ -71,7 +71,7 @@ function DesktopHome() {
 
   return (
     <>
-      <PageHeader title="Home" subtitle={name ? `${name} · ${orgName ?? ""}` : undefined}>
+      <PageHeader title={greetingFor(fullName)} subtitle={orgName ?? undefined}>
         <RibbonAction
           icon={Plus}
           tone="primary"
