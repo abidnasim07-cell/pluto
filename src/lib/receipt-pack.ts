@@ -1,7 +1,12 @@
 import { zipSync } from "fflate";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 
-import { fetchReceiptFile, isCloudinaryPath, isCloudinaryPdf } from "@/lib/receipts";
+import {
+  fetchReceiptFile,
+  invokeReceiptMedia,
+  isCloudinaryPath,
+  isCloudinaryPdf,
+} from "@/lib/receipts";
 import { STATUS_LABEL, db, type ClaimStatus } from "@/lib/reimbursement";
 import { orgDay } from "@/lib/dates";
 
@@ -139,17 +144,11 @@ export async function signReceipts(lines: ReceiptLine[]): Promise<Map<string, st
   const cloud = lines.filter((l) => isCloudinaryPath(l.path) && !isCloudinaryPdf(l.path));
   for (let i = 0; i < cloud.length; i += 100) {
     const chunk = cloud.slice(i, i + 100);
-    const { data, error } = await db.functions.invoke("receipt-media", {
-      body: {
-        action: "sign-urls",
-        items: chunk.map((l) => ({ id: l.itemId, claimId: l.claimId, path: l.path })),
-      },
+    const data = await invokeReceiptMedia<{ urls?: Record<string, string> }>({
+      action: "sign-urls",
+      items: chunk.map((l) => ({ id: l.itemId, claimId: l.claimId, path: l.path })),
     });
-    if (error) throw new Error(error.message || "Could not open the receipts");
-    if (data && typeof data === "object" && "error" in data)
-      throw new Error(String((data as { error: unknown }).error));
-    for (const [id, url] of Object.entries((data as { urls: Record<string, string> }).urls ?? {}))
-      out.set(id, url);
+    for (const [id, url] of Object.entries(data.urls ?? {})) out.set(id, url);
   }
   // Older receipts kept in Supabase storage.
   for (const l of lines.filter((x) => !isCloudinaryPath(x.path))) {

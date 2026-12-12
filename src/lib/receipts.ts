@@ -5,14 +5,58 @@ const CLD = "cld:";
 
 export const isCloudinaryPath = (p: string) => p.startsWith(CLD);
 
-async function call<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await db.functions.invoke("receipt-media", { body });
-  if (error) throw new Error(error.message || "Receipt storage failed");
-  if (data && typeof data === "object" && "error" in data) {
-    throw new Error(String((data as { error: unknown }).error));
+export const SESSION_ENDED = "Your session has ended. Please sign in again.";
+
+/** The server's own words for a failed call (its JSON `error`), and its HTTP status. */
+async function readFunctionError(
+  error: unknown,
+): Promise<{ status: number | null; message: string }> {
+  let message = error instanceof Error ? error.message : "";
+  let status: number | null = null;
+  const ctx = (error as { context?: Response } | null)?.context;
+  if (ctx && typeof ctx.json === "function") {
+    status = typeof ctx.status === "number" ? ctx.status : null;
+    try {
+      const j = (await ctx.clone().json()) as { error?: unknown };
+      if (typeof j?.error === "string" && j.error) message = j.error;
+    } catch {
+      /* keep the generic message */
+    }
   }
-  return data as T;
+  return { status, message };
 }
+
+/**
+ * Calls the receipt-media function and returns its data, or throws an Error whose message can be
+ * shown as it is. The function checks the sign-in with the server, so it answers 401 when this
+ * session was ended elsewhere (for example by signing out on another device) even though the
+ * browser still holds a token that has not expired. A 401 tries one session refresh and then one
+ * retry. If the session is really gone, the sign-in is cleared on this device so the person lands
+ * on the login page instead of seeing "Edge Function returned a non-2xx status code".
+ */
+export async function invokeReceiptMedia<T = unknown>(body: Record<string, unknown>): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    const { data, error } = await db.functions.invoke("receipt-media", { body });
+    if (!error) {
+      if (data && typeof data === "object" && !(data instanceof Blob) && "error" in data) {
+        throw new Error(String((data as { error: unknown }).error));
+      }
+      return data as T;
+    }
+    const { status, message } = await readFunctionError(error);
+    if (status === 401) {
+      if (attempt === 0) {
+        const { error: refreshError } = await db.auth.refreshSession();
+        if (!refreshError) continue;
+      }
+      await db.auth.signOut({ scope: "local" });
+      throw new Error(SESSION_ENDED);
+    }
+    throw new Error(message || "Receipt storage failed");
+  }
+}
+
+const call = <T>(body: Record<string, unknown>) => invokeReceiptMedia<T>(body);
 
 interface UploadSig {
   cloud: string;
@@ -105,20 +149,7 @@ export const mimeOf = (path: string) =>
 
 /** Downloads one Cloudinary receipt through the receipt-media function. */
 export async function fetchReceiptFile(claimId: string, path: string): Promise<Blob> {
-  const { data, error } = await db.functions.invoke("receipt-media", {
-    body: { action: "file", claimId, path },
-  });
-  if (error) {
-    let msg = error.message;
-    try {
-      const ctx = (error as { context?: Response }).context;
-      const j = ctx ? ((await ctx.json()) as { error?: string }) : null;
-      if (j?.error) msg = j.error;
-    } catch {
-      /* keep the generic message */
-    }
-    throw new Error(msg || "Could not open the receipt");
-  }
+  const data = await invokeReceiptMedia({ action: "file", claimId, path });
   if (!(data instanceof Blob)) throw new Error("Could not open the receipt");
   return new Blob([data], { type: mimeOf(path) });
 }
