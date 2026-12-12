@@ -291,7 +291,10 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
                 rpc.mutate({
                   fn: "submit_claim",
                   params: { p_claim_id: id },
-                  done: "Claim submitted for approval",
+                  done:
+                    items.length > 1
+                      ? `${items.length} claims submitted for approval, one for each expense`
+                      : "Claim submitted for approval",
                 })
               }
             >

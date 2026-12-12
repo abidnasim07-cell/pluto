@@ -58,6 +58,20 @@ Deno.serve(async (req) => {
   if (body.action !== "check" && body.action !== "sign-urls" && !UUID.test(claimId))
     return reply({ error: "Invalid claim" }, 400);
 
+  // Submitting a draft splits it into one claim per expense, so a receipt can sit under the
+  // folder of the draft it was uploaded to. It belongs to the claim if it is in the claim's folder
+  // or is the saved receipt of one of that claim's own items (read with the caller's rights).
+  const ownsReceipt = async (cid: string, path: string, publicId: string) => {
+    if (publicId.startsWith(claimPrefix(cid))) return true;
+    const { data } = await caller
+      .from("claim_items")
+      .select("id")
+      .eq("claim_id", cid)
+      .eq("receipt_path", path)
+      .limit(1);
+    return (data?.length ?? 0) > 0;
+  };
+
   // Receipts module: many links at once, for an admin with the "Receipts and print" right.
   if (body.action === "sign-urls") {
     const items = (body.items ?? []).slice(0, 100);
@@ -74,7 +88,7 @@ Deno.serve(async (req) => {
       }
       if (!canView.get(cid)) continue;
       const ref = parseReceiptPath(it.path ?? "");
-      if (!ref || !ref.publicId.startsWith(claimPrefix(cid))) continue;
+      if (!ref || !(await ownsReceipt(cid, it.path ?? "", ref.publicId))) continue;
       urls[it.id!] = await signedDeliveryUrl(CLOUD, ref, secret);
     }
     return reply({ urls });
@@ -84,7 +98,6 @@ Deno.serve(async (req) => {
     const { data, error } = await caller.rpc(fn, { _claim_id: claimId });
     return !error && data === true;
   };
-
   if (body.action === "check") {
     // Safe diagnostics: lengths only, never the secret itself.
     const raw = Deno.env.get("CLOUDINARY_API_SECRET") ?? "";
@@ -110,7 +123,7 @@ Deno.serve(async (req) => {
 
   if (body.action === "sign-url") {
     const ref = parseReceiptPath(body.path ?? "");
-    if (!ref || !ref.publicId.startsWith(claimPrefix(claimId))) {
+    if (!ref || !(await ownsReceipt(claimId, body.path ?? "", ref.publicId))) {
       return reply({ error: "Invalid receipt" }, 400);
     }
     if (!(await allowed("can_view_claim"))) return reply({ error: "Not allowed" }, 403);
@@ -121,7 +134,7 @@ Deno.serve(async (req) => {
   // delivery on accounts without "Allow delivery of PDF and ZIP files".
   if (body.action === "file") {
     const ref = parseReceiptPath(body.path ?? "");
-    if (!ref || !ref.publicId.startsWith(claimPrefix(claimId))) {
+    if (!ref || !(await ownsReceipt(claimId, body.path ?? "", ref.publicId))) {
       return reply({ error: "Invalid receipt" }, 400);
     }
     if (!(await allowed("can_view_claim"))) return reply({ error: "Not allowed" }, 403);
@@ -147,7 +160,7 @@ Deno.serve(async (req) => {
     let removed = 0;
     for (const p of body.paths ?? []) {
       const ref = parseReceiptPath(p);
-      if (!ref || !ref.publicId.startsWith(claimPrefix(claimId))) continue;
+      if (!ref || !(await ownsReceipt(claimId, p, ref.publicId))) continue;
       const params = {
         invalidate: "true",
         public_id: ref.publicId,
