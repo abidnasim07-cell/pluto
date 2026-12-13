@@ -163,7 +163,12 @@ export function useClaimActions(claimId: string, items: ClaimItem[] | undefined)
         toast.error(check.problems[0] ?? "This claim cannot be submitted yet");
         return;
       }
-      rpc.mutate({ fn: "submit_claim", done: "Sent for approval" });
+      const n = items?.length ?? 0;
+      rpc.mutate({
+        fn: "submit_claim",
+        done:
+          n > 1 ? `Sent for approval as ${n} claims, one for each expense` : "Sent for approval",
+      });
     },
     reopen: (done: string) => rpc.mutate({ fn: "reopen_claim", done }),
     remove: () => remove.mutate(),
