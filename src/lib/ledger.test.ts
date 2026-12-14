@@ -433,3 +433,23 @@ describe("expense line sources", () => {
     expect(csv.some((row) => row.includes(",Shop A,"))).toBe(true);
   });
 });
+
+describe("export of chosen columns", () => {
+  const l = buildLedger([appr({ sources: ["Shop A"] })], [pay({})]);
+  it("writes only the given columns, in the given order", () => {
+    const csv = ledgerToCsv(l, ["amount", "documentNo", "date"]).split("\n");
+    expect(csv[0]).toBe("Amount,Document No.,Posting Date");
+    expect(csv).toHaveLength(3);
+    expect(csv.every((row) => row.split(",").length === 3)).toBe(true);
+  });
+  it("writes the lines it is given and nothing else", () => {
+    const only = l.filter((e) => e.type === "payment");
+    expect(ledgerToCsv(only, ["documentNo"]).split("\n")).toEqual([
+      "Document No.",
+      only[0]!.documentNo,
+    ]);
+  });
+  it("still writes every column when none are chosen", () => {
+    expect(ledgerToCsv(l).split("\n")[0]).toMatch(/^Posting Date,.*,Posted By,.*Entry No\.$/);
+  });
+});

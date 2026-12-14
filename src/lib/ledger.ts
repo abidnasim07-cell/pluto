@@ -424,44 +424,31 @@ function csvCell(v: string | number): string {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-export function ledgerToCsv(entries: LedgerEntry[]): string {
-  const head = [
-    "Posting Date",
-    "Document No.",
-    "Type",
-    "Description",
-    "Category",
-    "Source",
-    "User",
-    "Created By",
-    "Reference",
-    "Amount",
-    "Posted By",
-    "Submission Date",
-    "Approval Date",
-    "Entry No.",
-  ];
-  const lines = entries.map((e) =>
-    [
-      e.date.slice(0, 10),
-      e.documentNo,
-      LEDGER_TYPE_LABEL[e.type],
-      e.description,
-      e.category,
-      e.sources,
-      e.employee,
-      createdBy(e),
-      e.reference ?? "",
-      (e.debit - e.credit).toFixed(2),
-      e.postedBy,
-      e.submittedAt ?? "",
-      e.approvedAt ?? "",
-      e.entryNo,
-    ]
-      .map(csvCell)
-      .join(","),
-  );
-  return [head.join(","), ...lines].join("\n");
+/** The columns of the CSV export. The ids for the ledger screen's columns match the screen. */
+const CSV_COLUMNS = {
+  date: { head: "Posting Date", value: (e: LedgerEntry) => e.date.slice(0, 10) },
+  documentNo: { head: "Document No.", value: (e: LedgerEntry) => e.documentNo },
+  type: { head: "Type", value: (e: LedgerEntry) => LEDGER_TYPE_LABEL[e.type] },
+  description: { head: "Description", value: (e: LedgerEntry) => e.description },
+  category: { head: "Category", value: (e: LedgerEntry) => e.category },
+  sources: { head: "Source", value: (e: LedgerEntry) => e.sources },
+  employee: { head: "User", value: (e: LedgerEntry) => e.employee },
+  createdBy: { head: "Created By", value: (e: LedgerEntry) => createdBy(e) },
+  reference: { head: "Reference", value: (e: LedgerEntry) => e.reference ?? "" },
+  amount: { head: "Amount", value: (e: LedgerEntry) => (e.debit - e.credit).toFixed(2) },
+  postedBy: { head: "Posted By", value: (e: LedgerEntry) => e.postedBy },
+  submittedAt: { head: "Submission Date", value: (e: LedgerEntry) => e.submittedAt ?? "" },
+  approvedAt: { head: "Approval Date", value: (e: LedgerEntry) => e.approvedAt ?? "" },
+  entryNo: { head: "Entry No.", value: (e: LedgerEntry) => e.entryNo },
+};
+export type LedgerCsvColumn = keyof typeof CSV_COLUMNS;
+const ALL_CSV_COLUMNS = Object.keys(CSV_COLUMNS) as LedgerCsvColumn[];
+
+/** CSV of the given lines. `columns` picks and orders the columns; without it every column is written. */
+export function ledgerToCsv(entries: LedgerEntry[], columns?: LedgerCsvColumn[]): string {
+  const cols = (columns ?? ALL_CSV_COLUMNS).map((c) => CSV_COLUMNS[c]);
+  const lines = entries.map((e) => cols.map((c) => csvCell(c.value(e))).join(","));
+  return [cols.map((c) => c.head).join(","), ...lines].join("\n");
 }
 
 /** Distinct, non-blank sources of a claim's lines, sorted and joined (case-insensitive dedupe). */
