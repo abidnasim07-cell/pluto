@@ -230,7 +230,14 @@ function LedgerPage() {
     current !== null && current.source !== undefined && !current.reversal && !current.reversed;
 
   function exportCsv() {
-    downloadText(`pluto-ledger-${orgDay()}.csv`, ledgerToCsv(shown));
+    // What is on the screen: the filtered lines, in the sorted order, with the visible columns.
+    downloadText(
+      `pluto-ledger-${orgDay()}.csv`,
+      ledgerToCsv(
+        shown,
+        cols.map((c) => c.id),
+      ),
+    );
   }
   function openEntry(e: LedgerEntry) {
     if (e.claimId) void navigate({ to: "/admin/claims/$id", params: { id: e.claimId } });
@@ -309,7 +316,12 @@ function LedgerPage() {
             Refresh
           </RibbonAction>
           <RibbonSeparator />
-          <RibbonAction icon={Download} disabled={shown.length === 0} onClick={exportCsv}>
+          <RibbonAction
+            icon={Download}
+            disabled={shown.length === 0 || cols.length === 0}
+            title="Exports the entries and columns you see now"
+            onClick={exportCsv}
+          >
             Export to Excel (CSV)
           </RibbonAction>
           <RibbonAction icon={Printer} disabled={shown.length === 0} onClick={printPage}>
