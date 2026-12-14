@@ -1,15 +1,21 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link, createFileRoute } from "@tanstack/react-router";
-import { Download, Printer, Undo2 } from "lucide-react";
-import { useMemo, useState } from "react";
-
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
-  EmptyState,
-  FilterTabs,
-  ListSurface,
-  PageHeader,
-  RibbonAction,
-} from "@/components/bc/page";
+  ArrowDown,
+  ArrowUp,
+  Columns3,
+  Download,
+  ExternalLink,
+  Filter,
+  FilterX,
+  Printer,
+  RefreshCw,
+  Undo2,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+
+import { LedgerPane } from "@/components/ledger-pane";
+import { EmptyState, RibbonAction, RibbonSeparator } from "@/components/bc/page";
 import { ReverseDialog, type ReverseTarget } from "@/components/reverse-dialog";
 import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
@@ -20,6 +26,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -38,11 +51,18 @@ import {
   buildLedger,
   createdBy,
   ledgerToCsv,
-  type LedgerApproval,
   type LedgerEntry,
   type LedgerSource,
-  type LedgerType,
 } from "@/lib/ledger";
+import {
+  EMPTY_FILTERS,
+  activeFilterCount,
+  filterLedger,
+  sortLedger,
+  type LedgerFilters,
+  type SortDir,
+  type SortKey,
+} from "@/lib/ledger-filter";
 import {
   useAdjustments,
   useEmployeePayments,
@@ -51,14 +71,7 @@ import {
   useLedgerRevisions,
   useVendorPayments,
 } from "@/lib/queries";
-import {
-  formatDate,
-  formatDateTime,
-  formatINR,
-  personName,
-  sumAmounts,
-  type Claim,
-} from "@/lib/reimbursement";
+import { formatDate, formatDateTime, formatINR, sumAmounts } from "@/lib/reimbursement";
 import { orgDay } from "@/lib/dates";
 
 export const Route = createFileRoute("/admin/ledger")({
@@ -66,15 +79,70 @@ export const Route = createFileRoute("/admin/ledger")({
   component: LedgerPage,
 });
 
-type View = "all" | LedgerType | "reversal";
+type ColId =
+  | "date"
+  | "documentNo"
+  | "type"
+  | "description"
+  | "category"
+  | "sources"
+  | "employee"
+  | "createdBy"
+  | "reference"
+  | "amount"
+  | "submittedAt"
+  | "approvedAt"
+  | "entryNo";
+
+const COLUMNS: Array<{ id: ColId; label: string; right?: boolean }> = [
+  { id: "date", label: "Posting date" },
+  { id: "documentNo", label: "Document no." },
+  { id: "type", label: "Type" },
+  { id: "description", label: "Description" },
+  { id: "category", label: "Category" },
+  { id: "sources", label: "Source" },
+  { id: "employee", label: "User" },
+  { id: "createdBy", label: "Created by" },
+  { id: "reference", label: "Reference" },
+  { id: "amount", label: "Amount", right: true },
+  { id: "submittedAt", label: "Submission date" },
+  { id: "approvedAt", label: "Approval date" },
+  { id: "entryNo", label: "Entry", right: true },
+];
+
+const COLS_KEY = "pluto.ledger.hiddenColumns";
+const readHidden = (): ColId[] => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COLS_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((c): c is ColId => COLUMNS.some((x) => x.id === c)) : [];
+  } catch {
+    return [];
+  }
+};
 
 function LedgerPage() {
   const { isAdmin, loading, can, featureOn } = useAuth();
-  const [view, setView] = useState<View>("all");
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [filters, setFilters] = useState<LedgerFilters>(EMPTY_FILTERS);
   const [employee, setEmployee] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [filter, setFilter] = useState("");
+  const [paneOpen, setPaneOpen] = useState(true);
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "date", dir: "desc" });
+  const [selected, setSelected] = useState<number | null>(null);
+  const [hidden, setHidden] = useState<ColId[]>([]);
+  // Read after mount: the server render has no localStorage.
+  useEffect(() => setHidden(readHidden()), []);
+  const setColumn = (id: ColId, on: boolean) =>
+    setHidden((h) => {
+      const next = on ? h.filter((x) => x !== id) : [...h, id];
+      try {
+        localStorage.setItem(COLS_KEY, JSON.stringify(next));
+      } catch {
+        /* a private window: the choice just lasts for this visit */
+      }
+      return next;
+    });
+  const cols = COLUMNS.filter((c) => !hidden.includes(c.id));
 
   // The ledger shows reversed entries too, next to their reversal lines.
   const payments = useEmployeePayments(isAdmin, true);
@@ -84,15 +152,13 @@ function LedgerPage() {
   const [openDoc, setOpenDoc] = useState<{ type: LedgerSource; id: string } | null>(null);
   const approvals = useLedgerApprovals(isAdmin);
   const revisions = useLedgerRevisions(isAdmin);
-  const q = {
-    isLoading:
-      approvals.isLoading ||
-      payments.isLoading ||
-      adjustments.isLoading ||
-      vendors.isLoading ||
-      revisions.isLoading ||
-      reversals.isLoading,
-  };
+  const isLoading =
+    approvals.isLoading ||
+    payments.isLoading ||
+    adjustments.isLoading ||
+    vendors.isLoading ||
+    revisions.isLoading ||
+    reversals.isLoading;
 
   const people = useMemo(() => {
     const m = new Map<string, string>();
@@ -129,222 +195,233 @@ function LedgerPage() {
       employee,
     ],
   );
-  const shown = useMemo(() => {
-    const text = filter.trim().toLowerCase();
-    // Latest posting date on top. Entry numbers stay in posting order.
-    const newestFirst = [...ledger].sort(
-      (a, b) => b.date.slice(0, 10).localeCompare(a.date.slice(0, 10)) || b.entryNo - a.entryNo,
-    );
-    return newestFirst.filter((e) => {
-      const day = e.date.slice(0, 10);
-      if (view === "reversal" ? !e.reversal : view !== "all" && e.type !== view) return false;
-      if (from && day < from) return false;
-      if (to && day > to) return false;
-      return (
-        !text ||
-        e.description.toLowerCase().includes(text) ||
-        e.category.toLowerCase().includes(text) ||
-        e.sources.toLowerCase().includes(text) ||
-        e.employee.toLowerCase().includes(text) ||
-        e.documentNo.toLowerCase().includes(text) ||
-        (e.reference ?? "").toLowerCase().includes(text)
-      );
-    });
-  }, [ledger, view, from, to, filter]);
+  const shown = useMemo(
+    () => sortLedger(filterLedger(ledger, filters), sort.key, sort.dir),
+    [ledger, filters, sort],
+  );
 
   if (loading) return <ListPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
   if (!can("ledger_reports")) return <NoAccess right="ledger_reports" featureOn={featureOn} />;
 
   const net = sumAmounts(shown.map((e) => ({ amount: e.debit - e.credit })));
-  const count = (t: View) =>
+  const count = (t: LedgerFilters["view"]) =>
     t === "all"
       ? ledger.length
       : t === "reversal"
         ? ledger.filter((e) => e.reversal).length
         : ledger.filter((e) => e.type === t).length;
+  const views = (
+    [
+      { id: "all", label: "All" },
+      { id: "approved", label: "Approved (+)" },
+      { id: "revision", label: "Claim revisions (±)" },
+      { id: "payment", label: "Payments (−)" },
+      { id: "adjustment", label: "Adjustments" },
+      { id: "vendor", label: "Vendor payments (−)" },
+      { id: "reversal", label: "Reversals" },
+    ] as const
+  ).map((v) => ({ ...v, count: count(v.id) }));
+
+  const filterCount = activeFilterCount(filters) + (employee ? 1 : 0);
+  const current = shown.find((e) => e.entryNo === selected) ?? null;
+  const canOpen = current !== null && (current.claimId !== null || current.source !== undefined);
+  const canReverseRow =
+    current !== null && current.source !== undefined && !current.reversal && !current.reversed;
 
   function exportCsv() {
     downloadText(`pluto-ledger-${orgDay()}.csv`, ledgerToCsv(shown));
   }
+  function openEntry(e: LedgerEntry) {
+    if (e.claimId) void navigate({ to: "/admin/claims/$id", params: { id: e.claimId } });
+    else if (e.source) setOpenDoc(e.source);
+  }
+  function clearFilters() {
+    setFilters((f) => ({ ...EMPTY_FILTERS, view: f.view }));
+    setEmployee("");
+  }
+  function sortBy(key: SortKey) {
+    setSort((s) => ({ key, dir: s.key === key ? (s.dir === "asc" ? "desc" : "asc") : "asc" }));
+  }
+
+  const amountAt = cols.findIndex((c) => c.id === "amount");
 
   return (
     // data-fit-viewport: the shell sizes itself to the window, so only the
-    // entries table scrolls (both ways); header, tabs and filters stay put.
+    // entries table scrolls (both ways); the ribbon and the left pane stay put.
     <div data-fit-viewport className="flex min-h-0 flex-1 flex-col print:block">
-      <PageHeader title="Ledger entries">
-        <RibbonAction icon={Download} disabled={shown.length === 0} onClick={exportCsv}>
-          Export to Excel (CSV)
-        </RibbonAction>
-        <RibbonAction icon={Printer} disabled={shown.length === 0} onClick={printPage}>
-          Print / Save as PDF
-        </RibbonAction>
-      </PageHeader>
-      <FilterTabs<View>
-        value={view}
-        onChange={setView}
-        tabs={[
-          { id: "all", label: "All", count: count("all") },
-          { id: "approved", label: "Approved (+)", count: count("approved") },
-          { id: "revision", label: "Claim revisions (±)", count: count("revision") },
-          { id: "payment", label: "Payments (−)", count: count("payment") },
-          { id: "adjustment", label: "Adjustments", count: count("adjustment") },
-          { id: "vendor", label: "Vendor payments (−)", count: count("vendor") },
-          { id: "reversal", label: "Reversals", count: count("reversal") },
-        ]}
-      />
-      <ListSurface className="flex min-h-0 flex-1 flex-col print:block">
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b p-2 text-[13px]">
-          <Input
-            className="h-8 w-56 text-[13px]"
-            placeholder="Filter by claim, payment or reference"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-          <select
-            aria-label="User"
-            value={employee}
-            onChange={(e) => setEmployee(e.target.value)}
-            className="h-8 rounded-md border border-input bg-transparent px-2 text-[13px]"
+      <div className="flex shrink-0 flex-wrap items-center gap-x-0.5 border-b bg-background px-3 py-1">
+        <h1 className="mr-3 text-base font-semibold">Ledger entries</h1>
+        <div className="flex flex-wrap items-center gap-0.5 print:hidden">
+          <RibbonAction icon={Filter} onClick={() => setPaneOpen((o) => !o)}>
+            Filters{filterCount > 0 ? ` (${filterCount})` : ""}
+          </RibbonAction>
+          <RibbonAction icon={FilterX} disabled={filterCount === 0} onClick={clearFilters}>
+            Clear filters
+          </RibbonAction>
+          <RibbonSeparator />
+          <RibbonAction
+            icon={ExternalLink}
+            disabled={!canOpen}
+            title={canOpen ? undefined : "Select an entry first"}
+            onClick={() => current && openEntry(current)}
           >
-            <option value="">All users</option>
-            {people.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <label className="flex items-center gap-1.5 text-muted-foreground">
-            From
-            <Input
-              type="date"
-              className="h-8 w-36 text-[13px]"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-            />
-          </label>
-          <label className="flex items-center gap-1.5 text-muted-foreground">
-            To
-            <Input
-              type="date"
-              className="h-8 w-36 text-[13px]"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-            />
-          </label>
-        </div>
-        {q.isLoading ? (
-          <TableSkeleton rows={10} cols={8} />
-        ) : shown.length === 0 ? (
-          <EmptyState>{ledger.length === 0 ? "No entries yet." : "No entries match."}</EmptyState>
-        ) : (
-          <Table
-            containerClassName="min-h-0 flex-1 overscroll-contain print:overflow-visible"
-            className="[&_td]:h-9 [&_td]:whitespace-nowrap"
+            Open document
+          </RibbonAction>
+          <RibbonAction
+            icon={Undo2}
+            tone="danger"
+            disabled={!canReverseRow || !can("reverse")}
+            title={
+              current && !current.source
+                ? "Reverse an approval from its claim card"
+                : "Select a payment, adjustment or vendor payment"
+            }
+            onClick={() => current?.source && setOpenDoc(current.source)}
           >
-            <TableHeader className="sticky top-0 z-10 bg-muted shadow-[inset_0_-1px_0_var(--color-border)]">
-              <TableRow className="hover:bg-transparent">
-                <TableHead>Posting date</TableHead>
-                <TableHead>Document no.</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead>Category</TableHead>
-                <TableHead>Source</TableHead>
-                <TableHead>User</TableHead>
-                <TableHead>Created by</TableHead>
-                <TableHead>Reference</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-                <TableHead>Submission date</TableHead>
-                <TableHead>Approval date</TableHead>
-                <TableHead className="w-16 text-right">Entry</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.map((e) => (
-                <TableRow key={e.entryNo}>
-                  <TableCell className="whitespace-nowrap">{formatDate(e.date)}</TableCell>
-                  <TableCell>
-                    {e.claimId ? (
-                      <Link
-                        to="/admin/claims/$id"
-                        params={{ id: e.claimId }}
-                        className="font-mono text-xs text-primary underline-offset-2 hover:underline"
-                      >
-                        {e.documentNo}
-                      </Link>
-                    ) : e.source ? (
-                      <button
-                        type="button"
-                        onClick={() => setOpenDoc(e.source!)}
-                        className="font-mono text-xs text-primary underline-offset-2 hover:underline"
-                      >
-                        {e.documentNo}
-                      </button>
-                    ) : (
-                      <span className="font-mono text-xs">{e.documentNo}</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">{LEDGER_TYPE_LABEL[e.type]}</TableCell>
-                  <TableCell className="max-w-72 truncate" title={e.description}>
-                    {e.reversal && (
-                      <span className="mr-1.5 rounded-sm bg-red-100 px-1 py-px text-[11px] font-medium text-red-900">
-                        Reversal
-                      </span>
-                    )}
-                    {e.reversed && (
-                      <span className="mr-1.5 rounded-sm bg-muted px-1 py-px text-[11px] font-medium text-muted-foreground">
-                        Reversed
-                      </span>
-                    )}
-                    {e.description}
-                  </TableCell>
-                  <TableCell className="max-w-48 truncate" title={e.category}>
-                    {e.category}
-                  </TableCell>
-                  <TableCell className="max-w-40 truncate" title={e.sources || undefined}>
-                    {e.sources || "—"}
-                  </TableCell>
-                  <TableCell className="max-w-48 truncate" title={e.employee}>
-                    {e.employee}
-                  </TableCell>
-                  <TableCell className="max-w-48 truncate">{createdBy(e)}</TableCell>
-                  <TableCell className="max-w-48 truncate" title={e.reference ?? undefined}>
-                    {e.reference ?? ""}
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      "whitespace-nowrap text-right tabular-nums",
-                      e.credit > 0 && "text-destructive",
-                    )}
-                  >
-                    {formatINR(e.debit - e.credit)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {formatDateTime(e.submittedAt)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {formatDateTime(e.approvedAt)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums text-muted-foreground">
-                    {e.entryNo}
-                  </TableCell>
-                </TableRow>
+            Reverse…
+          </RibbonAction>
+          <RibbonSeparator />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1.5 text-[13px] transition-colors hover:bg-accent"
+              >
+                <Columns3 className="size-4" /> Columns
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+              {COLUMNS.map((c) => (
+                <DropdownMenuCheckboxItem
+                  key={c.id}
+                  checked={!hidden.includes(c.id)}
+                  onCheckedChange={(on) => setColumn(c.id, on === true)}
+                  onSelect={(ev) => ev.preventDefault()}
+                >
+                  {c.label}
+                </DropdownMenuCheckboxItem>
               ))}
-            </TableBody>
-            <tfoot className="sticky bottom-0 z-10 bg-muted text-[13px] font-semibold shadow-[inset_0_1px_0_var(--color-border)]">
-              <tr>
-                <td className="h-9 whitespace-nowrap px-3" colSpan={9}>
-                  Total · {shown.length} {shown.length === 1 ? "entry" : "entries"}
-                </td>
-                <td className="h-9 whitespace-nowrap px-3 text-right tabular-nums">
-                  {formatINR(net)}
-                </td>
-                <td className="px-3 py-1.5" colSpan={3} />
-              </tr>
-            </tfoot>
-          </Table>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <RibbonAction icon={RefreshCw} onClick={() => void queryClient.invalidateQueries()}>
+            Refresh
+          </RibbonAction>
+          <RibbonSeparator />
+          <RibbonAction icon={Download} disabled={shown.length === 0} onClick={exportCsv}>
+            Export to Excel (CSV)
+          </RibbonAction>
+          <RibbonAction icon={Printer} disabled={shown.length === 0} onClick={printPage}>
+            Print / Save as PDF
+          </RibbonAction>
+        </div>
+        <Input
+          aria-label="Find entries"
+          className="ml-auto h-7 w-52 text-[13px] print:hidden"
+          placeholder="Find entries…"
+          value={filters.find}
+          onChange={(e) => setFilters({ ...filters, find: e.target.value })}
+        />
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col bg-background lg:flex-row print:block">
+        {paneOpen && (
+          <LedgerPane
+            views={[...views]}
+            filters={filters}
+            onChange={setFilters}
+            people={people}
+            employee={employee}
+            onEmployee={setEmployee}
+          />
         )}
-      </ListSurface>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col print:block">
+          {isLoading ? (
+            <TableSkeleton rows={14} cols={8} />
+          ) : shown.length === 0 ? (
+            <EmptyState>{ledger.length === 0 ? "No entries yet." : "No entries match."}</EmptyState>
+          ) : (
+            <Table
+              containerClassName="min-h-0 flex-1 overscroll-contain print:overflow-visible"
+              className="[&_td]:h-7 [&_td]:py-0 [&_td]:whitespace-nowrap"
+            >
+              <TableHeader className="sticky top-0 z-10 bg-muted shadow-[inset_0_-1px_0_var(--color-border)]">
+                <TableRow className="hover:bg-transparent">
+                  {cols.map((c) => {
+                    const active = sort.key === c.id;
+                    return (
+                      <TableHead
+                        key={c.id}
+                        aria-sort={
+                          active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"
+                        }
+                        className={cn("h-8", c.right && "text-right", c.id === "entryNo" && "w-16")}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => sortBy(c.id)}
+                          className={cn(
+                            "inline-flex items-center gap-1 hover:text-primary",
+                            c.right && "flex-row-reverse",
+                          )}
+                        >
+                          {c.label}
+                          {active &&
+                            (sort.dir === "asc" ? (
+                              <ArrowUp className="size-3" />
+                            ) : (
+                              <ArrowDown className="size-3" />
+                            ))}
+                        </button>
+                      </TableHead>
+                    );
+                  })}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map((e) => (
+                  <TableRow
+                    key={e.entryNo}
+                    data-state={selected === e.entryNo ? "selected" : undefined}
+                    onClick={() => setSelected(e.entryNo)}
+                    onDoubleClick={() => openEntry(e)}
+                    className="cursor-default"
+                  >
+                    {cols.map((c) => (
+                      <LedgerCell key={c.id} col={c.id} e={e} onOpenDoc={setOpenDoc} />
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+              <tfoot className="sticky bottom-0 z-10 bg-muted text-[13px] font-semibold shadow-[inset_0_1px_0_var(--color-border)]">
+                <tr>
+                  {amountAt < 0 ? (
+                    <td className="h-8 px-3" colSpan={Math.max(cols.length, 1)}>
+                      Total · {shown.length} {shown.length === 1 ? "entry" : "entries"} ·{" "}
+                      {formatINR(net)}
+                    </td>
+                  ) : (
+                    <>
+                      {amountAt > 0 && (
+                        <td className="h-8 whitespace-nowrap px-3" colSpan={amountAt}>
+                          Total · {shown.length} {shown.length === 1 ? "entry" : "entries"}
+                        </td>
+                      )}
+                      <td className="h-8 whitespace-nowrap px-3 text-right tabular-nums">
+                        {formatINR(net)}
+                      </td>
+                      {cols.length - amountAt - 1 > 0 && (
+                        <td colSpan={cols.length - amountAt - 1} />
+                      )}
+                    </>
+                  )}
+                </tr>
+              </tfoot>
+            </Table>
+          )}
+        </div>
+      </div>
       <DocumentCard
         source={openDoc}
         lines={openDoc ? ledger.filter((l) => sameSource(l, openDoc)) : []}
@@ -358,6 +435,97 @@ function LedgerPage() {
       />
     </div>
   );
+}
+
+const linkCls = "font-mono text-xs text-primary underline-offset-2 hover:underline";
+
+function LedgerCell({
+  col,
+  e,
+  onOpenDoc,
+}: {
+  col: ColId;
+  e: LedgerEntry;
+  onOpenDoc: (s: { type: LedgerSource; id: string }) => void;
+}) {
+  switch (col) {
+    case "date":
+      return <TableCell>{formatDate(e.date)}</TableCell>;
+    case "documentNo":
+      return (
+        <TableCell>
+          {e.claimId ? (
+            <Link to="/admin/claims/$id" params={{ id: e.claimId }} className={linkCls}>
+              {e.documentNo}
+            </Link>
+          ) : e.source ? (
+            <button type="button" onClick={() => onOpenDoc(e.source!)} className={linkCls}>
+              {e.documentNo}
+            </button>
+          ) : (
+            <span className="font-mono text-xs">{e.documentNo}</span>
+          )}
+        </TableCell>
+      );
+    case "type":
+      return <TableCell>{LEDGER_TYPE_LABEL[e.type]}</TableCell>;
+    case "description":
+      return (
+        <TableCell className="max-w-72 truncate" title={e.description}>
+          {e.reversal && (
+            <span className="mr-1.5 rounded-sm bg-red-100 px-1 py-px text-[11px] font-medium text-red-900">
+              Reversal
+            </span>
+          )}
+          {e.reversed && (
+            <span className="mr-1.5 rounded-sm bg-muted px-1 py-px text-[11px] font-medium text-muted-foreground">
+              Reversed
+            </span>
+          )}
+          {e.description}
+        </TableCell>
+      );
+    case "category":
+      return (
+        <TableCell className="max-w-48 truncate" title={e.category}>
+          {e.category}
+        </TableCell>
+      );
+    case "sources":
+      return (
+        <TableCell className="max-w-40 truncate" title={e.sources || undefined}>
+          {e.sources || "—"}
+        </TableCell>
+      );
+    case "employee":
+      return (
+        <TableCell className="max-w-48 truncate" title={e.employee}>
+          {e.employee}
+        </TableCell>
+      );
+    case "createdBy":
+      return <TableCell className="max-w-48 truncate">{createdBy(e)}</TableCell>;
+    case "reference":
+      return (
+        <TableCell className="max-w-48 truncate" title={e.reference ?? undefined}>
+          {e.reference ?? ""}
+        </TableCell>
+      );
+    case "amount":
+      return (
+        <TableCell className={cn("text-right tabular-nums", e.credit > 0 && "text-destructive")}>
+          {formatINR(e.debit - e.credit)}
+        </TableCell>
+      );
+    case "submittedAt":
+      return <TableCell>{formatDateTime(e.submittedAt)}</TableCell>;
+    case "approvedAt":
+      return <TableCell>{formatDateTime(e.approvedAt)}</TableCell>;
+    case "entryNo":
+      return (
+        <TableCell className="text-right tabular-nums text-muted-foreground">{e.entryNo}</TableCell>
+      );
+  }
 }
 
 const sameSource = (e: LedgerEntry, s: { type: LedgerSource; id: string }) =>
