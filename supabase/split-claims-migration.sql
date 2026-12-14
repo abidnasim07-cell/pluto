@@ -6,7 +6,7 @@
 -- to a new claim of its own. Each claim then goes through the usual submit steps on its own: its own
 -- RC number, its own auto approval check, its own PRC when approved. In the admin panel every
 -- expense is therefore its own card, and the Ledger shows one line per card with one category.
--- When a draft has more than one expense each claim title gets the expense description added.
+-- Each claim's title is the description of its expense, so cards and Ledger lines read by expense.
 -- Claims that are already submitted are not touched.
 
 -- A claim's total follows its items. An item can now move to another claim, so recompute both.
@@ -31,7 +31,7 @@ returns void language plpgsql security definer set search_path = '' as $$
 declare
   c public.claims; o public.organizations; bad record; it record;
   n int; i int := 0; cid uuid; ids uuid[] := '{}';
-  tot numeric; auto boolean; rc bigint; suffix text;
+  tot numeric; auto boolean; rc bigint;
 begin
   select * into c from public.claims where id = p_claim_id for update;
   if not found or c.user_id <> auth.uid() then raise exception 'Claim not found'; end if;
@@ -75,11 +75,9 @@ begin
       update public.claim_items set claim_id = cid where id = it.id;
     end if;
     ids := ids || cid;
-    if n > 1 then
-      suffix := ' – ' || left(it.description, 60);
-      if right(c.title, length(suffix)) <> suffix then
-        update public.claims set title = left(c.title, 130) || suffix where id = cid;
-      end if;
+    -- The card is named after its expense: the line description becomes the card title.
+    if nullif(btrim(it.description), '') is not null then
+      update public.claims set title = left(btrim(it.description), 140) where id = cid;
     end if;
   end loop;
 
