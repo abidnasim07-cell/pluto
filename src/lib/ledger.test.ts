@@ -136,7 +136,9 @@ describe("ledger dates", () => {
       approvedAt: "2026-12-01T10:00:00Z",
     });
     expect(l[1]).toMatchObject({ date: "2026-12-03", submittedAt: null, approvedAt: null });
-    expect(ledgerToCsv(l).split("\n")[0]).toMatch(/Submission Date,Approval Date,Entry No\.$/);
+    expect(ledgerToCsv(l).split("\n")[0]).toMatch(
+      /Submission Date,Approval Date,Entry No\.,Reversed$/,
+    );
   });
 });
 
@@ -232,7 +234,7 @@ describe("vendor payment", () => {
     expect(csv[1]).toContain(",Office Supplies,");
     expect(csv[1]).toContain(",-2500.00,");
     expect(csv[1]).toMatch(/^2026-12-04,VP-0001,/);
-    expect(csv[1]).toMatch(/,1$/);
+    expect(csv[1]).toMatch(/,1,No$/);
   });
 
   it("shows Uncategorised when no category was picked", () => {
@@ -450,6 +452,26 @@ describe("export of chosen columns", () => {
     ]);
   });
   it("still writes every column when none are chosen", () => {
-    expect(ledgerToCsv(l).split("\n")[0]).toMatch(/^Posting Date,.*,Posted By,.*Entry No\.$/);
+    expect(ledgerToCsv(l).split("\n")[0]).toMatch(
+      /^Posting Date,.*,Posted By,.*Entry No\.,Reversed$/,
+    );
+  });
+});
+
+describe("Reversed column in the export", () => {
+  it("says Yes for a reversed line and its reversal line, No otherwise", () => {
+    const l = buildLedger([appr({})], [pay({})]);
+    const rows = ledgerToCsv(l, ["documentNo", "reversed"]).split("\n");
+    expect(rows[0]).toBe("Document No.,Reversed");
+    expect(rows.slice(1).every((r) => r.endsWith(",No"))).toBe(true);
+    expect(
+      ledgerToCsv(
+        [
+          { ...l[0]!, reversed: true },
+          { ...l[0]!, reversal: true },
+        ],
+        ["reversed"],
+      ),
+    ).toBe("Reversed\nYes\nYes");
   });
 });

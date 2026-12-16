@@ -14,8 +14,15 @@ export const TEXT_FILTERS = [
 ] as const;
 export type TextFilterKey = (typeof TEXT_FILTERS)[number]["key"];
 
+/** True for an entry that was reversed and for the reversal line itself. */
+export const isReversedEntry = (e: LedgerEntry): boolean => Boolean(e.reversed || e.reversal);
+
+/** The Reversed filter: "no" hides reversed and reversal entries, "yes" shows only them, blank shows all. */
+export type ReversedFilter = "" | "yes" | "no";
+
 export interface LedgerFilters {
   view: LedgerView;
+  reversed: ReversedFilter;
   /** Free text over every text column ("Find entries"). */
   find: string;
   /** Posting date range, YYYY-MM-DD. Blank means open. */
@@ -29,6 +36,7 @@ export interface LedgerFilters {
 
 export const EMPTY_FILTERS: LedgerFilters = {
   view: "all",
+  reversed: "",
   find: "",
   from: "",
   to: "",
@@ -36,6 +44,9 @@ export const EMPTY_FILTERS: LedgerFilters = {
   amountMax: "",
   text: {},
 };
+
+/** What the ledger opens with: reversed and reversal entries are hidden. */
+export const DEFAULT_FILTERS: LedgerFilters = { ...EMPTY_FILTERS, reversed: "no" };
 
 const fieldValue = (e: LedgerEntry, k: TextFilterKey): string =>
   k === "createdBy" ? createdBy(e) : (e[k] ?? "");
@@ -63,6 +74,7 @@ const num = (s: string): number | null => {
 /** How many filters are set, not counting the view. The ribbon shows it. */
 export function activeFilterCount(f: LedgerFilters): number {
   return (
+    Number(f.reversed !== "") +
     Number(Boolean(f.find.trim())) +
     Number(Boolean(f.from)) +
     Number(Boolean(f.to)) +
@@ -78,6 +90,8 @@ export function filterLedger(entries: LedgerEntry[], f: LedgerFilters): LedgerEn
   const max = num(f.amountMax);
   return entries.filter((e) => {
     if (f.view === "reversal" ? !e.reversal : f.view !== "all" && e.type !== f.view) return false;
+    if (f.reversed === "no" && isReversedEntry(e)) return false;
+    if (f.reversed === "yes" && !isReversedEntry(e)) return false;
     const day = e.date.slice(0, 10);
     if (f.from && day < f.from) return false;
     if (f.to && day > f.to) return false;
@@ -104,6 +118,7 @@ export type SortKey =
   | "date"
   | "documentNo"
   | "type"
+  | "reversed"
   | "description"
   | "category"
   | "sources"
@@ -124,6 +139,8 @@ const sortValue = (e: LedgerEntry, k: SortKey): string | number => {
       return LEDGER_TYPE_LABEL[e.type];
     case "createdBy":
       return createdBy(e);
+    case "reversed":
+      return isReversedEntry(e) ? "Yes" : "No";
     case "amount":
       return e.debit - e.credit;
     case "submittedAt":

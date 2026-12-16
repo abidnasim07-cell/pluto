@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { LedgerEntry } from "./ledger";
 import {
+  DEFAULT_FILTERS,
   EMPTY_FILTERS,
   activeFilterCount,
   filterLedger,
@@ -138,5 +139,32 @@ describe("sortLedger", () => {
     ]);
     const same = [entry({ entryNo: 5 }), entry({ entryNo: 4 })];
     expect(sortLedger(same, "category", "asc").map((e) => e.entryNo)).toEqual([4, 5]);
+  });
+});
+
+describe("reversed filter", () => {
+  const withReversals = [
+    entry({ entryNo: 1, reversed: true }),
+    entry({ entryNo: 2, reversal: true, debit: 0, credit: 75 }),
+    entry({ entryNo: 3 }),
+  ];
+  it("opens as No, which hides reversed and reversal entries", () => {
+    expect(DEFAULT_FILTERS.reversed).toBe("no");
+    expect(filterLedger(withReversals, DEFAULT_FILTERS).map((e) => e.entryNo)).toEqual([3]);
+  });
+  it("blank shows every entry", () => {
+    expect(filterLedger(withReversals, f({ reversed: "" }))).toHaveLength(3);
+  });
+  it("Yes shows only reversed and reversal entries", () => {
+    expect(filterLedger(withReversals, f({ reversed: "yes" })).map((e) => e.entryNo)).toEqual([
+      1, 2,
+    ]);
+  });
+  it("is counted as a filter only when it is set", () => {
+    expect(activeFilterCount(f({ reversed: "no" }))).toBe(1);
+    expect(activeFilterCount(f({ reversed: "" }))).toBe(0);
+  });
+  it("sorts by Yes/No", () => {
+    expect(sortLedger(withReversals, "reversed", "desc").map((e) => e.entryNo)).toEqual([2, 1, 3]);
   });
 });
