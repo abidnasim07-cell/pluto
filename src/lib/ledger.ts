@@ -429,10 +429,6 @@ const CSV_COLUMNS = {
   date: { head: "Posting Date", value: (e: LedgerEntry) => e.date.slice(0, 10) },
   documentNo: { head: "Document No.", value: (e: LedgerEntry) => e.documentNo },
   type: { head: "Type", value: (e: LedgerEntry) => LEDGER_TYPE_LABEL[e.type] },
-  reversed: {
-    head: "Reversed",
-    value: (e: LedgerEntry) => (e.reversed || e.reversal ? "Yes" : "No"),
-  },
   description: { head: "Description", value: (e: LedgerEntry) => e.description },
   category: { head: "Category", value: (e: LedgerEntry) => e.category },
   sources: { head: "Source", value: (e: LedgerEntry) => e.sources },
@@ -444,6 +440,10 @@ const CSV_COLUMNS = {
   submittedAt: { head: "Submission Date", value: (e: LedgerEntry) => e.submittedAt ?? "" },
   approvedAt: { head: "Approval Date", value: (e: LedgerEntry) => e.approvedAt ?? "" },
   entryNo: { head: "Entry No.", value: (e: LedgerEntry) => e.entryNo },
+  reversed: {
+    head: "Reversed",
+    value: (e: LedgerEntry) => (e.reversed || e.reversal ? "Yes" : "No"),
+  },
 };
 export type LedgerCsvColumn = keyof typeof CSV_COLUMNS;
 const ALL_CSV_COLUMNS = Object.keys(CSV_COLUMNS) as LedgerCsvColumn[];

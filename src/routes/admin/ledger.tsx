@@ -84,7 +84,6 @@ type ColId =
   | "date"
   | "documentNo"
   | "type"
-  | "reversed"
   | "description"
   | "category"
   | "sources"
@@ -94,13 +93,13 @@ type ColId =
   | "amount"
   | "submittedAt"
   | "approvedAt"
-  | "entryNo";
+  | "entryNo"
+  | "reversed";
 
 const COLUMNS: Array<{ id: ColId; label: string; right?: boolean }> = [
   { id: "date", label: "Posting date" },
   { id: "documentNo", label: "Document no." },
   { id: "type", label: "Type" },
-  { id: "reversed", label: "Reversed" },
   { id: "description", label: "Description" },
   { id: "category", label: "Category" },
   { id: "sources", label: "Source" },
@@ -111,6 +110,7 @@ const COLUMNS: Array<{ id: ColId; label: string; right?: boolean }> = [
   { id: "submittedAt", label: "Submission date" },
   { id: "approvedAt", label: "Approval date" },
   { id: "entryNo", label: "Entry", right: true },
+  { id: "reversed", label: "Reversed" },
 ];
 
 const COLS_KEY = "pluto.ledger.hiddenColumns";
