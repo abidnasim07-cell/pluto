@@ -1,0 +1,50 @@
+# Builds the signed Android app (android-twa). Run it by hand: Actions > Build Android APK > Run workflow.
+# The signing key never sits in the repo. Add two repository secrets first:
+#   PLUTO_KEYSTORE_B64       the keystore file, base64 encoded
+#   PLUTO_KEYSTORE_PASSWORD  its password (the key alias is "pluto")
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Install Android platform 35
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build the signed APK
+        working-directory: android-twa
+        env:
+          PLUTO_KEYSTORE_PASSWORD: ${{ secrets.PLUTO_KEYSTORE_PASSWORD }}
+          PLUTO_KEYSTORE_B64: ${{ secrets.PLUTO_KEYSTORE_B64 }}
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          echo "$PLUTO_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/pluto-release.jks"
+          export PLUTO_KEYSTORE="$RUNNER_TEMP/pluto-release.jks"
+          gradle assembleRelease --no-daemon
+          rm -f "$RUNNER_TEMP/pluto-release.jks"
+
+      - name: Show the signing fingerprint
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs android-twa/app/build/outputs/apk/release/app-release.apk | grep "SHA-256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pluto-app-release
+          path: android-twa/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
