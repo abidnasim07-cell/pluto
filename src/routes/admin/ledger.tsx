@@ -55,8 +55,9 @@ import {
   type LedgerSource,
 } from "@/lib/ledger";
 import {
-  EMPTY_FILTERS,
+  DEFAULT_FILTERS,
   activeFilterCount,
+  isReversedEntry,
   filterLedger,
   sortLedger,
   type LedgerFilters,
@@ -83,6 +84,7 @@ type ColId =
   | "date"
   | "documentNo"
   | "type"
+  | "reversed"
   | "description"
   | "category"
   | "sources"
@@ -98,6 +100,7 @@ const COLUMNS: Array<{ id: ColId; label: string; right?: boolean }> = [
   { id: "date", label: "Posting date" },
   { id: "documentNo", label: "Document no." },
   { id: "type", label: "Type" },
+  { id: "reversed", label: "Reversed" },
   { id: "description", label: "Description" },
   { id: "category", label: "Category" },
   { id: "sources", label: "Source" },
@@ -124,7 +127,7 @@ function LedgerPage() {
   const { isAdmin, loading, can, featureOn } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [filters, setFilters] = useState<LedgerFilters>(EMPTY_FILTERS);
+  const [filters, setFilters] = useState<LedgerFilters>(DEFAULT_FILTERS);
   const [employee, setEmployee] = useState("");
   const [paneOpen, setPaneOpen] = useState(true);
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "date", dir: "desc" });
@@ -224,6 +227,8 @@ function LedgerPage() {
   ).map((v) => ({ ...v, count: count(v.id) }));
 
   const filterCount = activeFilterCount(filters) + (employee ? 1 : 0);
+  // Only the Reversed = No it opens with: nothing to clear.
+  const atDefault = filters.reversed === "no" && activeFilterCount(filters) === 1 && !employee;
   const current = shown.find((e) => e.entryNo === selected) ?? null;
   const canOpen = current !== null && (current.claimId !== null || current.source !== undefined);
   const canReverseRow =
@@ -244,7 +249,7 @@ function LedgerPage() {
     else if (e.source) setOpenDoc(e.source);
   }
   function clearFilters() {
-    setFilters((f) => ({ ...EMPTY_FILTERS, view: f.view }));
+    setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }));
     setEmployee("");
   }
   function sortBy(key: SortKey) {
@@ -263,7 +268,7 @@ function LedgerPage() {
           <RibbonAction icon={Filter} onClick={() => setPaneOpen((o) => !o)}>
             Filters{filterCount > 0 ? ` (${filterCount})` : ""}
           </RibbonAction>
-          <RibbonAction icon={FilterX} disabled={filterCount === 0} onClick={clearFilters}>
+          <RibbonAction icon={FilterX} disabled={atDefault} onClick={clearFilters}>
             Clear filters
           </RibbonAction>
           <RibbonSeparator />
@@ -481,6 +486,12 @@ function LedgerCell({
       );
     case "type":
       return <TableCell>{LEDGER_TYPE_LABEL[e.type]}</TableCell>;
+    case "reversed":
+      return (
+        <TableCell className={isReversedEntry(e) ? "font-medium text-destructive" : undefined}>
+          {isReversedEntry(e) ? "Yes" : "No"}
+        </TableCell>
+      );
     case "description":
       return (
         <TableCell className="max-w-72 truncate" title={e.description}>

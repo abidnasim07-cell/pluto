@@ -453,3 +453,21 @@ describe("export of chosen columns", () => {
     expect(ledgerToCsv(l).split("\n")[0]).toMatch(/^Posting Date,.*,Posted By,.*Entry No\.$/);
   });
 });
+
+describe("Reversed column in the export", () => {
+  it("says Yes for a reversed line and its reversal line, No otherwise", () => {
+    const l = buildLedger([appr({})], [pay({})]);
+    const rows = ledgerToCsv(l, ["documentNo", "reversed"]).split("\n");
+    expect(rows[0]).toBe("Document No.,Reversed");
+    expect(rows.slice(1).every((r) => r.endsWith(",No"))).toBe(true);
+    expect(
+      ledgerToCsv(
+        [
+          { ...l[0]!, reversed: true },
+          { ...l[0]!, reversal: true },
+        ],
+        ["reversed"],
+      ),
+    ).toBe("Reversed\nYes\nYes");
+  });
+});

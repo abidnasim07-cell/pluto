@@ -8,7 +8,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { TEXT_FILTERS, type LedgerFilters, type LedgerView } from "@/lib/ledger-filter";
+import {
+  TEXT_FILTERS,
+  type LedgerFilters,
+  type LedgerView,
+  type ReversedFilter,
+} from "@/lib/ledger-filter";
 import { cn } from "@/lib/utils";
 
 type Extra = (typeof TEXT_FILTERS)[number]["key"] | "amount";
@@ -73,7 +78,15 @@ export function LedgerPane({
               <button
                 type="button"
                 aria-current={filters.view === v.id ? "true" : undefined}
-                onClick={() => onChange({ ...filters, view: v.id })}
+                onClick={() =>
+                  // The Reversals view is made of reversed entries, so it must not be hidden by the default.
+                  onChange({
+                    ...filters,
+                    view: v.id,
+                    reversed:
+                      v.id === "reversal" && filters.reversed === "no" ? "" : filters.reversed,
+                  })
+                }
                 className={cn(
                   "flex w-full items-center justify-between border-l-2 px-2 py-1 text-left transition-colors hover:bg-accent",
                   filters.view === v.id
@@ -128,6 +141,19 @@ export function LedgerPane({
             />
           </div>
         </div>
+
+        <label className="block space-y-0.5">
+          <span className="text-xs text-muted-foreground">Reversed</span>
+          <select
+            value={filters.reversed}
+            onChange={(e) => onChange({ ...filters, reversed: e.target.value as ReversedFilter })}
+            className={cn(inputCls, "w-full rounded-md border border-input bg-transparent")}
+          >
+            <option value="">(blank: all entries)</option>
+            <option value="no">No (hide reversed and reversal entries)</option>
+            <option value="yes">Yes (only reversed and reversal entries)</option>
+          </select>
+        </label>
 
         {shown.map((k) => (
           <div key={k} className="space-y-0.5">
