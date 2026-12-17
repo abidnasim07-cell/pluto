@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import type {
   LedgerAdjustment,
   LedgerApproval,
+  LedgerLine,
   LedgerRevision,
   LedgerReversal,
   LedgerSource,
@@ -313,6 +314,28 @@ export function useLedgerRevisions(enabled: boolean) {
 }
 
 /** Reversals of ledger entries (admins). */
+/** Stored ledger lines: the fixed Entry No. and Reversed flag of every line. */
+export function useLedgerLines(enabled: boolean) {
+  return useQuery({
+    queryKey: ["admin", "ledger-lines"],
+    enabled,
+    queryFn: async () => {
+      const all: LedgerLine[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await db
+          .from("ledger_lines")
+          .select("entry_no, source_type, source_id, side, is_reversal, reversed")
+          .order("entry_no", { ascending: true })
+          .range(from, from + 999);
+        if (error) throw error;
+        all.push(...((data ?? []) as unknown as LedgerLine[]));
+        if (!data || data.length < 1000) break;
+      }
+      return all;
+    },
+  });
+}
+
 export function useLedgerReversals(enabled: boolean) {
   return useQuery({
     queryKey: ["admin", "ledger-reversals"],

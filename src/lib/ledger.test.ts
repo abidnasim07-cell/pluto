@@ -6,6 +6,7 @@ import {
   createdBy,
   ledgerToCsv,
   type LedgerApproval,
+  type LedgerLine,
   type LedgerPayment,
   type LedgerReversal,
   type LedgerRevision,
@@ -473,5 +474,76 @@ describe("Reversed column in the export", () => {
         ["reversed"],
       ),
     ).toBe("Reversed\nYes\nYes");
+  });
+});
+
+describe("buildLedger with stored lines", () => {
+  const ap = (id: string, claim: string, n: number, at: string): LedgerApproval =>
+    ({
+      id,
+      claim_id: claim,
+      created_at: at,
+      expense_date: at,
+      claim_number: n,
+      posted_number: null,
+      title: `T${n}`,
+      amount: 10,
+      employee_id: id === "a1" ? "u1" : "u2",
+      employee: id === "a1" ? "One" : "Two",
+    }) as unknown as LedgerApproval;
+  const lines = [
+    {
+      entry_no: 7,
+      source_type: "approval",
+      source_id: "a1",
+      side: 0,
+      is_reversal: false,
+      reversed: true,
+    },
+    {
+      entry_no: 9,
+      source_type: "approval",
+      source_id: "a2",
+      side: 0,
+      is_reversal: false,
+      reversed: false,
+    },
+    {
+      entry_no: 12,
+      source_type: "approval",
+      source_id: "a1",
+      side: 0,
+      is_reversal: true,
+      reversed: true,
+    },
+  ] as LedgerLine[];
+  const approvals = [
+    ap("a1", "c1", 1, "2026-01-01T00:00:00Z"),
+    ap("a2", "c2", 2, "2026-01-02T00:00:00Z"),
+  ];
+
+  it("takes Entry No. and Reversed from the stored lines, whatever the user filter", () => {
+    const all = buildLedger(approvals, [], [], undefined, [], [], [], lines);
+    const one = buildLedger([approvals[1]!], [], [], "u2", [], [], [], lines);
+    expect(all.map((e) => [e.entryNo, e.isReversed])).toEqual([
+      [7, true],
+      [9, false],
+    ]);
+    expect(one.map((e) => e.entryNo)).toEqual([9]);
+  });
+
+  it("numbers a line the database has not numbered yet after the highest number", () => {
+    const e = buildLedger(
+      [ap("a3", "c3", 3, "2026-01-03T00:00:00Z")],
+      [],
+      [],
+      undefined,
+      [],
+      [],
+      [],
+      lines,
+    );
+    expect(e[0]!.entryNo).toBe(13);
+    expect(e[0]!.isReversed).toBeUndefined();
   });
 });
