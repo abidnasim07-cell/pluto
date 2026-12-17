@@ -164,11 +164,17 @@ export interface LedgerEntry {
   /** When the claim was approved (with time). Empty for payments. */
   approvedAt: string | null;
   /** The row this line comes from, so it can be reversed. */
-  source?: { type: LedgerSource; id: string };
+  source?: {
+    type: LedgerSource;
+    id: string;
+    /** Adjustments have two lines: 0 = from, 1 = to. */ side?: number;
+  };
   /** This line has been reversed by a later reversal line. */
   reversed?: boolean;
   /** This line is a reversal of an earlier line (and cannot itself be reversed). */
   reversal?: boolean;
+  /** Stored in the database: this line was reversed, or is the reversal line itself. */
+  isReversed?: boolean;
 }
 
 /** Who created the line: the approver of a claim, otherwise who posted it. */
@@ -183,6 +189,20 @@ export const vpRef = (n: number) => `VP-${String(n).padStart(4, "0")}`;
  * Raw ledger: approving a claim is a debit, a payment to a user is a credit. Entries run oldest first
  * (by when they were posted). There is no running balance: due and advance are worked out in Reports.
  */
+/** One stored ledger line: its fixed Entry No. and whether it is reversed or a reversal. */
+export interface LedgerLine {
+  entry_no: number;
+  source_type: LedgerSource;
+  source_id: string;
+  side: number;
+  is_reversal: boolean;
+  reversed: boolean;
+}
+
+/** True for an entry that was reversed and for the reversal line itself (database value when known). */
+export const isReversedLine = (e: LedgerEntry): boolean =>
+  e.isReversed ?? Boolean(e.reversed || e.reversal);
+
 export function buildLedger(
   approvals: LedgerApproval[],
   payments: LedgerPayment[],
@@ -192,6 +212,8 @@ export function buildLedger(
   vendorPayments: LedgerVendorPayment[] = [],
   revisions: LedgerRevision[] = [],
   reversals: LedgerReversal[] = [],
+  /** Stored lines (ledger_lines): when given, Entry No. and Reversed come from the database. */
+  lines?: LedgerLine[],
 ): LedgerEntry[] {
   type Row = { at: string; seq: number; entry: Omit<LedgerEntry, "entryNo"> };
   // The approval line keeps what was first approved: before the first revision of the claim.
@@ -306,7 +328,7 @@ export function buildLedger(
           reference: null,
           debit: side === "from" ? j.amount : 0,
           credit: side === "to" ? j.amount : 0,
-          source: { type: "adjustment", id: j.id },
+          source: { type: "adjustment", id: j.id, side: side === "to" ? 1 : 0 },
         },
       });
       return [line("from"), line("to")].filter((r) => !onlyUser || r.entry.employeeId === onlyUser);
@@ -368,7 +390,24 @@ export function buildLedger(
     }
   }
   rows.sort((a, b) => a.at.localeCompare(b.at) || a.seq - b.seq);
-  return rows.map((r, i) => ({ ...r.entry, entryNo: i + 1 }));
+  if (!lines) return rows.map((r, i) => ({ ...r.entry, entryNo: i + 1 }));
+  // Numbers are fixed in the database, so they do not change with any filter. A line the database has
+  // not numbered yet (just posted) goes after the highest number until the next refresh.
+  const stored = new Map<string, LedgerLine>();
+  let max = 0;
+  for (const l of lines) {
+    stored.set(`${l.source_type}:${l.source_id}:${l.side}:${l.is_reversal ? 1 : 0}`, l);
+    if (l.entry_no > max) max = l.entry_no;
+  }
+  const out = rows.map((r) => {
+    const s = r.entry.source;
+    const l = s
+      ? stored.get(`${s.type}:${s.id}:${s.side ?? 0}:${r.entry.reversal ? 1 : 0}`)
+      : undefined;
+    return { ...r.entry, entryNo: l?.entry_no ?? 0, ...(l ? { isReversed: l.reversed } : {}) };
+  });
+  for (const e of out) if (!e.entryNo) e.entryNo = ++max;
+  return out.sort((a, b) => a.entryNo - b.entryNo);
 }
 
 export interface EmployeeBalance {
@@ -442,7 +481,7 @@ const CSV_COLUMNS = {
   entryNo: { head: "Entry No.", value: (e: LedgerEntry) => e.entryNo },
   reversed: {
     head: "Reversed",
-    value: (e: LedgerEntry) => (e.reversed || e.reversal ? "Yes" : "No"),
+    value: (e: LedgerEntry) => (isReversedLine(e) ? "Yes" : "No"),
   },
 };
 export type LedgerCsvColumn = keyof typeof CSV_COLUMNS;

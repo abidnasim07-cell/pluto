@@ -1,4 +1,10 @@
-import { LEDGER_TYPE_LABEL, createdBy, type LedgerEntry, type LedgerType } from "@/lib/ledger";
+import {
+  LEDGER_TYPE_LABEL,
+  createdBy,
+  isReversedLine,
+  type LedgerEntry,
+  type LedgerType,
+} from "@/lib/ledger";
 
 /** The views on the left of the ledger, like the Views list of a Business Central page. */
 export type LedgerView = "all" | LedgerType | "reversal";
@@ -15,7 +21,7 @@ export const TEXT_FILTERS = [
 export type TextFilterKey = (typeof TEXT_FILTERS)[number]["key"];
 
 /** True for an entry that was reversed and for the reversal line itself. */
-export const isReversedEntry = (e: LedgerEntry): boolean => Boolean(e.reversed || e.reversal);
+export const isReversedEntry = (e: LedgerEntry): boolean => isReversedLine(e);
 
 /** The Reversed filter: "no" hides reversed and reversal entries, "yes" shows only them, blank shows all. */
 export type ReversedFilter = "" | "yes" | "no";

@@ -69,6 +69,7 @@ import {
   useEmployeePayments,
   useLedgerApprovals,
   useLedgerReversals,
+  useLedgerLines,
   useLedgerRevisions,
   useVendorPayments,
 } from "@/lib/queries";
@@ -152,6 +153,7 @@ function LedgerPage() {
   const adjustments = useAdjustments(isAdmin, true);
   const vendors = useVendorPayments(isAdmin, true);
   const reversals = useLedgerReversals(isAdmin);
+  const lines = useLedgerLines(isAdmin);
   const [openDoc, setOpenDoc] = useState<{ type: LedgerSource; id: string } | null>(null);
   const approvals = useLedgerApprovals(isAdmin);
   const revisions = useLedgerRevisions(isAdmin);
@@ -161,7 +163,8 @@ function LedgerPage() {
     adjustments.isLoading ||
     vendors.isLoading ||
     revisions.isLoading ||
-    reversals.isLoading;
+    reversals.isLoading ||
+    lines.isLoading;
 
   const people = useMemo(() => {
     const m = new Map<string, string>();
@@ -174,7 +177,7 @@ function LedgerPage() {
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [approvals.data, payments.data, adjustments.data]);
 
-  // Choosing a user gives that user's own ledger; entry numbers follow that selection.
+  // Choosing a user shows that user's lines; Entry No. and Reversed are stored, so they stay the same.
   const ledger = useMemo(
     () =>
       buildLedger(
@@ -187,6 +190,7 @@ function LedgerPage() {
         vendors.data ?? [],
         revisions.data ?? [],
         reversals.data ?? [],
+        lines.data,
       ),
     [
       approvals.data,
@@ -195,6 +199,7 @@ function LedgerPage() {
       vendors.data,
       revisions.data,
       reversals.data,
+      lines.data,
       employee,
     ],
   );
