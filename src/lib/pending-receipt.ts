@@ -10,6 +10,8 @@ export interface PendingReceipt {
   name: string;
   type: string;
   savedAt: number;
+  /** Came in through "Share to Pluto": still has to be shrunk (HEIC, big photos) and checked. */
+  shared?: boolean;
   /** Set once the upload finished: the stored file, so it does not have to go up again. */
   upload?: { claimId: string; itemId: string; path: string };
 }
