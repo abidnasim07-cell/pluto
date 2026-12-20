@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same fields as share_target in public/manifest.webmanifest. The action must be the full URL. -->
+    <string name="share_target">{
+        \"action\": \"https://cloudpluto.vercel.app/share-target\",
+        \"method\": \"POST\",
+        \"enctype\": \"multipart/form-data\",
+        \"params\": {
+            \"title\": \"title\",
+            \"text\": \"text\",
+            \"url\": \"url\",
+            \"files\": [{
+                \"name\": \"receipt\",
+                \"accept\": [\"image/*\", \"application/pdf\"]
+            }]
+        }
+    }</string>
+</resources>

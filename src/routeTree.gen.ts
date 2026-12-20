@@ -14,6 +14,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
+import { Route as ShareTargetRouteImport } from './routes/share-target'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAdjustmentsRouteImport } from './routes/admin/adjustments'
 import { Route as AdminApprovalsRouteImport } from './routes/admin/approvals'
@@ -60,6 +61,11 @@ const LoginRoute = LoginRouteImport.update({
 const OnboardingRoute = OnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShareTargetRoute = ShareTargetRouteImport.update({
+  id: '/share-target',
+  path: '/share-target',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -179,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
+  '/share-target': typeof ShareTargetRoute
   '/admin/adjustments': typeof AdminAdjustmentsRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/categories': typeof AdminCategoriesRoute
@@ -206,6 +213,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
+  '/share-target': typeof ShareTargetRoute
   '/admin/adjustments': typeof AdminAdjustmentsRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/categories': typeof AdminCategoriesRoute
@@ -236,6 +244,7 @@ export interface FileRoutesById {
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
+  '/share-target': typeof ShareTargetRoute
   '/admin/adjustments': typeof AdminAdjustmentsRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/categories': typeof AdminCategoriesRoute
@@ -267,6 +276,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/login'
     | '/onboarding'
+    | '/share-target'
     | '/admin/adjustments'
     | '/admin/approvals'
     | '/admin/categories'
@@ -294,6 +304,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/onboarding'
+    | '/share-target'
     | '/admin/adjustments'
     | '/admin/approvals'
     | '/admin/categories'
@@ -323,6 +334,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/login'
     | '/onboarding'
+    | '/share-target'
     | '/admin/adjustments'
     | '/admin/approvals'
     | '/admin/categories'
@@ -353,6 +365,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
   OnboardingRoute: typeof OnboardingRoute
+  ShareTargetRoute: typeof ShareTargetRoute
   ApiClientErrorRoute: typeof ApiClientErrorRoute
 }
 
@@ -391,6 +404,13 @@ declare module '@tanstack/react-router' {
       path: '/onboarding'
       fullPath: '/onboarding'
       preLoaderRoute: typeof OnboardingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/share-target': {
+      id: '/share-target'
+      path: '/share-target'
+      fullPath: '/share-target'
+      preLoaderRoute: typeof ShareTargetRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -614,6 +634,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
   OnboardingRoute: OnboardingRoute,
+  ShareTargetRoute: ShareTargetRoute,
   ApiClientErrorRoute: ApiClientErrorRoute,
 }
 export const routeTree = rootRouteImport

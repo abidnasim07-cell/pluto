@@ -127,9 +127,30 @@ export function MobileAdd() {
   useEffect(() => {
     if (!userId || resumed.current) return;
     resumed.current = true;
-    void loadPendingReceipt().then((r) => {
+    void loadPendingReceipt().then(async (r) => {
       if (!r) return;
-      const f = new File([r.blob], r.name, { type: r.type });
+      let f = new File([r.blob], r.name, { type: r.type });
+      if (r.shared) {
+        // Shared from another app: prepare and check it like a file picked here.
+        try {
+          f = await prepareReceipt(f);
+        } catch (e) {
+          toast.error(errMsg(e));
+          void clearPendingReceipt();
+          return;
+        }
+        const problem = validateReceiptFile(f);
+        if (problem) {
+          toast.error(problem);
+          void clearPendingReceipt();
+          return;
+        }
+        setFile(f);
+        void savePendingReceipt({ blob: f, name: f.name, type: f.type, savedAt: Date.now() });
+        void startUpload(f, () => ensureDraftClaim(userId));
+        toast.success("Receipt attached. Add the amount and category, then save.");
+        return;
+      }
       setFile(f);
       if (r.upload) adopt(r.upload);
       else void startUpload(f, () => ensureDraftClaim(userId));
