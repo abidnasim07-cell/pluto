@@ -27,6 +27,7 @@ type AdminPath =
   | "/admin/approvals"
   | "/admin/payments"
   | "/admin/ledger"
+  | "/admin/ledger-2"
   | "/admin/adjustments"
   | "/admin/vendor-payments"
   | "/admin/reports"
@@ -63,6 +64,7 @@ function initials(name: string): string {
 /** Pages and search actions an admin only sees with the matching right (and feature on). */
 const PAGE_RIGHT: Partial<Record<string, Right>> = {
   "/admin/ledger": "ledger_reports",
+  "/admin/ledger-2": "ledger_reports",
   "/admin/reports": "ledger_reports",
   "/admin/receipts": "receipts",
   "/admin/employees": "users",
@@ -75,6 +77,7 @@ const COMMAND_RIGHT: Partial<Record<string, Right>> = {
   Adjustment: "adjustments",
   "Vendor payment": "vendor_payments",
   "Ledger entries": "ledger_reports",
+  "Ledger 2": "ledger_reports",
   Reports: "ledger_reports",
   Receipts: "receipts",
   Users: "users",
@@ -127,6 +130,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
     if (isAdmin) {
       list.push(
         { path: "/admin/ledger", label: "Ledger" },
+        { path: "/admin/ledger-2", label: "Ledger 2" },
         { path: "/admin/reports", label: "Reports" },
         { path: "/admin/receipts", label: "Receipts" },
         { path: "/admin/employees", label: "Users", setup: true },
@@ -223,6 +227,12 @@ export function PanelShell({ panel }: { panel: Panel }) {
           hint: "Report",
           keywords: "ledger report debit credit approved paid due advance",
           run: () => void navigate({ to: "/admin/ledger" }),
+        },
+        {
+          label: "Ledger 2",
+          hint: "Report",
+          keywords: "ledger 2 pluto ledger database debit credit",
+          run: () => void navigate({ to: "/admin/ledger-2" }),
         },
         {
           label: "Reports",
