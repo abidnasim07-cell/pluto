@@ -56,8 +56,7 @@ const COLUMNS: Array<{ key: PlutoSortKey; label: string; right?: boolean }> = [
   { key: "employee", label: "User" },
   { key: "created_by", label: "Created by" },
   { key: "reference", label: "Reference" },
-  { key: "debit", label: "Debit", right: true },
-  { key: "credit", label: "Credit", right: true },
+  { key: "amount", label: "Amount", right: true },
   { key: "submitted_at", label: "Submission date" },
   { key: "approved_at", label: "Approval date" },
   { key: "entry_no", label: "Entry", right: true },
@@ -118,8 +117,8 @@ function PlutoLedgerPage() {
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
   if (!can("ledger_reports")) return <NoAccess right="ledger_reports" featureOn={featureOn} />;
 
-  const shownDebit = rows.reduce((s, r) => s + Number(r.debit), 0);
-  const shownCredit = rows.reduce((s, r) => s + Number(r.credit), 0);
+  // whole paise, so the total has no floating point dust
+  const shownNet = rows.reduce((s, r) => s + Math.round(Number(r.amount) * 100), 0) / 100;
 
   return (
     <div data-fit-viewport className="flex min-h-0 flex-1 flex-col print:block">
@@ -289,11 +288,13 @@ function PlutoLedgerPage() {
                   <TableCell>{r.employee}</TableCell>
                   <TableCell>{r.created_by}</TableCell>
                   <TableCell>{r.reference ?? ""}</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {Number(r.debit) ? formatINR(r.debit) : ""}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {Number(r.credit) ? formatINR(r.credit) : ""}
+                  <TableCell
+                    className={cn(
+                      "text-right tabular-nums",
+                      Number(r.amount) < 0 && "text-destructive",
+                    )}
+                  >
+                    {formatINR(r.amount)}
                   </TableCell>
                   <TableCell>{formatDateTime(r.submitted_at)}</TableCell>
                   <TableCell>{formatDateTime(r.approved_at)}</TableCell>
@@ -319,10 +320,7 @@ function PlutoLedgerPage() {
                   )}
                 </td>
                 <td className="h-8 whitespace-nowrap px-3 text-right tabular-nums">
-                  {formatINR(shownDebit)}
-                </td>
-                <td className="h-8 whitespace-nowrap px-3 text-right tabular-nums">
-                  {formatINR(shownCredit)}
+                  {formatINR(shownNet)}
                 </td>
                 <td colSpan={4} />
               </tr>
@@ -357,8 +355,7 @@ function DocumentCard({ row, onClose }: { row: PlutoLedgerRow | null; onClose: (
                   <th className="px-3 py-1.5">Line</th>
                   <th className="px-3 py-1.5">User</th>
                   <th className="px-3 py-1.5">Description</th>
-                  <th className="px-3 py-1.5 text-right">Debit</th>
-                  <th className="px-3 py-1.5 text-right">Credit</th>
+                  <th className="px-3 py-1.5 text-right">Amount</th>
                   <th className="px-3 py-1.5">Created by</th>
                 </tr>
               </thead>
@@ -369,11 +366,13 @@ function DocumentCard({ row, onClose }: { row: PlutoLedgerRow | null; onClose: (
                     <td className="px-3 py-1.5">{l.is_reversal ? "Reversal" : "Original"}</td>
                     <td className="px-3 py-1.5">{l.employee}</td>
                     <td className="px-3 py-1.5">{l.description}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">
-                      {Number(l.debit) ? formatINR(l.debit) : ""}
-                    </td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">
-                      {Number(l.credit) ? formatINR(l.credit) : ""}
+                    <td
+                      className={cn(
+                        "px-3 py-1.5 text-right tabular-nums",
+                        Number(l.amount) < 0 && "text-destructive",
+                      )}
+                    >
+                      {formatINR(l.amount)}
                     </td>
                     <td className="px-3 py-1.5">{l.created_by}</td>
                   </tr>

@@ -19,8 +19,7 @@ const COLUMNS: Array<[string, string]> = [
   ["employee", "User"],
   ["created_by", "Created By"],
   ["reference", "Reference"],
-  ["debit", "Debit"],
-  ["credit", "Credit"],
+  ["amount", "Amount"],
   ["submitted_at", "Submission Date"],
   ["approved_at", "Approval Date"],
   ["entry_no", "Entry No."],
@@ -40,7 +39,7 @@ async function sha256Hex(text: string): Promise<string> {
 
 const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 // Amounts and the entry number are written as plain numbers so Excel reads them as numbers.
-const NUMERIC = new Set(["debit", "credit", "entry_no"]);
+const NUMERIC = new Set(["amount", "entry_no"]);
 
 Deno.serve(async (req) => {
   if (req.method !== "GET") return fail(405, "Method not allowed");

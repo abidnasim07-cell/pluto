@@ -126,12 +126,12 @@ with person as (
     left join person actor on actor.id = j.created_by
    where l.source_type = 'adjustment'
   union all
-  -- Payment straight to a vendor: credit, belongs to no user.
+  -- Payment straight to a vendor: money spent, so a debit (positive); belongs to no user.
   select l.org_id, l.entry_no, l.source_type, l.source_id, l.side, l.is_reversal, l.reversed,
          l.created_at, v.paid_on, 'vendor', 'Vendor payment', public.pluto_doc_ref('VP-', v.payment_number), null::uuid,
          'Paid to ' || v.payee || case when nullif(v.note, '') is not null then ': ' || v.note else '' end,
          coalesce(ec.name, 'Uncategorised'), '', v.category_id,
-         null::uuid, '', coalesce(actor.name, 'Unknown'), '', v.reference, 0::numeric, v.amount,
+         null::uuid, '', coalesce(actor.name, 'Unknown'), '', v.reference, v.amount, 0::numeric,
          null::timestamptz, null::timestamptz
     from public.ledger_lines l
     join public.vendor_payments v on v.id = l.source_id
@@ -169,7 +169,10 @@ select b.org_id,
        b.source_type,
        b.source_id,
        b.side,
-       case when b.is_reversal then v.created_at else b.line_created_at end as posted_at
+       case when b.is_reversal then v.created_at else b.line_created_at end as posted_at,
+       -- One signed amount: + for a debit (approved claims, vendor payments), - for a credit (payments,
+       -- and every reversal of a debit). Debit and credit stay above for those who want both.
+       case when b.is_reversal then b.credit - b.debit else b.debit - b.credit end as amount
   from base b
   left join public.ledger_reversals v
     on b.is_reversal and v.org_id = b.org_id and v.source_type = b.source_type and v.source_id = b.source_id

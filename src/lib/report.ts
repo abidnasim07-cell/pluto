@@ -278,7 +278,7 @@ export function buildReport(
   for (const e of direct) {
     const k = e.categoryId ?? "none";
     const cur = directByCat.get(k) ?? { label: e.category, p: 0 };
-    cur.p += paise(e.credit) - paise(e.debit); // a reversal takes it back
+    cur.p += paise(e.debit) - paise(e.credit); // a reversal takes it back
     directByCat.set(k, cur);
   }
   const users = [...perUser.entries()]
@@ -292,7 +292,7 @@ export function buildReport(
     }))
     .sort((a, b) => b.due - a.due || a.label.localeCompare(b.label));
 
-  const directTotal = money(direct.reduce((a, e) => a + paise(e.credit) - paise(e.debit), 0));
+  const directTotal = money(direct.reduce((a, e) => a + paise(e.debit) - paise(e.credit), 0));
   return {
     rows,
     claimed: sum(rows),

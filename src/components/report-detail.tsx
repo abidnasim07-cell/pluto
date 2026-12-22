@@ -186,8 +186,7 @@ function EntriesTable({
   direct?: boolean;
 }) {
   if (entries.length === 0) return <EmptyState>No ledger entries in this view.</EmptyState>;
-  const value = (e: LedgerEntry) =>
-    direct ? e.credit - e.debit : paid ? e.credit - e.debit : e.debit - e.credit;
+  const value = (e: LedgerEntry) => (paid && !direct ? e.credit - e.debit : e.debit - e.credit);
   const showCategory = !paid || direct;
   const showUser = !direct;
   return (
@@ -484,8 +483,8 @@ export function ReportDetail({
     csv = () =>
       downloadCsv(
         "direct-spend",
-        // credit minus debit: each vendor payment exports as a positive amount spent
-        entriesCsv(report.directSpend.entries, true),
+        // each vendor payment exports as a positive amount spent (a reversal as negative)
+        entriesCsv(report.directSpend.entries, false),
       );
     body = <EntriesTable entries={report.directSpend.entries} direct />;
   } else if (kind === "total") {
@@ -507,7 +506,7 @@ export function ReportDetail({
       const a = d.approvedEntries
         ? entriesCsv(d.approvedEntries, false)
         : itemsCsv(d.approvedItems);
-      const v = entriesCsv(direct, true);
+      const v = entriesCsv(direct, false);
       downloadCsv("total-spend", [
         ["Part", ...a[0]!],
         ...a.slice(1).map((r) => ["Approved", ...r]),

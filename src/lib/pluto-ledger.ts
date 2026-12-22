@@ -26,8 +26,8 @@ export interface PlutoLedgerRow {
   approved_by: string;
   created_by: string;
   reference: string | null;
-  debit: number;
-  credit: number;
+  /** Signed: positive for approvals and vendor payments, negative for payments and reversals. */
+  amount: number;
   submitted_at: string | null;
   approved_at: string | null;
   /** The entry was reversed, or this line is the reversal. */
@@ -49,8 +49,7 @@ export type PlutoSortKey =
   | "employee"
   | "created_by"
   | "reference"
-  | "debit"
-  | "credit"
+  | "amount"
   | "submitted_at"
   | "approved_at"
   | "entry_no"
@@ -161,8 +160,7 @@ const CSV_HEAD = [
   "User",
   "Created By",
   "Reference",
-  "Debit",
-  "Credit",
+  "Amount",
   "Submission Date",
   "Approval Date",
   "Entry No.",
@@ -196,8 +194,7 @@ export async function plutoLedgerCsv(
       r.employee,
       r.created_by,
       r.reference,
-      r.debit,
-      r.credit,
+      r.amount,
       r.submitted_at,
       r.approved_at,
       r.entry_no,

@@ -14,7 +14,7 @@ let
     [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
   Headers = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
   Typed = Table.TransformColumnTypes(Headers, {
-    {"Posting Date", type date}, {"Debit", type number}, {"Credit", type number},
+    {"Posting Date", type date}, {"Amount", type number},
     {"Submission Date", type datetimezone}, {"Approval Date", type datetimezone},
     {"Entry No.", Int64.Type}})
 in

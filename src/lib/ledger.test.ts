@@ -205,13 +205,13 @@ describe("vendor payment", () => {
     ...over,
   });
 
-  it("is a credit with its VP number, category and payee, belonging to no user", () => {
+  it("is a debit (positive) with its VP number, category and payee, belonging to no user", () => {
     const l = buildLedger([appr({})], [pay({})], [], undefined, [vp({})]);
     const v = l.find((e) => e.type === "vendor")!;
     expect(v).toMatchObject({
       documentNo: "VP-0001",
-      debit: 0,
-      credit: 2500,
+      debit: 2500,
+      credit: 0,
       category: "Office Supplies",
       categoryId: "cat-office",
       employeeId: "",
@@ -229,11 +229,11 @@ describe("vendor payment", () => {
     expect(l.some((e) => e.type === "vendor")).toBe(false);
   });
 
-  it("exports as Vendor payment with a negative amount and its category", () => {
+  it("exports as Vendor payment with a positive amount and its category", () => {
     const csv = ledgerToCsv(buildLedger([], [], [], undefined, [vp({})])).split("\n");
     expect(csv[1]).toContain(",Vendor payment,");
     expect(csv[1]).toContain(",Office Supplies,");
-    expect(csv[1]).toContain(",-2500.00,");
+    expect(csv[1]).toContain(",2500.00,");
     expect(csv[1]).toMatch(/^2026-12-04,VP-0001,/);
     expect(csv[1]).toMatch(/,1,No$/);
   });
