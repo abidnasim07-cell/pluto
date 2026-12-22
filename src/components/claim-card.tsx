@@ -913,6 +913,7 @@ function AddItemForm({
   threshold: number;
 }) {
   const today = orgDay();
+  const { allowFutureDates } = useAuth();
   const [date, setDate] = useState(today);
   const [categoryId, setCategoryId] = useState("");
   const [description, setDescription] = useState("");
@@ -956,7 +957,8 @@ function AddItemForm({
     mutationFn: async () => {
       const value = parseAmount(amount);
       if (value === null) throw new Error("Enter a valid amount");
-      if (date > today) throw new Error("The expense date cannot be in the future");
+      if (date > today && !allowFutureDates)
+        throw new Error("The expense date cannot be in the future");
       if (!description.trim()) throw new Error("Describe the expense");
       const cap = categoryCap(categoryId, categories);
       if (cap !== null && value > cap) {
@@ -1010,7 +1012,7 @@ function AddItemForm({
         <Input
           id="date"
           type="date"
-          max={today}
+          max={allowFutureDates ? undefined : today}
           value={date}
           onChange={(e) => setDate(e.target.value)}
           required

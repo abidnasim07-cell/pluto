@@ -42,6 +42,7 @@ function OrganisationPage() {
     refresh,
     receiptThreshold,
     autoApproveLimit,
+    allowFutureDates,
     can,
     featureOn,
     disabledFeatures,
@@ -137,6 +138,21 @@ function OrganisationPage() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
+  const futureDates = useMutation({
+    mutationFn: async (allow: boolean) => {
+      const { error } = await db.rpc("set_allow_future_dates", { p_allow: allow });
+      if (error) throw error;
+      return allow;
+    },
+    onSuccess: async (allow) => {
+      await refresh();
+      toast.success(
+        allow ? "Users can now enter future-dated expenses" : "Future-dated expenses are off",
+      );
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
   if (loading) return <CardPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
   if (!can("setup")) return <NoAccess right="setup" featureOn={featureOn} />;
@@ -214,6 +230,21 @@ function OrganisationPage() {
                 onChange={(e) => setAutoUpTo(e.target.value)}
                 className="h-8"
               />
+            </Field>
+            <Field label="Future-dated expenses">
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="allow-future-dates"
+                  checked={allowFutureDates}
+                  disabled={futureDates.isPending}
+                  onCheckedChange={(v) => futureDates.mutate(v)}
+                />
+                <label htmlFor="allow-future-dates" className="text-[12px] text-muted-foreground">
+                  {allowFutureDates
+                    ? "On: users can pick a date after today"
+                    : "Off: expenses cannot be dated after today"}
+                </label>
+              </div>
             </Field>
           </FieldGrid>
         </FastTab>

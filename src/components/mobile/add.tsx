@@ -95,7 +95,7 @@ interface Saved {
  * date default to what they used last / today, and the receipt is shrunk while they type.
  */
 export function MobileAdd() {
-  const { userId, receiptThreshold } = useAuth();
+  const { userId, receiptThreshold, allowFutureDates } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const cats = useCategories();
@@ -248,7 +248,8 @@ export function MobileAdd() {
   const save = useMutation({
     mutationFn: async (): Promise<Saved> => {
       if (!userId || value === null) throw new Error("Enter an amount");
-      if (date > isoDay()) throw new Error("The expense date cannot be in the future");
+      if (date > isoDay() && !allowFutureDates)
+        throw new Error("The expense date cannot be in the future");
       let claimId: string;
       let itemId: string;
       let receiptPath: string | null = null;
@@ -537,7 +538,7 @@ export function MobileAdd() {
             {day === "other" && (
               <input
                 type="date"
-                max={isoDay()}
+                max={allowFutureDates ? undefined : isoDay()}
                 value={otherDate}
                 onChange={(e) => {
                   setOtherDate(e.target.value);
