@@ -226,7 +226,7 @@ function LedgerPage() {
       { id: "revision", label: "Claim revisions (±)" },
       { id: "payment", label: "Payments (−)" },
       { id: "adjustment", label: "Adjustments" },
-      { id: "vendor", label: "Vendor payments (−)" },
+      { id: "vendor", label: "Vendor payments (+)" },
       { id: "reversal", label: "Reversals" },
     ] as const
   ).map((v) => ({ ...v, count: count(v.id) }));

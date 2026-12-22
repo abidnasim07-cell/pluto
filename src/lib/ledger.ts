@@ -67,8 +67,9 @@ export interface LedgerAdjustment {
 
 /**
  * A payment the office made straight to a vendor (not to a user, not against a claim).
- * It is money going out, so it is a credit like a payment, but it belongs to no user: it never
- * changes anyone's claimed, approved, paid or due. Reports show it as Direct spend.
+ * It is money spent, so it is a debit and shows as a positive amount (a reversal shows negative). It
+ * belongs to no user: it never changes anyone's claimed, approved, paid or due. Reports show it as
+ * Direct spend.
  */
 export interface LedgerVendorPayment {
   id: string;
@@ -353,8 +354,8 @@ export function buildLedger(
         submittedAt: null,
         approvedAt: null,
         reference: v.reference,
-        debit: 0,
-        credit: v.amount,
+        debit: v.amount,
+        credit: 0,
         source: { type: "vendor", id: v.id },
       },
     })),

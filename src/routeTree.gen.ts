@@ -23,6 +23,7 @@ import { Route as AdminEmployeesRouteImport } from './routes/admin/employees'
 import { Route as AdminLedgerRouteImport } from './routes/admin/ledger'
 import { Route as AdminOrganisationRouteImport } from './routes/admin/organisation'
 import { Route as AdminPaymentsRouteImport } from './routes/admin/payments'
+import { Route as AdminPlutoLedgerRouteImport } from './routes/admin/pluto-ledger'
 import { Route as AdminReceiptsRouteImport } from './routes/admin/receipts'
 import { Route as AdminReportsRouteImport } from './routes/admin/reports'
 import { Route as AdminVendorPaymentsRouteImport } from './routes/admin/vendor-payments'
@@ -106,6 +107,11 @@ const AdminOrganisationRoute = AdminOrganisationRouteImport.update({
 const AdminPaymentsRoute = AdminPaymentsRouteImport.update({
   id: '/payments',
   path: '/payments',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPlutoLedgerRoute = AdminPlutoLedgerRouteImport.update({
+  id: '/pluto-ledger',
+  path: '/pluto-ledger',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminReceiptsRoute = AdminReceiptsRouteImport.update({
@@ -193,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/admin/ledger': typeof AdminLedgerRoute
   '/admin/organisation': typeof AdminOrganisationRoute
   '/admin/payments': typeof AdminPaymentsRoute
+  '/admin/pluto-ledger': typeof AdminPlutoLedgerRoute
   '/admin/receipts': typeof AdminReceiptsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/vendor-payments': typeof AdminVendorPaymentsRoute
@@ -221,6 +228,7 @@ export interface FileRoutesByTo {
   '/admin/ledger': typeof AdminLedgerRoute
   '/admin/organisation': typeof AdminOrganisationRoute
   '/admin/payments': typeof AdminPaymentsRoute
+  '/admin/pluto-ledger': typeof AdminPlutoLedgerRoute
   '/admin/receipts': typeof AdminReceiptsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/vendor-payments': typeof AdminVendorPaymentsRoute
@@ -252,6 +260,7 @@ export interface FileRoutesById {
   '/admin/ledger': typeof AdminLedgerRoute
   '/admin/organisation': typeof AdminOrganisationRoute
   '/admin/payments': typeof AdminPaymentsRoute
+  '/admin/pluto-ledger': typeof AdminPlutoLedgerRoute
   '/admin/receipts': typeof AdminReceiptsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/vendor-payments': typeof AdminVendorPaymentsRoute
@@ -284,6 +293,7 @@ export interface FileRouteTypes {
     | '/admin/ledger'
     | '/admin/organisation'
     | '/admin/payments'
+    | '/admin/pluto-ledger'
     | '/admin/receipts'
     | '/admin/reports'
     | '/admin/vendor-payments'
@@ -312,6 +322,7 @@ export interface FileRouteTypes {
     | '/admin/ledger'
     | '/admin/organisation'
     | '/admin/payments'
+    | '/admin/pluto-ledger'
     | '/admin/receipts'
     | '/admin/reports'
     | '/admin/vendor-payments'
@@ -342,6 +353,7 @@ export interface FileRouteTypes {
     | '/admin/ledger'
     | '/admin/organisation'
     | '/admin/payments'
+    | '/admin/pluto-ledger'
     | '/admin/receipts'
     | '/admin/reports'
     | '/admin/vendor-payments'
@@ -469,6 +481,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPaymentsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/pluto-ledger': {
+      id: '/admin/pluto-ledger'
+      path: '/pluto-ledger'
+      fullPath: '/admin/pluto-ledger'
+      preLoaderRoute: typeof AdminPlutoLedgerRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/receipts': {
       id: '/admin/receipts'
       path: '/receipts'
@@ -578,6 +597,7 @@ interface AdminRouteChildren {
   AdminLedgerRoute: typeof AdminLedgerRoute
   AdminOrganisationRoute: typeof AdminOrganisationRoute
   AdminPaymentsRoute: typeof AdminPaymentsRoute
+  AdminPlutoLedgerRoute: typeof AdminPlutoLedgerRoute
   AdminReceiptsRoute: typeof AdminReceiptsRoute
   AdminReportsRoute: typeof AdminReportsRoute
   AdminVendorPaymentsRoute: typeof AdminVendorPaymentsRoute
@@ -596,6 +616,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminLedgerRoute: AdminLedgerRoute,
   AdminOrganisationRoute: AdminOrganisationRoute,
   AdminPaymentsRoute: AdminPaymentsRoute,
+  AdminPlutoLedgerRoute: AdminPlutoLedgerRoute,
   AdminReceiptsRoute: AdminReceiptsRoute,
   AdminReportsRoute: AdminReportsRoute,
   AdminVendorPaymentsRoute: AdminVendorPaymentsRoute,
