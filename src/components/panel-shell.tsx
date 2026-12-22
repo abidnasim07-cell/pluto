@@ -27,7 +27,7 @@ type AdminPath =
   | "/admin/approvals"
   | "/admin/payments"
   | "/admin/ledger"
-  | "/admin/ledger-2"
+  | "/admin/pluto-ledger"
   | "/admin/adjustments"
   | "/admin/vendor-payments"
   | "/admin/reports"
@@ -42,8 +42,13 @@ interface Command {
   label: string;
   hint: string;
   keywords: string;
+  /** Left out of every list and suggestion until the full name is typed. */
+  secret?: boolean;
   run: () => void;
 }
+
+/** The only way to find a secret command: type its whole name. */
+const SECRET_PHRASE = "pluto ledger";
 
 interface NavItem {
   path: PagePath;
@@ -64,7 +69,7 @@ function initials(name: string): string {
 /** Pages and search actions an admin only sees with the matching right (and feature on). */
 const PAGE_RIGHT: Partial<Record<string, Right>> = {
   "/admin/ledger": "ledger_reports",
-  "/admin/ledger-2": "ledger_reports",
+  "/admin/pluto-ledger": "ledger_reports",
   "/admin/reports": "ledger_reports",
   "/admin/receipts": "receipts",
   "/admin/employees": "users",
@@ -77,7 +82,7 @@ const COMMAND_RIGHT: Partial<Record<string, Right>> = {
   Adjustment: "adjustments",
   "Vendor payment": "vendor_payments",
   "Ledger entries": "ledger_reports",
-  "Ledger 2": "ledger_reports",
+  "Pluto Ledger": "ledger_reports",
   Reports: "ledger_reports",
   Receipts: "receipts",
   Users: "users",
@@ -130,7 +135,6 @@ export function PanelShell({ panel }: { panel: Panel }) {
     if (isAdmin) {
       list.push(
         { path: "/admin/ledger", label: "Ledger" },
-        { path: "/admin/ledger-2", label: "Ledger 2" },
         { path: "/admin/reports", label: "Reports" },
         { path: "/admin/receipts", label: "Receipts" },
         { path: "/admin/employees", label: "Users", setup: true },
@@ -229,10 +233,11 @@ export function PanelShell({ panel }: { panel: Panel }) {
           run: () => void navigate({ to: "/admin/ledger" }),
         },
         {
-          label: "Ledger 2",
+          label: "Pluto Ledger",
           hint: "Report",
-          keywords: "ledger 2 pluto ledger database debit credit",
-          run: () => void navigate({ to: "/admin/ledger-2" }),
+          keywords: "",
+          secret: true,
+          run: () => void navigate({ to: "/admin/pluto-ledger" }),
         },
         {
           label: "Reports",
@@ -284,11 +289,14 @@ export function PanelShell({ panel }: { panel: Panel }) {
 
   const matches = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const pool = commands.filter((c) => {
+    // A secret command shows only once its whole name has been typed.
+    const unlocked = words.join(" ").includes(SECRET_PHRASE);
+    const visible = commands.filter((c) => !c.secret || unlocked);
+    const pool = visible.filter((c) => {
       const hay = `${c.label} ${c.hint} ${c.keywords}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
-    return words.length === 0 ? commands : pool;
+    return words.length === 0 ? visible : pool;
   }, [commands, query]);
 
   function runCommand(c: Command | undefined) {

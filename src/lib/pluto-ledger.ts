@@ -4,7 +4,7 @@ import { toCsv } from "@/lib/export";
 import { db } from "@/lib/reimbursement";
 
 /**
- * Pluto Ledger (Ledger 2): one row of the database view `pluto_ledger`. Everything on the row, the
+ * Pluto Ledger: one row of the database view `pluto_ledger`. Everything on the row, the
  * Entry No., posting date, document no., description, category, source, user, created by, debit,
  * credit and dates, is worked out in the database. This file only asks for rows and shows them.
  */

@@ -41,8 +41,8 @@ import { formatDate, formatDateTime, formatINR, personName } from "@/lib/reimbur
 import { orgDay } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute("/admin/ledger-2")({
-  head: () => ({ meta: [{ title: "Ledger 2 — Pluto" }] }),
+export const Route = createFileRoute("/admin/pluto-ledger")({
+  head: () => ({ meta: [{ title: "Pluto Ledger" }] }),
   component: PlutoLedgerPage,
 });
 
@@ -105,7 +105,7 @@ function PlutoLedgerPage() {
   async function exportCsv() {
     setExporting(true);
     try {
-      downloadText(`pluto-ledger-2-${orgDay()}.csv`, await plutoLedgerCsv(filters, sort));
+      downloadText(`pluto-ledger-${orgDay()}.csv`, await plutoLedgerCsv(filters, sort));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not export");
     } finally {
@@ -123,9 +123,9 @@ function PlutoLedgerPage() {
   return (
     <div data-fit-viewport className="flex min-h-0 flex-1 flex-col print:block">
       <div className="flex shrink-0 flex-wrap items-center gap-x-0.5 border-b bg-background px-3 py-1">
-        <h1 className="mr-3 text-base font-semibold">Ledger 2</h1>
+        <h1 className="mr-3 text-base font-semibold">Pluto Ledger</h1>
         <span className="mr-3 hidden text-xs text-muted-foreground md:inline">
-          Pluto Ledger: every column comes from the database
+          Every column is worked out in the database
         </span>
         <div className="flex flex-wrap items-center gap-0.5 print:hidden">
           <RibbonAction

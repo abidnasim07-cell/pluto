@@ -9,7 +9,7 @@
 -- It runs with the signed-in person's rights (security_invoker), so row level security of every table
 -- it reads still applies: an admin sees only their own organisation.
 --
--- The page "Ledger 2" only shows these rows; the old Ledger page is untouched and still works the
+-- The "Pluto Ledger" page only shows these rows; the old Ledger page is untouched and still works the
 -- way it did, so the two can be compared line by line.
 
 create or replace function public.pluto_doc_ref(p_prefix text, p_n bigint)
