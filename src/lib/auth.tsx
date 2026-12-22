@@ -23,6 +23,8 @@ interface AuthState {
   receiptThreshold: number;
   /** Claims up to this total are approved automatically on submit; 0 means off. */
   autoApproveLimit: number;
+  /** Organisation policy: users may enter expenses dated in the future (off by default). */
+  allowFutureDates: boolean;
   fullName: string | null;
   loading: boolean;
   /** Admin side account (approver, admin or super admin). Never true for an employee. */
@@ -52,6 +54,7 @@ interface ProfileRow {
     receipt_threshold: number | string;
     auto_approve_limit: number | string;
     disabled_features: string[] | null;
+    allow_future_dates?: boolean | null;
   } | null;
 }
 
@@ -63,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [orgCode, setOrgCode] = useState<string | null>(null);
   const [receiptThreshold, setReceiptThreshold] = useState(RECEIPT_THRESHOLD);
   const [autoApproveLimit, setAutoApproveLimit] = useState(0);
+  const [allowFutureDates, setAllowFutureDates] = useState(false);
   const [fullName, setFullName] = useState<string | null>(null);
   const [disabledFeatures, setDisabledFeatures] = useState<string[]>([]);
   const [deniedRights, setDeniedRights] = useState<string[]>([]);
@@ -108,7 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       db
         .from("profiles")
         .select(
-          "org_id, full_name, organizations(name, org_code, receipt_threshold, auto_approve_limit, disabled_features)",
+          "org_id, full_name, organizations(name, org_code, receipt_threshold, auto_approve_limit, disabled_features, allow_future_dates)",
         )
         .eq("id", id)
         .maybeSingle(),
@@ -134,6 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setOrgCode(profile?.organizations?.org_code ?? null);
     setReceiptThreshold(Number(profile?.organizations?.receipt_threshold ?? RECEIPT_THRESHOLD));
     setAutoApproveLimit(Number(profile?.organizations?.auto_approve_limit ?? 0));
+    setAllowFutureDates(profile?.organizations?.allow_future_dates === true);
     setFullName(profile?.full_name ?? null);
     setDisabledFeatures(profile?.organizations?.disabled_features ?? []);
     setDeniedRights(((ar.data as { denied: string[] } | null)?.denied ?? []) as string[]);
@@ -181,6 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       orgCode,
       receiptThreshold,
       autoApproveLimit,
+      allowFutureDates,
       fullName,
       loading: !ready,
       isAdmin: roles.includes("admin") || roles.includes("super_admin"),
@@ -205,6 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       orgCode,
       receiptThreshold,
       autoApproveLimit,
+      allowFutureDates,
       fullName,
       ready,
       disabledFeatures,
