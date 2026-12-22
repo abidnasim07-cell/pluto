@@ -98,7 +98,7 @@ type ColId =
   | "reversed";
 
 const COLUMNS: Array<{ id: ColId; label: string; right?: boolean }> = [
-  { id: "date", label: "Posting date" },
+  { id: "date", label: "Expense date" },
   { id: "documentNo", label: "Document no." },
   { id: "type", label: "Type" },
   { id: "description", label: "Description" },
@@ -627,7 +627,7 @@ function DocumentCard({
           {first ? (
             <div className="space-y-4 text-[13px]">
               <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1.5 sm:grid-cols-[8rem_1fr_8rem_1fr]">
-                <dt className="text-muted-foreground">Posting date</dt>
+                <dt className="text-muted-foreground">Expense date</dt>
                 <dd>{formatDate(first.date)}</dd>
                 <dt className="text-muted-foreground">Amount</dt>
                 <dd className="tabular-nums">{formatINR(amount)}</dd>

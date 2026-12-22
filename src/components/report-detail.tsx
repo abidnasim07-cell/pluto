@@ -193,7 +193,7 @@ function EntriesTable({
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Posting date</TableHead>
+          <TableHead>Expense date</TableHead>
           <TableHead>Document no.</TableHead>
           <TableHead>Type</TableHead>
           <TableHead>Description</TableHead>
@@ -330,7 +330,7 @@ const itemsCsv = (xs: ReportItem[]) => [
 ];
 const entriesCsv = (xs: LedgerEntry[], paid: boolean) => [
   [
-    "Posting date",
+    "Expense date",
     "Document no.",
     "Type",
     "Description",

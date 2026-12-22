@@ -217,7 +217,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const approvedTotal = claimAmount(claim);
   // Reversals happen here, from the claim's own card, with a warning first.
   const userName = personName(claim.profiles);
-  const postingDate =
+  const expenseDate =
     items
       .map((i) => i.expense_date)
       .sort()
@@ -235,7 +235,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
       type: "approval",
       id: approvalEvent.id,
       documentNo: docRef(claim),
-      date: postingDate,
+      date: expenseDate,
       amount: x,
       effects: [
         `${userName}'s Due goes down by ${formatINR(x)}.`,
@@ -249,7 +249,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
       type: "revision",
       id: rv.id,
       documentNo: docRef(claim),
-      date: postingDate,
+      date: expenseDate,
       amount: Math.abs(diff),
       effects: [
         diff >= 0

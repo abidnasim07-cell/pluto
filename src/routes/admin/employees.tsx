@@ -115,7 +115,7 @@ function Users() {
     <>
       <PageHeader title="Users">
         <RibbonAction icon={UserPlus} tone="primary" onClick={() => setDialog("add")}>
-          Add employee
+          New user
         </RibbonAction>
         <RibbonAction
           icon={KeyRound}
@@ -194,7 +194,7 @@ function Users() {
             className="space-y-4"
           >
             <DialogHeader>
-              <DialogTitle>{dialog === "add" ? "Add user" : "Reset password"}</DialogTitle>
+              <DialogTitle>{dialog === "add" ? "New user" : "Reset password"}</DialogTitle>
               <DialogDescription>
                 {dialog === "add" ? "" : `New password for ${sel?.full_name ?? "this user"}.`}
               </DialogDescription>

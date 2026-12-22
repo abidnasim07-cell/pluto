@@ -85,7 +85,7 @@ describe("filterLedger", () => {
   it("filters by view", () => {
     expect(filterLedger(rows, f({ view: "payment" })).map((e) => e.entryNo)).toEqual([2]);
   });
-  it("filters by posting date range, both ends included", () => {
+  it("filters by expense date range, both ends included", () => {
     const r = filterLedger(rows, f({ from: "2026-12-12", to: "2026-12-14" }));
     expect(r.map((e) => e.entryNo)).toEqual([2, 3]);
   });

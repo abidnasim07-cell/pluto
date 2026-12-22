@@ -5,13 +5,13 @@ import { db } from "@/lib/reimbursement";
 
 /**
  * Pluto Ledger: one row of the database view `pluto_ledger`. Everything on the row, the
- * Entry No., posting date, document no., description, category, source, user, created by, debit,
+ * Entry No., expense date, document no., description, category, source, user, created by, debit,
  * credit and dates, is worked out in the database. This file only asks for rows and shows them.
  */
 export interface PlutoLedgerRow {
   org_id: string;
   entry_no: number;
-  posting_date: string;
+  expense_date: string;
   type: "approved" | "revision" | "payment" | "adjustment" | "vendor";
   type_label: string;
   document_no: string;
@@ -40,7 +40,7 @@ export interface PlutoLedgerRow {
 }
 
 export type PlutoSortKey =
-  | "posting_date"
+  | "expense_date"
   | "document_no"
   | "type_label"
   | "description"
@@ -92,8 +92,8 @@ function applyFilters(q: Query, f: PlutoLedgerFilters): Query {
   if (f.type) r = r.eq("type", f.type);
   if (f.reversed === "no") r = r.eq("reversed", false);
   if (f.reversed === "yes") r = r.eq("reversed", true);
-  if (f.from) r = r.gte("posting_date", f.from);
-  if (f.to) r = r.lte("posting_date", f.to);
+  if (f.from) r = r.gte("expense_date", f.from);
+  if (f.to) r = r.lte("expense_date", f.to);
   if (f.employee) r = r.eq("employee_id", f.employee);
   // characters that mean something inside a PostgREST filter are dropped from what the person types
   const term = f.find.replace(/[,()%*\\"']/g, " ").trim();
@@ -151,7 +151,7 @@ export function usePlutoLedgerDocument(
 }
 
 const CSV_HEAD = [
-  "Posting Date",
+  "Expense Date",
   "Document No.",
   "Type",
   "Description",
@@ -185,7 +185,7 @@ export async function plutoLedgerCsv(
   return toCsv([
     CSV_HEAD,
     ...all.map((r) => [
-      r.posting_date,
+      r.expense_date,
       r.document_no,
       r.type_label,
       r.description,
