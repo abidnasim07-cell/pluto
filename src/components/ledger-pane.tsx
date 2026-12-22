@@ -122,11 +122,11 @@ export function LedgerPane({
         </label>
 
         <div className="space-y-0.5">
-          <span className="text-xs text-muted-foreground">Posting date</span>
+          <span className="text-xs text-muted-foreground">Expense date</span>
           <div className="flex items-center gap-1">
             <Input
               type="date"
-              aria-label="Posting date from"
+              aria-label="Expense date from"
               className={cn(inputCls, "min-w-0 flex-1")}
               value={filters.from}
               onChange={(e) => onChange({ ...filters, from: e.target.value })}
@@ -134,7 +134,7 @@ export function LedgerPane({
             <span className="text-muted-foreground">–</span>
             <Input
               type="date"
-              aria-label="Posting date to"
+              aria-label="Expense date to"
               className={cn(inputCls, "min-w-0 flex-1")}
               value={filters.to}
               onChange={(e) => onChange({ ...filters, to: e.target.value })}

@@ -24,7 +24,7 @@ export interface LedgerApproval {
   claimed?: number;
   /** True when the system approved the claim because it was within the organisation limit. */
   auto_approved?: boolean;
-  /** Expense date of the claim (latest of its items): this is the posting date. */
+  /** Expense date of the claim (latest of its items): this is the expense date. */
   expense_date?: string | null;
   /** When the claim was submitted. */
   submitted_at?: string | null;
@@ -89,7 +89,7 @@ export interface LedgerVendorPayment {
 /**
  * A revision of an approved claim: the approved amount of some lines changed afterwards. It posts
  * one extra line under the claim's same document number (debit when raised, credit when lowered),
- * with the claim's posting and submission dates; its approval date is when it was revised.
+ * with the claim's expense and submission dates; its approval date is when it was revised.
  */
 export interface LedgerRevision {
   id: string;
@@ -115,7 +115,7 @@ export type LedgerSource = "approval" | "revision" | "payment" | "adjustment" | 
 
 /**
  * A reversal of a ledger entry: posts the exact opposite of every line of that entry (both lines of
- * an adjustment) with the same posting date and document number. Created by, submission date and
+ * an adjustment) with the same expense date and document number. Created by, submission date and
  * approval date are the admin and the time of the reversal.
  */
 export interface LedgerReversal {
@@ -139,7 +139,7 @@ export const LEDGER_TYPE_LABEL: Record<LedgerType, string> = {
 
 export interface LedgerEntry {
   entryNo: number;
-  /** Posting date: the expense date for a claim, the day the money was sent for a payment. */
+  /** Expense date: the expense date for a claim, the day the money was sent for a payment. */
   date: string;
   type: LedgerType;
   /** PRC-0001 for a claim approved with a PRC (older ones show their RC), PAY-0001 for a payment. */
@@ -360,7 +360,7 @@ export function buildLedger(
       },
     })),
   ];
-  // Each reversal mirrors every line of its entry: same posting date, document number and type,
+  // Each reversal mirrors every line of its entry: same expense date, document number and type,
   // debit and credit swapped, created and dated by the reversal.
   const bySource = new Map<string, Row[]>();
   for (const r of rows) {
@@ -466,7 +466,7 @@ function csvCell(v: string | number): string {
 
 /** The columns of the CSV export. The ids for the ledger screen's columns match the screen. */
 const CSV_COLUMNS = {
-  date: { head: "Posting Date", value: (e: LedgerEntry) => e.date.slice(0, 10) },
+  date: { head: "Expense Date", value: (e: LedgerEntry) => e.date.slice(0, 10) },
   documentNo: { head: "Document No.", value: (e: LedgerEntry) => e.documentNo },
   type: { head: "Type", value: (e: LedgerEntry) => LEDGER_TYPE_LABEL[e.type] },
   description: { head: "Description", value: (e: LedgerEntry) => e.description },

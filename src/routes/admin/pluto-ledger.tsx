@@ -47,7 +47,7 @@ export const Route = createFileRoute("/admin/pluto-ledger")({
 });
 
 const COLUMNS: Array<{ key: PlutoSortKey; label: string; right?: boolean }> = [
-  { key: "posting_date", label: "Posting date" },
+  { key: "expense_date", label: "Expense date" },
   { key: "document_no", label: "Document no." },
   { key: "type_label", label: "Type" },
   { key: "description", label: "Description" },
@@ -80,7 +80,7 @@ function PlutoLedgerPage() {
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState<PlutoLedgerFilters>(DEFAULT_PLUTO_FILTERS);
   const [sort, setSort] = useState<{ key: PlutoSortKey; dir: "asc" | "desc" }>({
-    key: "posting_date",
+    key: "expense_date",
     dir: "desc",
   });
   const [limit, setLimit] = useState(PLUTO_PAGE);
@@ -269,7 +269,7 @@ function PlutoLedgerPage() {
             <TableBody>
               {rows.map((r) => (
                 <TableRow key={r.entry_no} className="cursor-default">
-                  <TableCell>{formatDate(r.posting_date)}</TableCell>
+                  <TableCell>{formatDate(r.expense_date)}</TableCell>
                   <TableCell>
                     <button
                       type="button"

@@ -1,7 +1,7 @@
 -- Pluto Ledger: the whole ledger, worked out in the database.
 --
 -- One read-only view, `public.pluto_ledger`. Every ledger line (the fixed Entry No. and Reversed flag
--- come from `ledger_lines`) is joined to the row it comes from, so the posting date, document no.,
+-- come from `ledger_lines`) is joined to the row it comes from, so the expense date, document no.,
 -- description, category, source, user, created by, debit, credit and the dates are all produced here,
 -- not in the browser. The view stores nothing and changes no table; it reads live, so it can never
 -- disagree with the claims, payments and reversals it is built from.
@@ -57,7 +57,7 @@ with person as (
   -- Approval of a claim: debits what was approved (before the first revision, if there is one).
   select l.org_id, l.entry_no, l.source_type, l.source_id, l.side, l.is_reversal, l.reversed,
          l.created_at as line_created_at,
-         coalesce(ci.expense_date, (e.created_at at time zone 'Asia/Kolkata')::date) as posting_date,
+         coalesce(ci.expense_date, (e.created_at at time zone 'Asia/Kolkata')::date) as expense_date,
          'approved'::text as type, 'Approved'::text as type_label, ci.document_no, ci.claim_id,
          case when round(ci.total_amount * 100) > round(amt.amount * 100)
               then ci.title || ' (part approved, claimed ' || public.pluto_money(ci.total_amount) || ')'
@@ -139,11 +139,11 @@ with person as (
     left join person actor on actor.id = v.created_by
    where l.source_type = 'vendor'
 )
--- A reversal line mirrors its original: same posting date, document no. and type, debit and credit
+-- A reversal line mirrors its original: same expense date, document no. and type, debit and credit
 -- swapped, created and dated by the reversal.
 select b.org_id,
        b.entry_no,
-       b.posting_date,
+       b.expense_date,
        b.type,
        b.type_label,
        b.document_no,

@@ -4,13 +4,13 @@
 //   Header   Authorization: Bearer plx_...   (a token made with create_ledger_export_token)
 //   Query    format=csv (default) | json
 //            reversed=all (default) | no (hide reversed entries and their reversal lines) | yes
-//            from=YYYY-MM-DD, to=YYYY-MM-DD   (posting date)
+//            from=YYYY-MM-DD, to=YYYY-MM-DD   (expense date)
 // The token opens the ledger of one organisation only, and nothing else. Deployed without the
 // sign-in check of the platform (the token is the key); only a hash of it is stored.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const COLUMNS: Array<[string, string]> = [
-  ["posting_date", "Posting Date"],
+  ["expense_date", "Expense Date"],
   ["document_no", "Document No."],
   ["type_label", "Type"],
   ["description", "Description"],
@@ -82,8 +82,8 @@ Deno.serve(async (req) => {
     let q = db.from("pluto_ledger").select("*").eq("org_id", key.org_id);
     if (reversed === "no") q = q.eq("reversed", false);
     if (reversed === "yes") q = q.eq("reversed", true);
-    if (from) q = q.gte("posting_date", from);
-    if (to) q = q.lte("posting_date", to);
+    if (from) q = q.gte("expense_date", from);
+    if (to) q = q.lte("expense_date", to);
     const { data, error } = await q
       .order("entry_no", { ascending: true })
       .range(start, start + 999);

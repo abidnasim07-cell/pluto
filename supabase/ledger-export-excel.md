@@ -14,7 +14,7 @@ let
     [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
   Headers = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
   Typed = Table.TransformColumnTypes(Headers, {
-    {"Posting Date", type date}, {"Amount", type number},
+    {"Expense Date", type date}, {"Amount", type number},
     {"Submission Date", type datetimezone}, {"Approval Date", type datetimezone},
     {"Entry No.", Int64.Type}})
 in
@@ -24,4 +24,4 @@ in
    choose Anonymous for this address. Refresh works in Excel desktop (also for a file kept on SharePoint).
 
 Options on the address: `?reversed=no` hides reversed entries and their reversal lines, `?from=2026-12-01&to=2026-12-31`
-limits the posting date, `?format=json` gives JSON.
+limits the expense date, `?format=json` gives JSON.

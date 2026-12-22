@@ -31,7 +31,7 @@ export interface LedgerFilters {
   reversed: ReversedFilter;
   /** Free text over every text column ("Find entries"). */
   find: string;
-  /** Posting date range, YYYY-MM-DD. Blank means open. */
+  /** Expense date range, YYYY-MM-DD. Blank means open. */
   from: string;
   to: string;
   /** Amount range on the size of the amount (sign ignored). Blank means open. */

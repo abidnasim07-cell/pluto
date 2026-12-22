@@ -219,7 +219,7 @@ describe("vendor payment", () => {
       reference: "UTR9",
       description: "Paid to Sharma Stationers: Printer paper",
     });
-    // entry numbers follow posting order, vendor payment posted last
+    // entry numbers follow expense-date order, vendor payment posted last
     expect(l.map((e) => e.entryNo)).toEqual([1, 2, 3]);
     expect(l[2]?.type).toBe("vendor");
   });
@@ -348,7 +348,7 @@ describe("reversal", () => {
     ...over,
   });
 
-  it("posts the exact opposite with the same posting date and document number", () => {
+  it("posts the exact opposite with the same expense date and document number", () => {
     const l = buildLedger([appr({})], [pay({})], [], undefined, [], [], [rv({})]);
     const orig = l.find((e) => e.type === "payment" && !e.reversal)!;
     const rev = l.find((e) => e.reversal)!;
@@ -441,7 +441,7 @@ describe("export of chosen columns", () => {
   const l = buildLedger([appr({ sources: ["Shop A"] })], [pay({})]);
   it("writes only the given columns, in the given order", () => {
     const csv = ledgerToCsv(l, ["amount", "documentNo", "date"]).split("\n");
-    expect(csv[0]).toBe("Amount,Document No.,Posting Date");
+    expect(csv[0]).toBe("Amount,Document No.,Expense Date");
     expect(csv).toHaveLength(3);
     expect(csv.every((row) => row.split(",").length === 3)).toBe(true);
   });
@@ -454,7 +454,7 @@ describe("export of chosen columns", () => {
   });
   it("still writes every column when none are chosen", () => {
     expect(ledgerToCsv(l).split("\n")[0]).toMatch(
-      /^Posting Date,.*,Posted By,.*Entry No\.,Reversed$/,
+      /^Expense Date,.*,Posted By,.*Entry No\.,Reversed$/,
     );
   });
 });

@@ -22,7 +22,7 @@ export interface ReverseTarget {
   /** Row id the reversal points at (claim event, revision, payment, adjustment, vendor payment). */
   id: string;
   documentNo: string;
-  /** Posting date the reversal keeps. */
+  /** Expense date the reversal keeps. */
   date: string;
   /** Size of the entry (positive). */
   amount: number;
@@ -108,7 +108,7 @@ export function ReverseDialog({
             <ul className="list-disc space-y-1 pl-5">
               <li>
                 Posts the exact opposite entry of {formatINR(target.amount)} under{" "}
-                <span className="font-mono">{target.documentNo}</span>, on the same posting date (
+                <span className="font-mono">{target.documentNo}</span>, on the same expense date (
                 {formatDate(target.date)}).
               </li>
               {target.effects.map((e) => (
