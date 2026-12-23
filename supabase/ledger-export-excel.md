@@ -15,6 +15,7 @@ let
   Headers = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
   Typed = Table.TransformColumnTypes(Headers, {
     {"Expense Date", type date}, {"Amount", type number},
+    {"Claimed Amount", type number}, {"Claim Approved Amount", type number},
     {"Submission Date", type datetimezone}, {"Approval Date", type datetimezone},
     {"Entry No.", Int64.Type}})
 in
@@ -52,6 +53,7 @@ let
   Headers = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
   Typed = Table.TransformColumnTypes(Headers, {
     {"Expense Date", type date}, {"Amount", type number},
+    {"Claimed Amount", type number}, {"Claim Approved Amount", type number},
     {"Submission Date", type datetimezone}, {"Approval Date", type datetimezone},
     {"Entry No.", Int64.Type}})
 in
@@ -60,3 +62,12 @@ in
 
 Change a cell, then Data, Refresh All. For automatic refresh: Data, Queries and Connections, right click the query,
 Properties, "Refresh every N minutes" and "Refresh data when opening the file".
+
+## Bills and claim link
+
+Each row of a claim also has `Claim` (title), `Bill` (Yes = every line has a bill, Partly, No; blank for payments),
+`Bills` (e.g. 2/3: lines with a bill / all lines), `Claimed Amount`, `Claim Approved Amount`, `Cut Reason` and
+`Claim Link`. The link opens the claim in Pluto, where the bills are; it needs the Pluto sign-in, so it is safe to
+share. Excel does not make a loaded column clickable by itself: next to the table type
+`=HYPERLINK([@[Claim Link]], "Open")` in a new column (a table fills it for every row) and it stays after refresh.
+Filter `Bill` = No to see approved claims without a bill.

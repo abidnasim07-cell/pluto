@@ -63,6 +63,10 @@ const COLUMNS: Array<{ key: PlutoSortKey; label: string; right?: boolean }> = [
   { key: "approved_at", label: "Approval date" },
   { key: "entry_no", label: "Entry", right: true },
   { key: "reversed", label: "Reversed" },
+  { key: "bill_status", label: "Bill" },
+  { key: "claimed_amount", label: "Claimed", right: true },
+  { key: "claim_approved_amount", label: "Claim approved", right: true },
+  { key: "cut_reason", label: "Cut reason" },
 ];
 
 const TYPES: Array<{ value: PlutoLedgerFilters["type"]; label: string }> = [
@@ -384,6 +388,38 @@ function PlutoLedgerPage() {
                   <TableCell className={r.reversed ? "font-medium text-destructive" : undefined}>
                     {r.reversed ? "Yes" : "No"}
                   </TableCell>
+                  <TableCell
+                    className={cn(
+                      r.bill_status === "No" && "font-medium text-destructive",
+                      r.bill_status === "Partly" && "text-amber-600",
+                    )}
+                    title={
+                      r.items_count == null
+                        ? undefined
+                        : `${r.bills_count ?? 0} of ${r.items_count} lines have a bill`
+                    }
+                  >
+                    {r.claim_id && r.bill_status ? (
+                      <Link
+                        to="/admin/claims/$id"
+                        params={{ id: r.claim_id }}
+                        className="underline-offset-2 hover:underline"
+                      >
+                        {r.bill_status}
+                      </Link>
+                    ) : (
+                      ""
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {r.claimed_amount == null ? "" : formatINR(r.claimed_amount)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {r.claim_approved_amount == null ? "" : formatINR(r.claim_approved_amount)}
+                  </TableCell>
+                  <TableCell className="max-w-[16rem] truncate" title={r.cut_reason}>
+                    {r.cut_reason}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -411,7 +447,7 @@ function PlutoLedgerPage() {
                 <td className="h-8 whitespace-nowrap px-3 text-right tabular-nums">
                   {net === undefined ? "…" : formatINR(net)}
                 </td>
-                <td colSpan={4} />
+                <td colSpan={8} />
               </tr>
             </tfoot>
           </Table>

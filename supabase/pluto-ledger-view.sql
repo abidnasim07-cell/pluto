@@ -50,6 +50,11 @@ with person as (
     from public.claims c
     left join cats on cats.claim_id = c.id
     left join srcs on srcs.claim_id = c.id
+), claim_lines as (
+  -- Per claim: how many lines, how many carry a bill, and why any amount was cut.
+  select i.claim_id, count(*) as items_count, count(i.receipt_path) as bills_count,
+         string_agg(distinct nullif(btrim(i.cut_reason), ''), '; ') as cut_reason
+    from public.claim_items i group by i.claim_id
 ), first_revision as (
   select distinct on (claim_id) claim_id, old_total
     from public.claim_revisions order by claim_id, created_at, id
@@ -178,11 +183,25 @@ select b.org_id,
             then extract(year from b.expense_date)::int || '-' || right((extract(year from b.expense_date)::int + 1)::text, 2)
             else (extract(year from b.expense_date)::int - 1) || '-' || right(extract(year from b.expense_date)::int::text, 2)
        end as fy,
-       to_char(b.expense_date, 'YYYY-MM') as month
+       to_char(b.expense_date, 'YYYY-MM') as month,
+       -- Claim details (blank for payments, adjustments and vendor payments). Bill: Yes when every line of
+       -- the claim has a bill attached, Partly when some do, No when none do.
+       coalesce(cx.title, '') as claim_title,
+       cl.items_count,
+       cl.bills_count,
+       case when b.claim_id is null then ''
+            when coalesce(cl.bills_count, 0) = 0 then 'No'
+            when cl.bills_count >= cl.items_count then 'Yes'
+            else 'Partly' end as bill_status,
+       cx.total_amount as claimed_amount,
+       cx.approved_amount as claim_approved_amount,
+       coalesce(cl.cut_reason, '') as cut_reason
   from base b
   left join public.ledger_reversals v
     on b.is_reversal and v.org_id = b.org_id and v.source_type = b.source_type and v.source_id = b.source_id
-  left join person rev_actor on rev_actor.id = v.created_by;
+  left join person rev_actor on rev_actor.id = v.created_by
+  left join claim_info cx on cx.claim_id = b.claim_id
+  left join claim_lines cl on cl.claim_id = b.claim_id;
 
 comment on view public.pluto_ledger is
   'Pluto Ledger: every ledger line with all its columns, worked out from the source tables. Read only.';

@@ -41,6 +41,14 @@ export interface PlutoLedgerRow {
   fy: string;
   /** Month of the expense date, YYYY-MM. */
   month: string;
+  claim_title: string;
+  items_count: number | null;
+  bills_count: number | null;
+  /** Yes: every line of the claim has a bill, Partly: some do, No: none do, blank: not a claim. */
+  bill_status: "" | "Yes" | "Partly" | "No";
+  claimed_amount: number | null;
+  claim_approved_amount: number | null;
+  cut_reason: string;
 }
 
 export type PlutoSortKey =
@@ -58,7 +66,11 @@ export type PlutoSortKey =
   | "submitted_at"
   | "approved_at"
   | "entry_no"
-  | "reversed";
+  | "reversed"
+  | "bill_status"
+  | "claimed_amount"
+  | "claim_approved_amount"
+  | "cut_reason";
 
 export interface PlutoLedgerFilters {
   type: "" | PlutoLedgerRow["type"];
@@ -213,6 +225,12 @@ const CSV_HEAD = [
   "Approval Date",
   "Entry No.",
   "Reversed",
+  "Claim",
+  "Bill",
+  "Bills",
+  "Claimed Amount",
+  "Claim Approved Amount",
+  "Cut Reason",
 ];
 
 /** All rows that match the filters and sort (not just the loaded page), as CSV text for Excel. */
@@ -249,6 +267,12 @@ export async function plutoLedgerCsv(
       r.approved_at,
       r.entry_no,
       r.reversed ? "Yes" : "No",
+      r.claim_title,
+      r.bill_status,
+      r.items_count == null ? "" : `${r.bills_count ?? 0}/${r.items_count}`,
+      r.claimed_amount,
+      r.claim_approved_amount,
+      r.cut_reason,
     ]),
   ]);
 }

@@ -29,7 +29,16 @@ const COLUMNS: Array<[string, string]> = [
   ["approved_at", "Approval Date"],
   ["entry_no", "Entry No."],
   ["reversed", "Reversed"],
+  ["claim_title", "Claim"],
+  ["bill_status", "Bill"],
+  ["bills", "Bills"],
+  ["claimed_amount", "Claimed Amount"],
+  ["claim_approved_amount", "Claim Approved Amount"],
+  ["cut_reason", "Cut Reason"],
+  ["claim_link", "Claim Link"],
 ];
+// Where a claim (and its bills) opens. The bills sit behind the Pluto sign-in, so the link is safe to share.
+const APP_URL = "https://cloudpluto.vercel.app";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
@@ -45,6 +54,8 @@ async function sha256Hex(text: string): Promise<string> {
 const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 // Amounts and the entry number are written as plain numbers so Excel reads them as numbers.
 const NUMERIC = new Set(["amount", "entry_no"]);
+// Amounts that are blank (not a claim) stay blank instead of becoming 0.
+const NUMERIC_OR_BLANK = new Set(["claimed_amount", "claim_approved_amount"]);
 
 Deno.serve(async (req) => {
   if (req.method !== "GET") return fail(405, "Method not allowed");
@@ -105,6 +116,12 @@ Deno.serve(async (req) => {
     if (!data || data.length < 1000) break;
   }
 
+  // Derived columns: bills as "with bill/lines", and the link that opens the claim in Pluto.
+  for (const r of rows) {
+    r.bills = r.items_count == null ? "" : `${r.bills_count ?? 0}/${r.items_count}`;
+    r.claim_link = r.claim_id ? `${APP_URL}/admin/claims/${r.claim_id}` : "";
+  }
+
   if (format === "json") return reply(JSON.stringify(rows), 200);
   const lines = [
     COLUMNS.map(([, head]) => cell(head)).join(","),
@@ -114,7 +131,11 @@ Deno.serve(async (req) => {
           ? cell(r[k] ? "Yes" : "No")
           : NUMERIC.has(k)
             ? String(Number(r[k] ?? 0))
-            : cell(r[k]),
+            : NUMERIC_OR_BLANK.has(k)
+              ? r[k] == null
+                ? ""
+                : String(Number(r[k]))
+              : cell(r[k]),
       ).join(","),
     ),
   ];
