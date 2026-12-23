@@ -32,11 +32,12 @@ import {
   plutoLedgerCsv,
   usePlutoLedger,
   usePlutoLedgerDocument,
+  usePlutoLedgerTotals,
   type PlutoLedgerFilters,
   type PlutoLedgerRow,
   type PlutoSortKey,
 } from "@/lib/pluto-ledger";
-import { useOrgUsers } from "@/lib/queries";
+import { useCategories, useOrgUsers } from "@/lib/queries";
 import { formatDate, formatDateTime, formatINR, personName } from "@/lib/reimbursement";
 import { orgDay } from "@/lib/dates";
 import { cn } from "@/lib/utils";
@@ -48,6 +49,7 @@ export const Route = createFileRoute("/admin/pluto-ledger")({
 
 const COLUMNS: Array<{ key: PlutoSortKey; label: string; right?: boolean }> = [
   { key: "expense_date", label: "Expense date" },
+  { key: "fy", label: "FY" },
   { key: "document_no", label: "Document no." },
   { key: "type_label", label: "Type" },
   { key: "description", label: "Description" },
@@ -72,6 +74,37 @@ const TYPES: Array<{ value: PlutoLedgerFilters["type"]; label: string }> = [
   { value: "vendor", label: "Vendor payment" },
 ];
 
+/** Financial years (April to March) from the current one back four years, e.g. "2026-27". */
+function fyOptions(): string[] {
+  const today = orgDay();
+  const y = Number(today.slice(0, 4));
+  const start = Number(today.slice(5, 7)) >= 4 ? y : y - 1;
+  return Array.from({ length: 5 }, (_, i) => {
+    const a = start - i;
+    return `${a}-${String(a + 1).slice(2)}`;
+  });
+}
+
+/** Quick date ranges, worked out on the organisation's (India) calendar. */
+function presetRange(kind: "month" | "last-month" | "fy" | "last-fy"): {
+  from: string;
+  to: string;
+} {
+  const today = orgDay();
+  const y = Number(today.slice(0, 4));
+  const m = Number(today.slice(5, 7));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const lastDay = (yy: number, mm: number) => new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+  if (kind === "month") return { from: `${y}-${pad(m)}-01`, to: `${y}-${pad(m)}-${lastDay(y, m)}` };
+  if (kind === "last-month") {
+    const yy = m === 1 ? y - 1 : y;
+    const mm = m === 1 ? 12 : m - 1;
+    return { from: `${yy}-${pad(mm)}-01`, to: `${yy}-${pad(mm)}-${lastDay(yy, mm)}` };
+  }
+  const start = (m >= 4 ? y : y - 1) - (kind === "last-fy" ? 1 : 0);
+  return { from: `${start}-04-01`, to: `${start + 1}-03-31` };
+}
+
 const selectCls =
   "h-7 rounded-sm border bg-background px-2 text-[13px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
@@ -89,6 +122,8 @@ function PlutoLedgerPage() {
   const allowed = isAdmin && can("ledger_reports");
   const ledger = usePlutoLedger(allowed, filters, sort, limit);
   const users = useOrgUsers(allowed);
+  const categories = useCategories(true, true);
+  const totals = usePlutoLedgerTotals(allowed, filters);
 
   const rows = ledger.data?.rows ?? [];
   const total = ledger.data?.total ?? 0;
@@ -117,8 +152,9 @@ function PlutoLedgerPage() {
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
   if (!can("ledger_reports")) return <NoAccess right="ledger_reports" featureOn={featureOn} />;
 
-  // whole paise, so the total has no floating point dust
-  const shownNet = rows.reduce((s, r) => s + Math.round(Number(r.amount) * 100), 0) / 100;
+  // net of every matching entry (worked out over all of them, not just the rows on screen)
+  const net = totals.data?.net;
+  const byType = totals.data?.byType ?? {};
 
   return (
     <div data-fit-viewport className="flex min-h-0 flex-1 flex-col print:block">
@@ -194,6 +230,32 @@ function PlutoLedgerPage() {
               </option>
             ))}
         </select>
+        <select
+          aria-label="Category"
+          className={selectCls}
+          value={filters.category}
+          onChange={(e) => change({ category: e.target.value })}
+        >
+          <option value="">All categories</option>
+          {(categories.data ?? []).map((c) => (
+            <option key={c.id} value={c.name}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Financial year"
+          className={selectCls}
+          value={filters.fy}
+          onChange={(e) => change({ fy: e.target.value, from: "", to: "" })}
+        >
+          <option value="">All years</option>
+          {fyOptions().map((fy) => (
+            <option key={fy} value={fy}>
+              FY {fy}
+            </option>
+          ))}
+        </select>
         <label className="flex items-center gap-1 text-[13px] text-muted-foreground">
           From
           <Input
@@ -212,6 +274,25 @@ function PlutoLedgerPage() {
             onChange={(e) => change({ to: e.target.value })}
           />
         </label>
+        <div className="flex items-center gap-1 text-[13px]">
+          {(
+            [
+              ["month", "This month"],
+              ["last-month", "Last month"],
+              ["fy", "This FY"],
+              ["last-fy", "Last FY"],
+            ] as const
+          ).map(([kind, label]) => (
+            <button
+              key={kind}
+              type="button"
+              className="rounded-sm border bg-background px-1.5 py-0.5 text-xs hover:bg-accent"
+              onClick={() => change({ ...presetRange(kind), fy: "" })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <Input
           aria-label="Find entries"
           className="ml-auto h-7 w-56 text-[13px]"
@@ -270,6 +351,7 @@ function PlutoLedgerPage() {
               {rows.map((r) => (
                 <TableRow key={r.entry_no} className="cursor-default">
                   <TableCell>{formatDate(r.expense_date)}</TableCell>
+                  <TableCell>{r.fy}</TableCell>
                   <TableCell>
                     <button
                       type="button"
@@ -307,7 +389,7 @@ function PlutoLedgerPage() {
             </TableBody>
             <tfoot className="sticky bottom-0 z-10 bg-muted text-[13px] font-semibold shadow-[inset_0_1px_0_var(--color-border)]">
               <tr>
-                <td className="h-8 whitespace-nowrap px-3" colSpan={9}>
+                <td className="h-8 whitespace-nowrap px-3" colSpan={10}>
                   Showing {rows.length} of {total} {total === 1 ? "entry" : "entries"}
                   {rows.length < total && (
                     <button
@@ -318,9 +400,16 @@ function PlutoLedgerPage() {
                       Show more
                     </button>
                   )}
+                  {net !== undefined && (
+                    <span className="ml-4 font-normal text-muted-foreground">
+                      {TYPES.filter((t) => t.value && byType[t.value] !== undefined)
+                        .map((t) => `${t.label} ${formatINR(byType[t.value as string])}`)
+                        .join(" · ")}
+                    </span>
+                  )}
                 </td>
                 <td className="h-8 whitespace-nowrap px-3 text-right tabular-nums">
-                  {formatINR(shownNet)}
+                  {net === undefined ? "…" : formatINR(net)}
                 </td>
                 <td colSpan={4} />
               </tr>

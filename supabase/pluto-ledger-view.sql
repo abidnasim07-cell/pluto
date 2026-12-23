@@ -172,7 +172,13 @@ select b.org_id,
        case when b.is_reversal then v.created_at else b.line_created_at end as posted_at,
        -- One signed amount: + for a debit (approved claims, vendor payments), - for a credit (payments,
        -- and every reversal of a debit). Debit and credit stay above for those who want both.
-       case when b.is_reversal then b.credit - b.debit else b.debit - b.credit end as amount
+       case when b.is_reversal then b.credit - b.debit else b.debit - b.credit end as amount,
+       -- Financial year (April to March, e.g. 2026-27) and month (YYYY-MM) of the expense date.
+       case when extract(month from b.expense_date) >= 4
+            then extract(year from b.expense_date)::int || '-' || right((extract(year from b.expense_date)::int + 1)::text, 2)
+            else (extract(year from b.expense_date)::int - 1) || '-' || right(extract(year from b.expense_date)::int::text, 2)
+       end as fy,
+       to_char(b.expense_date, 'YYYY-MM') as month
   from base b
   left join public.ledger_reversals v
     on b.is_reversal and v.org_id = b.org_id and v.source_type = b.source_type and v.source_id = b.source_id
