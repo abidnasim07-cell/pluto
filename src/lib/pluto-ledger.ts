@@ -88,7 +88,7 @@ export interface PlutoLedgerFilters {
 
 export const DEFAULT_PLUTO_FILTERS: PlutoLedgerFilters = {
   type: "",
-  reversed: "no",
+  reversed: "",
   from: "",
   to: "",
   employee: "",
@@ -97,7 +97,6 @@ export const DEFAULT_PLUTO_FILTERS: PlutoLedgerFilters = {
   find: "",
 };
 
-export const PLUTO_PAGE = 200;
 const FIND_COLUMNS = [
   "document_no",
   "description",
@@ -132,26 +131,35 @@ function applySort(q: Query, sort: { key: PlutoSortKey; dir: "asc" | "desc" }): 
   return sort.key === "entry_no" ? r : r.order("entry_no", { ascending: asc });
 }
 
-/** The rows that match, newest first by default; `total` counts all matches, not just those loaded. */
+/** Every row that matches, in the order asked for. The API gives at most 1000 at a time. */
+async function fetchAll(
+  filters: PlutoLedgerFilters,
+  sort: { key: PlutoSortKey; dir: "asc" | "desc" },
+): Promise<PlutoLedgerRow[]> {
+  const all: PlutoLedgerRow[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await applySort(
+      applyFilters(db.from("pluto_ledger").select("*"), filters),
+      sort,
+    ).range(from, from + 999);
+    if (error) throw error;
+    all.push(...((data ?? []) as PlutoLedgerRow[]));
+    if (!data || data.length < 1000) break;
+  }
+  return all;
+}
+
+/** All entries that match the filters, newest first by default. */
 export function usePlutoLedger(
   enabled: boolean,
   filters: PlutoLedgerFilters,
   sort: { key: PlutoSortKey; dir: "asc" | "desc" },
-  limit: number,
 ) {
   return useQuery({
-    queryKey: ["admin", "pluto-ledger", filters, sort, limit],
+    queryKey: ["admin", "pluto-ledger", filters, sort],
     enabled,
     placeholderData: keepPreviousData,
-    queryFn: async () => {
-      const q = applySort(
-        applyFilters(db.from("pluto_ledger").select("*", { count: "exact" }), filters),
-        sort,
-      ).range(0, limit - 1);
-      const { data, error, count } = await q;
-      if (error) throw error;
-      return { rows: (data ?? []) as PlutoLedgerRow[], total: count ?? 0 };
-    },
+    queryFn: () => fetchAll(filters, sort),
   });
 }
 
@@ -233,21 +241,12 @@ const CSV_HEAD = [
   "Cut Reason",
 ];
 
-/** All rows that match the filters and sort (not just the loaded page), as CSV text for Excel. */
+/** All rows that match the filters and sort, as CSV text for Excel. */
 export async function plutoLedgerCsv(
   filters: PlutoLedgerFilters,
   sort: { key: PlutoSortKey; dir: "asc" | "desc" },
 ): Promise<string> {
-  const all: PlutoLedgerRow[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await applySort(
-      applyFilters(db.from("pluto_ledger").select("*"), filters),
-      sort,
-    ).range(from, from + 999);
-    if (error) throw error;
-    all.push(...((data ?? []) as PlutoLedgerRow[]));
-    if (!data || data.length < 1000) break;
-  }
+  const all = await fetchAll(filters, sort);
   return toCsv([
     CSV_HEAD,
     ...all.map((r) => [
