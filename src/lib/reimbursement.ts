@@ -521,3 +521,19 @@ export function isLoginId(input: string): boolean {
   const at = v.indexOf("@");
   return at > 0 && at < v.length - 1 && !v.slice(at + 1).includes(".");
 }
+
+export type LoginKind = "user" | "admin";
+
+/**
+ * Which side a login belongs to, or null if it is neither form. Users only ever have a login ID
+ * (name@orgcode) and admins only ever an email; manage-employee and manage-admin enforce it. So
+ * this needs no lookup, and cannot tell a stranger which accounts exist.
+ */
+export function loginKind(input: string): LoginKind | null {
+  const v = input.trim();
+  if (/\s/.test(v)) return null;
+  // The stored address behind a login ID is still a user's.
+  if (/^[^@]+@[^@]+\.pluto-login\.app$/i.test(v)) return "user";
+  if (isLoginId(v)) return "user";
+  return /^[^@]+@[^@]+\.[^@.]+$/.test(v) ? "admin" : null;
+}

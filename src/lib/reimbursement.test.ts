@@ -17,6 +17,7 @@ import {
   homePathFor,
   needsReceipt,
   isLoginId,
+  loginKind,
   normalizeOrgCode,
   parseAmount,
   safeFileName,
@@ -341,5 +342,18 @@ describe("netApproved", () => {
     ).toBe(0);
     expect(netApproved({ status: "submitted", total_amount: 400 })).toBeNull();
     expect(netApproved({ status: "rejected", total_amount: 400 })).toBeNull();
+  });
+});
+
+describe("loginKind", () => {
+  it("tells users from admins by the form of the login", () => {
+    expect(loginKind(" abid@dpsv ")).toBe("user");
+    expect(loginKind("abid@dpsv.pluto-login.app")).toBe("user");
+    expect(loginKind("boss@example.com")).toBe("admin");
+  });
+
+  it("rejects an incomplete login", () => {
+    for (const v of ["", "abid", "abid@", "@dpsv", "a b@dpsv", "boss@example."])
+      expect(loginKind(v)).toBeNull();
   });
 });
