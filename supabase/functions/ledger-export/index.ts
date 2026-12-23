@@ -37,9 +37,6 @@ const COLUMNS: Array<[string, string]> = [
   ["cut_reason", "Cut Reason"],
   ["claim_link", "Claim Link"],
 ];
-// Where a claim (and its bills) opens. The bills sit behind the Pluto sign-in, so the link is safe to share.
-const APP_URL = "https://cloudpluto.vercel.app";
-
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 const reply = (body: string, status: number, type = "application/json") =>
@@ -114,12 +111,6 @@ Deno.serve(async (req) => {
     if (error) return fail(500, "Could not read the ledger");
     rows.push(...(data ?? []));
     if (!data || data.length < 1000) break;
-  }
-
-  // Derived columns: bills as "with bill/lines", and the link that opens the claim in Pluto.
-  for (const r of rows) {
-    r.bills = r.items_count == null ? "" : `${r.bills_count ?? 0}/${r.items_count}`;
-    r.claim_link = r.claim_id ? `${APP_URL}/admin/claims/${r.claim_id}` : "";
   }
 
   if (format === "json") return reply(JSON.stringify(rows), 200);
