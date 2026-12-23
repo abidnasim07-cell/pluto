@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pluto</string>
+    <string name="shortcut_snap">Snap receipt</string>
+    <string name="shortcut_add">New expense</string>
+</resources>
