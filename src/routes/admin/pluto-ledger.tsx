@@ -28,7 +28,6 @@ import { useAuth } from "@/lib/auth";
 import { downloadText, printPage } from "@/lib/export";
 import {
   DEFAULT_PLUTO_FILTERS,
-  PLUTO_PAGE,
   plutoLedgerCsv,
   usePlutoLedger,
   usePlutoLedgerDocument,
@@ -120,26 +119,23 @@ function PlutoLedgerPage() {
     key: "expense_date",
     dir: "desc",
   });
-  const [limit, setLimit] = useState(PLUTO_PAGE);
   const [openDoc, setOpenDoc] = useState<PlutoLedgerRow | null>(null);
   const [exporting, setExporting] = useState(false);
   const allowed = isAdmin && can("ledger_reports");
-  const ledger = usePlutoLedger(allowed, filters, sort, limit);
+  const ledger = usePlutoLedger(allowed, filters, sort);
   const users = useOrgUsers(allowed);
   const categories = useCategories(true, true);
   const totals = usePlutoLedgerTotals(allowed, filters);
 
-  const rows = ledger.data?.rows ?? [];
-  const total = ledger.data?.total ?? 0;
+  const rows = ledger.data ?? [];
+  const total = rows.length;
   const atDefault = JSON.stringify(filters) === JSON.stringify(DEFAULT_PLUTO_FILTERS);
 
   function change(next: Partial<PlutoLedgerFilters>) {
     setFilters((f) => ({ ...f, ...next }));
-    setLimit(PLUTO_PAGE);
   }
   function sortBy(key: PlutoSortKey) {
     setSort((s) => ({ key, dir: s.key === key ? (s.dir === "asc" ? "desc" : "asc") : "asc" }));
-    setLimit(PLUTO_PAGE);
   }
   async function exportCsv() {
     setExporting(true);
@@ -173,7 +169,6 @@ function PlutoLedgerPage() {
             disabled={atDefault}
             onClick={() => {
               setFilters(DEFAULT_PLUTO_FILTERS);
-              setLimit(PLUTO_PAGE);
             }}
           >
             Clear filters
@@ -426,16 +421,7 @@ function PlutoLedgerPage() {
             <tfoot className="sticky bottom-0 z-10 bg-muted text-[13px] font-semibold shadow-[inset_0_1px_0_var(--color-border)]">
               <tr>
                 <td className="h-8 whitespace-nowrap px-3" colSpan={10}>
-                  Showing {rows.length} of {total} {total === 1 ? "entry" : "entries"}
-                  {rows.length < total && (
-                    <button
-                      type="button"
-                      className="ml-3 font-normal text-primary underline-offset-2 hover:underline print:hidden"
-                      onClick={() => setLimit((l) => l + PLUTO_PAGE)}
-                    >
-                      Show more
-                    </button>
-                  )}
+                  {total} {total === 1 ? "entry" : "entries"}
                   {net !== undefined && (
                     <span className="ml-4 font-normal text-muted-foreground">
                       {TYPES.filter((t) => t.value && byType[t.value] !== undefined)
