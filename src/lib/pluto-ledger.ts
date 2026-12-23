@@ -37,10 +37,23 @@ export interface PlutoLedgerRow {
   source_id: string;
   side: number;
   posted_at: string;
+  /** Financial year of the expense date, April to March, e.g. "2026-27". */
+  fy: string;
+  /** Month of the expense date, YYYY-MM. */
+  month: string;
+  claim_title: string;
+  items_count: number | null;
+  bills_count: number | null;
+  /** Yes: every line of the claim has a bill, Partly: some do, No: none do, blank: not a claim. */
+  bill_status: "" | "Yes" | "Partly" | "No";
+  claimed_amount: number | null;
+  claim_approved_amount: number | null;
+  cut_reason: string;
 }
 
 export type PlutoSortKey =
   | "expense_date"
+  | "fy"
   | "document_no"
   | "type_label"
   | "description"
@@ -53,7 +66,11 @@ export type PlutoSortKey =
   | "submitted_at"
   | "approved_at"
   | "entry_no"
-  | "reversed";
+  | "reversed"
+  | "bill_status"
+  | "claimed_amount"
+  | "claim_approved_amount"
+  | "cut_reason";
 
 export interface PlutoLedgerFilters {
   type: "" | PlutoLedgerRow["type"];
@@ -62,6 +79,10 @@ export interface PlutoLedgerFilters {
   from: string;
   to: string;
   employee: string;
+  /** Category name; a claim with several categories matches any of them. */
+  category: string;
+  /** Financial year such as "2026-27". */
+  fy: string;
   find: string;
 }
 
@@ -71,6 +92,8 @@ export const DEFAULT_PLUTO_FILTERS: PlutoLedgerFilters = {
   from: "",
   to: "",
   employee: "",
+  category: "",
+  fy: "",
   find: "",
 };
 
@@ -95,6 +118,8 @@ function applyFilters(q: Query, f: PlutoLedgerFilters): Query {
   if (f.from) r = r.gte("expense_date", f.from);
   if (f.to) r = r.lte("expense_date", f.to);
   if (f.employee) r = r.eq("employee_id", f.employee);
+  if (f.category) r = r.ilike("category", `%${f.category.replace(/[%_\\]/g, "")}%`);
+  if (f.fy) r = r.eq("fy", f.fy);
   // characters that mean something inside a PostgREST filter are dropped from what the person types
   const term = f.find.replace(/[,()%*\\"']/g, " ").trim();
   if (term) r = r.or(FIND_COLUMNS.map((c) => `${c}.ilike.*${term}*`).join(","));
@@ -130,6 +155,39 @@ export function usePlutoLedger(
   });
 }
 
+/**
+ * Totals over every row that matches the filters (not only the loaded page): the signed net, and
+ * the amount per type. Only two small columns are read, a thousand rows at a time.
+ */
+export function usePlutoLedgerTotals(enabled: boolean, filters: PlutoLedgerFilters) {
+  return useQuery({
+    queryKey: ["admin", "pluto-ledger-totals", filters],
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      let paise = 0;
+      const byType: Record<string, number> = {};
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await applyFilters(
+          db.from("pluto_ledger").select("type, amount"),
+          filters,
+        )
+          .order("entry_no", { ascending: true })
+          .range(from, from + 999);
+        if (error) throw error;
+        for (const r of (data ?? []) as Array<{ type: string; amount: number }>) {
+          const p = Math.round(Number(r.amount) * 100);
+          paise += p;
+          byType[r.type] = (byType[r.type] ?? 0) + p;
+        }
+        if (!data || data.length < 1000) break;
+      }
+      const rupees = Object.fromEntries(Object.entries(byType).map(([k, v]) => [k, v / 100]));
+      return { net: paise / 100, byType: rupees };
+    },
+  });
+}
+
 /** Every line of one document (an entry and its reversal), for the document card. */
 export function usePlutoLedgerDocument(
   source: { type: PlutoLedgerRow["source_type"]; id: string } | null,
@@ -152,6 +210,8 @@ export function usePlutoLedgerDocument(
 
 const CSV_HEAD = [
   "Expense Date",
+  "FY",
+  "Month",
   "Document No.",
   "Type",
   "Description",
@@ -165,6 +225,12 @@ const CSV_HEAD = [
   "Approval Date",
   "Entry No.",
   "Reversed",
+  "Claim",
+  "Bill",
+  "Bills",
+  "Claimed Amount",
+  "Claim Approved Amount",
+  "Cut Reason",
 ];
 
 /** All rows that match the filters and sort (not just the loaded page), as CSV text for Excel. */
@@ -186,6 +252,8 @@ export async function plutoLedgerCsv(
     CSV_HEAD,
     ...all.map((r) => [
       r.expense_date,
+      r.fy,
+      r.month,
       r.document_no,
       r.type_label,
       r.description,
@@ -199,6 +267,12 @@ export async function plutoLedgerCsv(
       r.approved_at,
       r.entry_no,
       r.reversed ? "Yes" : "No",
+      r.claim_title,
+      r.bill_status,
+      r.items_count == null ? "" : `${r.bills_count ?? 0}/${r.items_count}`,
+      r.claimed_amount,
+      r.claim_approved_amount,
+      r.cut_reason,
     ]),
   ]);
 }
