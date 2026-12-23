@@ -195,7 +195,11 @@ select b.org_id,
             else 'Partly' end as bill_status,
        cx.total_amount as claimed_amount,
        cx.approved_amount as claim_approved_amount,
-       coalesce(cl.cut_reason, '') as cut_reason
+       coalesce(cl.cut_reason, '') as cut_reason,
+       -- Lines with a bill out of all lines (e.g. 2/3), and where the claim (and its bills) opens. The bills
+       -- sit behind the Pluto sign-in, so the link is safe to share.
+       case when cl.items_count is null then '' else coalesce(cl.bills_count, 0)::text || '/' || cl.items_count::text end as bills,
+       case when b.claim_id is null then '' else 'https://cloudpluto.vercel.app/admin/claims/' || b.claim_id::text end as claim_link
   from base b
   left join public.ledger_reversals v
     on b.is_reversal and v.org_id = b.org_id and v.source_type = b.source_type and v.source_id = b.source_id

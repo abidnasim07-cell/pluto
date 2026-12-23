@@ -49,6 +49,10 @@ export interface PlutoLedgerRow {
   claimed_amount: number | null;
   claim_approved_amount: number | null;
   cut_reason: string;
+  /** Lines with a bill out of all lines, e.g. "2/3"; blank when not a claim. */
+  bills: string;
+  /** Address that opens the claim in Pluto; blank when not a claim. */
+  claim_link: string;
 }
 
 export type PlutoSortKey =
@@ -239,6 +243,7 @@ const CSV_HEAD = [
   "Claimed Amount",
   "Claim Approved Amount",
   "Cut Reason",
+  "Claim Link",
 ];
 
 /** All rows that match the filters and sort, as CSV text for Excel. */
@@ -268,10 +273,11 @@ export async function plutoLedgerCsv(
       r.reversed ? "Yes" : "No",
       r.claim_title,
       r.bill_status,
-      r.items_count == null ? "" : `${r.bills_count ?? 0}/${r.items_count}`,
+      r.bills,
       r.claimed_amount,
       r.claim_approved_amount,
       r.cut_reason,
+      r.claim_link,
     ]),
   ]);
 }
