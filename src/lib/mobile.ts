@@ -119,7 +119,7 @@ export function useClaimItems(claimId: string | null | undefined) {
 
 /** Submit, withdraw or delete a claim, with the same checks the database enforces. */
 export function useClaimActions(claimId: string, items: ClaimItem[] | undefined) {
-  const { receiptThreshold } = useAuth();
+  const { receiptThreshold, requiredFields } = useAuth();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const refresh = () => {
@@ -154,7 +154,7 @@ export function useClaimActions(claimId: string, items: ClaimItem[] | undefined)
     onError: (e) => toast.error(errMsg(e)),
   });
   const cats = useCategories();
-  const check = checkSubmittable(items ?? [], receiptThreshold, cats.data);
+  const check = checkSubmittable(items ?? [], receiptThreshold, cats.data, requiredFields);
   return {
     check,
     busy: rpc.isPending || remove.isPending,

@@ -106,6 +106,24 @@ fun balance(s: Snapshot): Balance {
 fun receiptThreshold(categoryId: String?, s: Snapshot): Paise =
     s.categories.find { it.id == categoryId }?.receiptThreshold ?: s.profile.org?.receiptThreshold ?: 50_000
 
+fun isRequired(field: String, s: Snapshot) = field in s.profile.org?.requiredFields.orEmpty()
+
+/**
+ * What the organisation asks for that this expense misses, in words, or null. An empty description is
+ * saved as the category name (or "Expense"), so one that only repeats that counts as missing, as in
+ * missing_required_field() in the database.
+ */
+fun missingField(categoryId: String?, description: String, source: String?, s: Snapshot): String? {
+    val words = description.trim().lowercase()
+    val category = s.categories.find { it.id == categoryId }?.name?.trim()?.lowercase()
+    return when {
+        isRequired("category", s) && categoryId == null -> "Choose a category"
+        isRequired("description", s) && (words.isEmpty() || words == "expense" || words == category) -> "Add a description"
+        isRequired("source", s) && source.isNullOrBlank() -> "Add a source"
+        else -> null
+    }
+}
+
 /** Why a draft can't be sent yet, or null when it can. Mirrors submit_claim() in the database. */
 fun submitProblem(items: List<ClaimItem>, s: Snapshot): String? {
     if (items.isEmpty()) return "Add at least one expense first."
@@ -115,6 +133,9 @@ fun submitProblem(items: List<ClaimItem>, s: Snapshot): String? {
         val c = s.categories.find { it.id == i.categoryId } ?: continue
         if (c.maxAmount != null && i.amount > c.maxAmount)
             return "${c.name} allows at most ${formatINR(c.maxAmount)} per expense."
+    }
+    for (i in items) missingField(i.categoryId, i.description, i.source, s)?.let {
+        return if (items.size == 1) "$it before sending." else "$it ${if (it.endsWith("category")) "for" else "to"} every expense before sending."
     }
     return null
 }

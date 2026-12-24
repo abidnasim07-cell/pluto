@@ -17,6 +17,7 @@ import app.pluto.android.data.Snapshot
 import app.pluto.android.data.attempt
 import app.pluto.android.data.formatINR
 import app.pluto.android.data.friendly
+import app.pluto.android.data.missingField
 import app.pluto.android.data.orgToday
 import app.pluto.android.data.parseAmount
 import app.pluto.android.data.prepareReceipt
@@ -200,7 +201,7 @@ class AddModel(app: Application) : AndroidViewModel(app) {
             receipt is Receipt.Failed -> "Fix the receipt first"
             receipt is Receipt.Preparing -> "Reading the receipt"
             receipt is Receipt.Uploading -> "Uploading receipt, ${((receipt as Receipt.Uploading).progress * 100).toInt()}%"
-            else -> null
+            else -> missingField(categoryId, note, source, s)
         }
     }
 

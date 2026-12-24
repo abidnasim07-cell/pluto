@@ -15,24 +15,33 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,9 +50,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -53,9 +64,11 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,6 +93,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -88,23 +102,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pluto.android.PlutoApp
+import app.pluto.android.data.Category
 import app.pluto.android.data.ReceiptFile
 import app.pluto.android.data.Snapshot
 import app.pluto.android.data.formatDay
 import app.pluto.android.data.formatINR
 import app.pluto.android.data.friendly
+import app.pluto.android.data.isRequired
 import app.pluto.android.data.orgToday
 import app.pluto.android.data.submitProblem
 import app.pluto.android.fx.Buzz
 import app.pluto.android.fx.LocalSfx
 import app.pluto.android.fx.Sound
+import java.time.Instant
+import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.Instant
-import java.time.ZoneOffset
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AddScreen(app: PlutoApp, m: AddModel, data: Snapshot, startCamera: Boolean, cameraStarted: () -> Unit, onClose: () -> Unit, onReview: (String) -> Unit) {
     val c = LocalPalette.current
@@ -114,6 +130,10 @@ fun AddScreen(app: PlutoApp, m: AddModel, data: Snapshot, startCamera: Boolean, 
     var askDiscard by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
+    var allCategories by remember { mutableStateOf(false) }
+    // Hiding the keyboard, by the back gesture or its own button, brings the number keys back.
+    val keyboardUp = WindowInsets.isImeVisible
+    LaunchedEffect(keyboardUp) { if (!keyboardUp) focus.clearFocus() }
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(m::pick) }
     val pdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(m::pick) }
     val gallery = { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
@@ -146,20 +166,34 @@ fun AddScreen(app: PlutoApp, m: AddModel, data: Snapshot, startCamera: Boolean, 
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.SpaceEvenly) {
                     val text = "₹" + grouped(m.amount)
-                    Box(Modifier.fillMaxWidth().padding(vertical = if (short) 0.dp else 10.dp), Alignment.Center) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = if (short) 0.dp else 10.dp).clickable(null, null, enabled = typing, onClickLabel = "Edit amount") { focus.clearFocus(); sfx.play(Sound.Select, Buzz.Click) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         Rolling(text, Type.hero.copy(fontSize = when { short -> 52.sp; text.length <= 7 -> 84.sp; text.length <= 9 -> 70.sp; else -> 56.sp }), if (m.amount.isEmpty()) c.muted.copy(alpha = 0.55f) else c.ink)
+                        AnimatedVisibility(typing) {
+                            Row(Modifier.clip(CircleShape).background(c.surface).padding(horizontal = 14.dp, vertical = 7.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Edit, null, Modifier.size(15.dp), c.action)
+                                Text("Edit amount", style = Type.smallStrong, color = c.action)
+                            }
+                        }
                     }
                     ReceiptSlot(m.receipt, { focus.clearFocus(); camera = true }, gallery, { pdf.launch(arrayOf("application/pdf", "image/*")) }, m::retryReceipt, m::removeReceipt)
                     val recent = remember { app.prefs.recentCategories }
                     val cats = remember(data.categories) { data.categories.sortedBy { x -> recent.indexOf(x.id).let { if (it < 0) 99 else it } } }
-                    LazyRow(Modifier.padding(top = 14.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(cats, { it.id }) { Chip(it.name, it.id == m.categoryId, { m.pickCategory(it.id) }, icon = categoryIcon(it.name)) }
+                    val row = rememberLazyListState()
+                    LaunchedEffect(m.categoryId) { cats.indexOfFirst { it.id == m.categoryId }.let { i -> if (i >= 0 && row.layoutInfo.visibleItemsInfo.none { it.index == i }) row.animateScrollToItem(i) } }
+                    Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (cats.size > 4) Chip("All", false, { focus.clearFocus(); allCategories = true }, Modifier.padding(start = 16.dp), Icons.Rounded.Apps, cats.size)
+                        LazyRow(state = row, contentPadding = PaddingValues(start = if (cats.size > 4) 8.dp else 16.dp, end = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(cats, { it.id }) { Chip(it.name, it.id == m.categoryId, { m.pickCategory(it.id) }, icon = categoryIcon(it.name)) }
+                        }
                     }
                     Row(Modifier.padding(16.dp, 12.dp, 16.dp, 8.dp), Arrangement.spacedBy(8.dp)) {
                         val kb = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done)
                         val act = KeyboardActions { focus.clearFocus() }
-                        Field("Note (optional)", m.note, m::setNoteText, Modifier.weight(1.35f), kb, act, onFocus = { typing = it })
-                        Field("Source (optional)", m.source, m::setSourceText, Modifier.weight(1f), kb, act, maxLength = 120, onFocus = { typing = it })
+                        Field(if (isRequired("description", data)) "Description" else "Description (optional)", m.note, m::setNoteText, Modifier.weight(1.35f), kb, act, onFocus = { typing = it })
+                        Field(if (isRequired("source", data)) "Source" else "Source (optional)", m.source, m::setSourceText, Modifier.weight(1f), kb, act, maxLength = 120, onFocus = { typing = it })
                     }
                 }
                 AnimatedVisibility(!typing, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) { Keypad(m::key, m::clearAmount, if (short) 44.dp else 56.dp) }
@@ -178,6 +212,9 @@ fun AddScreen(app: PlutoApp, m: AddModel, data: Snapshot, startCamera: Boolean, 
         }
     }
 
+    if (allCategories) ModalBottomSheet({ allCategories = false }, sheetState = rememberModalBottomSheetState(true), containerColor = c.sky, contentColor = c.ink) {
+        CategoryGrid(data.categories, m.categoryId) { m.pickCategory(it); allCategories = false }
+    }
     if (askDiscard) AlertDialog(
         { askDiscard = false }, containerColor = c.surface,
         title = { Text(if (m.editing != null) "Leave without saving?" else "Throw this expense away?", style = Type.head) },
@@ -200,6 +237,35 @@ fun AddScreen(app: PlutoApp, m: AddModel, data: Snapshot, startCamera: Boolean, 
                 pickDate = false; sfx.play(Sound.Select, Buzz.Click)
             }, color = c.action)
         }, dismissButton = { QuietButton("Cancel", { pickDate = false }) }) { DatePicker(st, showModeToggle = false) }
+    }
+}
+
+/** Every category at a glance, with a search once there are more than a screenful. */
+@Composable
+fun CategoryGrid(categories: List<Category>, selected: String?, onPick: (String) -> Unit) {
+    val c = LocalPalette.current
+    var query by remember { mutableStateOf("") }
+    val shown = categories.filter { it.name.contains(query.trim(), ignoreCase = true) }.sortedBy { it.name.lowercase() }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).imePadding(), Arrangement.spacedBy(12.dp)) {
+        Text("Choose a category", Modifier.padding(start = 4.dp), style = Type.head)
+        if (categories.size > 9) Field("Find a category", query, { query = it }, keyboard = KeyboardOptions(imeAction = ImeAction.Search))
+        LazyVerticalGrid(
+            GridCells.Adaptive(104.dp), Modifier.fillMaxWidth().heightIn(max = 460.dp), contentPadding = PaddingValues(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(shown, { it.id }) {
+                val on = it.id == selected
+                Column(
+                    Modifier.press(sound = Sound.Select) { onPick(it.id) }.semantics { this.selected = on }
+                        .clip(RoundedCornerShape(22.dp)).background(if (on) c.ink else c.surface).height(96.dp).fillMaxWidth().padding(8.dp),
+                    Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+                ) {
+                    Icon(categoryIcon(it.name), null, Modifier.size(26.dp), if (on) c.sky else c.ink)
+                    Text(it.name, style = Type.smallStrong, color = if (on) c.sky else c.ink, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if (shown.isEmpty()) Text("No category matches.", Modifier.fillMaxWidth().padding(vertical = 24.dp), style = Type.body, color = c.muted, textAlign = TextAlign.Center)
     }
 }
 

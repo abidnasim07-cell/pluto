@@ -15,6 +15,7 @@ import {
   claimRef,
   formatINR,
   homePathFor,
+  missingField,
   needsReceipt,
   isLoginId,
   loginKind,
@@ -107,6 +108,24 @@ describe("reimbursement helpers", () => {
     );
     expect(capped.ok).toBe(false);
     expect(capped.problems[0]).toContain("Food");
+  });
+
+  it("blocks expenses that miss a mandatory field", () => {
+    const cats = [{ id: "food", name: "Food", is_active: true }];
+    const all = ["category", "description", "source"] as const;
+    const full = { categoryId: "food", description: "Lunch with client", source: "Cafe" };
+    expect(missingField(full, all, cats)).toBeNull();
+    expect(missingField({ ...full, categoryId: "" }, all, cats)).toBe("category");
+    expect(missingField({ ...full, source: "  " }, all, cats)).toBe("source");
+    // an empty description is saved as the category name or "Expense"
+    for (const description of ["", " ", "Expense", "food"])
+      expect(missingField({ ...full, description }, all, cats)).toBe("description");
+    expect(missingField({}, [], cats)).toBeNull();
+    const line = item({ amount: 20, category_id: null });
+    expect(checkSubmittable([line], 500, cats).ok).toBe(true);
+    expect(checkSubmittable([line], 500, cats, ["category"]).problems).toEqual([
+      "Choose a category for every expense.",
+    ]);
   });
 
   it("validates receipt files", () => {

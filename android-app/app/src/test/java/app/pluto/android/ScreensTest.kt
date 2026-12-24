@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -17,7 +18,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
+import app.pluto.android.data.Category
 import app.pluto.android.data.Gate
 import app.pluto.android.data.News
 import app.pluto.android.data.Session
@@ -85,6 +88,43 @@ class ScreensTest {
     @Test fun add() { val m = adder('1', '2', '4', '0', '.', '5'); show("add", after = { ui.onNodeWithText("Add a receipt (needed from ₹500)").assertExists() }) { AddScreen(app, m, sample(), false, {}, {}, {}) } }
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun addSmall() { val m = adder('4', '5', '0'); show("add-small", after = { ui.onNodeWithText("Save ₹450").assertExists() }) { AddScreen(app, m, sample(), false, {}, {}, {}) } }
     @Test fun addNight() { val m = adder(); show("add-night", true) { AddScreen(app, m, sample(), false, {}, {}, {}) } }
+
+    private val strict get() = sample().let { it.copy(profile = it.profile.copy(org = it.profile.org!!.copy(requiredFields = listOf("category", "description", "source")))) }
+    @Test fun addMandatory() {
+        val m = adder('4', '5', '0')
+        show("add-mandatory", after = {
+            ui.onNodeWithText("Choose a category").assertExists()
+            ui.onNodeWithText("Food").performClick(); ui.mainClock.advanceTimeBy(300)
+            ui.onNodeWithText("Add a description").assertExists()
+            // Typing hides the number keys; tapping the amount brings them back with the amount kept.
+            ui.onNodeWithContentDescription("Description").performTextInput("Lunch with client"); ui.mainClock.advanceTimeBy(600)
+            ui.onNodeWithText("7").assertDoesNotExist()
+            ui.onNodeWithText("Edit amount").performClick(); ui.mainClock.advanceTimeBy(600)
+            ui.onNodeWithText("7").performClick(); ui.mainClock.advanceTimeBy(600)
+            assertEquals("4507", m.amount)
+            ui.onNodeWithContentDescription("Source").performTextInput("Cafe"); ui.mainClock.advanceTimeBy(600)
+        }) { AddScreen(app, m, strict, false, {}, {}, {}) }
+        assertEquals("Add a receipt (needed from ₹500)", m.blocker(strict))
+    }
+    @Test fun categoryPicker() {
+        var picked = ""
+        val many = listOf("Food", "Fuel", "Hotel", "Office supplies", "Travel", "Electricity", "Cylinder", "Courier", "Internet", "Repairs", "Medical", "Parking").map { Category(it, it) }
+        show("categories", after = { ui.onNodeWithText("Parking").performClick(); assertEquals("Parking", picked) }) { CategoryGrid(many, "Food") { picked = it } }
+    }
+
+    private fun slide(vararg to: Float): Int {
+        var sent = 0
+        show("slide") { SlideToSend("Slide to send", false, true, { sent++ }) }
+        ui.onNodeWithContentDescription("Slide to send").performTouchInput {
+            down(centerLeft + Offset(60f, 0f)); for (t in to) { advanceEventTime(120); moveTo(Offset(width * t, centerY)) }
+            advanceEventTime(400); moveBy(Offset.Zero); up()
+        }
+        ui.mainClock.advanceTimeBy(500)
+        return sent
+    }
+    @Test fun slideSendsOnceBeforeTheCorner() = assertEquals(1, slide(0.3f, 0.6f, 0.85f, 0.95f))
+    @Test fun slideSendsWhenLetGoPastTheMiddle() = assertEquals(1, slide(0.3f, 0.72f))
+    @Test fun aSmallSlideDoesNotSend() = assertEquals(0, slide(0.2f, 0.35f))
 
     @Test fun claims() = show("claims") { ClaimsScreen(app.store, sample(), false, {}, {}) }
     @Test fun claimDraft() = show("claim-draft") { ClaimScreen(app.store, sample(), "c0", {}, {}, {}, {}) }

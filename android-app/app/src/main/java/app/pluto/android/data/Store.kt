@@ -307,7 +307,7 @@ class Store(
     }
 
     private companion object {
-        const val PROFILE = "id,org_id,full_name,organizations(name,org_code,receipt_threshold,auto_approve_limit,allow_future_dates)"
+        const val PROFILE = "id,org_id,full_name,organizations(name,org_code,receipt_threshold,auto_approve_limit,allow_future_dates,required_fields)"
         const val ADJUSTMENT = "id,adjustment_number,from_user,to_user,amount,adjusted_on,note,created_at," +
             "from_p:profiles!user_adjustments_from_user_fkey(full_name,email),to_p:profiles!user_adjustments_to_user_fkey(full_name,email)"
     }

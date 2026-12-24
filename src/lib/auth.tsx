@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { RECEIPT_THRESHOLD, db, type AppRole } from "@/lib/reimbursement";
+import { RECEIPT_THRESHOLD, db, type AppRole, type RequiredField } from "@/lib/reimbursement";
 import { holdsRight, type Feature, type Right } from "@/lib/rights";
 
 interface AuthState {
@@ -25,6 +25,8 @@ interface AuthState {
   autoApproveLimit: number;
   /** Organisation policy: users may enter expenses dated in the future (off by default). */
   allowFutureDates: boolean;
+  /** Organisation policy: expense fields that must be filled before a claim can be sent. */
+  requiredFields: RequiredField[];
   fullName: string | null;
   loading: boolean;
   /** Admin side account (approver, admin or super admin). Never true for an employee. */
@@ -55,6 +57,7 @@ interface ProfileRow {
     auto_approve_limit: number | string;
     disabled_features: string[] | null;
     allow_future_dates?: boolean | null;
+    required_fields?: RequiredField[] | null;
   } | null;
 }
 
@@ -67,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [receiptThreshold, setReceiptThreshold] = useState(RECEIPT_THRESHOLD);
   const [autoApproveLimit, setAutoApproveLimit] = useState(0);
   const [allowFutureDates, setAllowFutureDates] = useState(false);
+  const [requiredFields, setRequiredFields] = useState<RequiredField[]>([]);
   const [fullName, setFullName] = useState<string | null>(null);
   const [disabledFeatures, setDisabledFeatures] = useState<string[]>([]);
   const [deniedRights, setDeniedRights] = useState<string[]>([]);
@@ -92,6 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setOrgCode(null);
         setReceiptThreshold(RECEIPT_THRESHOLD);
         setAutoApproveLimit(0);
+        setRequiredFields([]);
         setFullName(null);
         setDisabledFeatures([]);
         setDeniedRights([]);
@@ -112,7 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       db
         .from("profiles")
         .select(
-          "org_id, full_name, organizations(name, org_code, receipt_threshold, auto_approve_limit, disabled_features, allow_future_dates)",
+          "org_id, full_name, organizations(name, org_code, receipt_threshold, auto_approve_limit, disabled_features, allow_future_dates, required_fields)",
         )
         .eq("id", id)
         .maybeSingle(),
@@ -139,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setReceiptThreshold(Number(profile?.organizations?.receipt_threshold ?? RECEIPT_THRESHOLD));
     setAutoApproveLimit(Number(profile?.organizations?.auto_approve_limit ?? 0));
     setAllowFutureDates(profile?.organizations?.allow_future_dates === true);
+    setRequiredFields(profile?.organizations?.required_fields ?? []);
     setFullName(profile?.full_name ?? null);
     setDisabledFeatures(profile?.organizations?.disabled_features ?? []);
     setDeniedRights(((ar.data as { denied: string[] } | null)?.denied ?? []) as string[]);
@@ -187,6 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       receiptThreshold,
       autoApproveLimit,
       allowFutureDates,
+      requiredFields,
       fullName,
       loading: !ready,
       isAdmin: roles.includes("admin") || roles.includes("super_admin"),
@@ -212,6 +219,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       receiptThreshold,
       autoApproveLimit,
       allowFutureDates,
+      requiredFields,
       fullName,
       ready,
       disabledFeatures,

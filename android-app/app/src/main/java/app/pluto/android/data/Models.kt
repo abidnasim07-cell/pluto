@@ -155,6 +155,8 @@ data class Organization(
     @SerialName("receipt_threshold") @Serializable(PaiseSerializer::class) val receiptThreshold: Paise = 50_000,
     @SerialName("auto_approve_limit") @Serializable(PaiseSerializer::class) val autoApproveLimit: Paise = 0,
     @SerialName("allow_future_dates") val allowFutureDates: Boolean = false,
+    /** Any of "category", "description" and "source": what a claim can't be sent without. */
+    @SerialName("required_fields") val requiredFields: List<String> = emptyList(),
 )
 
 @Serializable

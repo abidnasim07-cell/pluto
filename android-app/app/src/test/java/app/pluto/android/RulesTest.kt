@@ -127,4 +127,16 @@ class RulesTest {
         assertEquals("The new password needs at least 8 characters.", passwordProblem("a", "short", "short"))
         assertEquals("The new passwords don't match.", passwordProblem("a", "newpass12", "newpass13"))
     }
+
+    @Test fun mandatoryFieldsStopASend() {
+        val s = sample().let { it.copy(profile = it.profile.copy(org = it.profile.org!!.copy(requiredFields = listOf("category", "description", "source")))) }
+        assertEquals(null, missingField(null, "", null, sample()))
+        assertEquals("Choose a category", missingField(null, "Lunch", "Cafe", s))
+        for (d in listOf("", " ", "Expense", "food")) assertEquals("Add a description", missingField("cat-Food", d, "Cafe", s))
+        assertEquals("Add a source", missingField("cat-Food", "Lunch", " ", s))
+        assertEquals(null, missingField("cat-Food", "Lunch", "Cafe", s))
+        val one = listOf(item("x", "c0", "Lunch", 10_000, "Food"))
+        assertEquals("Add a source before sending.", submitProblem(one, s))
+        assertEquals(null, submitProblem(one, sample()))
+    }
 }

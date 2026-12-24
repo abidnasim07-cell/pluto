@@ -3,7 +3,10 @@ package app.pluto.android.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Animatable
+import kotlinx.coroutines.Job
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -207,9 +210,19 @@ fun SlideToSend(text: String, busy: Boolean, enabled: Boolean, onSend: () -> Uni
     val c = LocalPalette.current
     val sfx = LocalSfx.current
     val scope = rememberCoroutineScope()
-    val x = remember { Animatable(0f) }
+    // Where the planet is. Plain state, not an animation: the finger and the animations take turns
+    // writing it, and sending never waits for either of them.
+    var x by remember { mutableFloatStateOf(0f) }
     var notch by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(busy) { if (!busy && x.value > 0f) x.animateTo(0f, Bouncy) }
+    var sent by remember { mutableStateOf(false) }
+    var glide by remember { mutableStateOf<Job?>(null) }
+    val working by rememberUpdatedState(busy)
+    val send by rememberUpdatedState(onSend)
+    fun glideTo(target: Float, spec: AnimationSpec<Float>) {
+        glide?.cancel()
+        glide = scope.launch { animate(x, target, animationSpec = spec) { v, _ -> x = v } }
+    }
+    LaunchedEffect(busy) { if (!busy) { sent = false; if (x > 0f) glideTo(0f, Bouncy) } }
     BoxWithConstraints(
         modifier.fillMaxWidth().height(66.dp).clip(CircleShape).background(if (enabled) c.action else c.sunken)
             .semantics(mergeDescendants = true) {
@@ -221,38 +234,57 @@ fun SlideToSend(text: String, busy: Boolean, enabled: Boolean, onSend: () -> Uni
     ) {
         val knob = 54.dp
         val end = with(LocalDensity.current) { (maxWidth - knob - 12.dp).toPx() }
-        val p = (x.value / end).coerceIn(0f, 1f)
-        Text(
-            if (busy) "Sending" else text, Modifier.align(Alignment.Center).padding(start = 60.dp, end = 24.dp).graphicsLayer { alpha = 1f - p * 1.3f },
-            style = Type.button, color = if (enabled) c.onAction else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        val flick = with(LocalDensity.current) { 700.dp.toPx() }
+        val p = (x / end).coerceIn(0f, 1f)
+        val going = busy || sent
+        fun go() {
+            if (sent || working || !enabled) return
+            sent = true
+            sfx.play(Sound.Launch, Buzz.Thud)
+            glideTo(end, tween(140))
+            send()
+            // If nothing started, come back rather than sit at the end looking sent.
+            scope.launch { delay(900); if (sent && !working) { sent = false; glideTo(0f, Bouncy) } }
+        }
         // The exhaust trail behind the planet
         Box(
-            Modifier.padding(6.dp).height(knob).width(with(LocalDensity.current) { x.value.toDp() } + knob)
+            Modifier.padding(6.dp).height(knob).width(with(LocalDensity.current) { x.toDp() } + knob)
                 .clip(CircleShape).background(c.rust.copy(alpha = 0.55f * p)),
         )
+        Text(
+            if (going) "Sending" else text, Modifier.align(Alignment.Center).padding(horizontal = 60.dp).graphicsLayer { alpha = if (going) 1f else 1f - p * 1.3f },
+            style = Type.button, color = if (enabled) c.onAction else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        // The whole track listens, so the thumb doesn't have to land on the planet, and passing
+        // three quarters sends at once: nobody should have to reach the very corner.
         Box(
-            Modifier.padding(6.dp).offset { IntOffset(x.value.roundToInt(), 0) }.size(knob)
-                .draggable(
-                    rememberDraggableState { d ->
-                        scope.launch { x.snapTo((x.value + d).coerceIn(0f, end)) }
-                        val n = ((x.value / end) * 8).toInt().toFloat()
+            Modifier.matchParentSize().draggable(
+                rememberDraggableState { d ->
+                    if (!sent) {
+                        glide?.cancel()
+                        x = (x + d).coerceIn(0f, end)
+                        val n = ((x / end) * 8).toInt().toFloat()
                         if (n != notch) { notch = n; sfx.buzz(Buzz.Tick) }
-                    },
-                    Orientation.Horizontal, enabled = enabled && !busy,
-                    onDragStopped = {
-                        if (x.value > end * 0.82f) {
-                            x.animateTo(end, tween(90)); sfx.play(Sound.Launch, Buzz.Thud); onSend()
-                        } else x.animateTo(0f, Bouncy)
-                    },
-                ),
-            Alignment.Center,
+                        if (x >= end * SEND_AT) go()
+                    }
+                },
+                Orientation.Horizontal, enabled = enabled && !going,
+                onDragStopped = { v ->
+                    if (!sent) { if (x >= end * RELEASE_AT || (v > flick && x > end * 0.2f)) go() else glideTo(0f, Bouncy) }
+                },
+            ),
         ) {
-            if (busy) CircularProgressIndicator(Modifier.size(30.dp), c.onAction, 3.dp)
-            else Planet(Modifier.size(knob).graphicsLayer { rotationZ = p * 200f; alpha = if (enabled) 1f else 0.5f }, spin = false, turn = 180f + p * 220f)
+            Box(Modifier.padding(6.dp).offset { IntOffset(x.roundToInt(), 0) }.size(knob), Alignment.Center) {
+                if (busy) CircularProgressIndicator(Modifier.size(30.dp), c.onAction, 3.dp)
+                else Planet(Modifier.size(knob).graphicsLayer { rotationZ = p * 200f; alpha = if (enabled) 1f else 0.5f }, spin = false, turn = 180f + p * 220f)
+            }
         }
     }
 }
+
+/** How far along the track sends straight away, and how far is enough when the finger lifts. */
+private const val SEND_AT = 0.75f
+private const val RELEASE_AT = 0.5f
 
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, count: Int? = null) {

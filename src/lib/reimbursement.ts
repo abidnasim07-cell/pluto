@@ -418,11 +418,51 @@ export function categoryCap(
   return cap === null || cap === undefined ? null : Number(cap);
 }
 
+/** Fields an organisation can make mandatory (Organisation, Mandatory fields). */
+export const REQUIRABLE_FIELDS = ["category", "description", "source"] as const;
+export type RequiredField = (typeof REQUIRABLE_FIELDS)[number];
+
+/**
+ * The first mandatory field an expense misses, or null. An empty description is saved as the
+ * category name (or "Expense"), so a description that only repeats that counts as missing, exactly
+ * as missing_required_field() in the database does.
+ */
+export function missingField(
+  item: {
+    categoryId?: string | null | undefined;
+    description?: string | null | undefined;
+    source?: string | null | undefined;
+  },
+  required: readonly RequiredField[],
+  categories?: Category[],
+): RequiredField | null {
+  const words = (item.description ?? "").trim().toLowerCase();
+  const category = categories
+    ?.find((c) => c.id === item.categoryId)
+    ?.name.trim()
+    .toLowerCase();
+  if (required.includes("category") && !item.categoryId) return "category";
+  if (
+    required.includes("description") &&
+    (words === "" || words === "expense" || words === category)
+  )
+    return "description";
+  if (required.includes("source") && !(item.source ?? "").trim()) return "source";
+  return null;
+}
+
+export const MISSING_FIELD_TEXT: Record<RequiredField, string> = {
+  category: "Choose a category",
+  description: "Add a description",
+  source: "Add a source",
+};
+
 /** Mirrors the checks in the submit_claim() database function so users see problems early. */
 export function checkSubmittable(
   items: ClaimItem[],
   threshold: number = RECEIPT_THRESHOLD,
   categories?: Category[],
+  required: readonly RequiredField[] = [],
 ): SubmitCheck {
   const problems: string[] = [];
   if (items.length === 0) problems.push("Add at least one expense.");
@@ -441,6 +481,19 @@ export function checkSubmittable(
     if (cap !== null && Number(i.amount) > cap) {
       const name = categories?.find((c) => c.id === i.category_id)?.name ?? "This";
       problems.push(`A ${name} expense cannot be more than ${formatINR(cap)}.`);
+    }
+  }
+  for (const i of items) {
+    const field = missingField(
+      { categoryId: i.category_id, description: i.description, source: i.source },
+      required,
+      categories,
+    );
+    if (field) {
+      problems.push(
+        `${MISSING_FIELD_TEXT[field]} ${field === "category" ? "for" : "to"} every expense.`,
+      );
+      break;
     }
   }
   return { ok: problems.length === 0, problems };
