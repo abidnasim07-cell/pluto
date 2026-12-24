@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sky">#E2E9F6</color>
+    <color name="ink">#0E1630</color>
+    <color name="icon_sky">#0E1630</color>
+    <style name="Theme.Pluto" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/sky</item>
+    </style>
+    <style name="Theme.Pluto.Start" parent="Theme.SplashScreen.IconBackground">
+        <item name="windowSplashScreenBackground">@color/sky</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_mark</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/icon_sky</item>
+        <item name="postSplashScreenTheme">@style/Theme.Pluto</item>
+    </style>
+</resources>

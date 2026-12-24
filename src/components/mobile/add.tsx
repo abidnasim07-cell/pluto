@@ -30,6 +30,8 @@ import {
   effectiveThreshold,
   errMsg,
   formatINR,
+  MISSING_FIELD_TEXT,
+  missingField,
   needsReceipt,
   parseAmount,
   safeFileName,
@@ -95,7 +97,7 @@ interface Saved {
  * date default to what they used last / today, and the receipt is shrunk while they type.
  */
 export function MobileAdd() {
-  const { userId, receiptThreshold, allowFutureDates } = useAuth();
+  const { userId, receiptThreshold, allowFutureDates, requiredFields } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const cats = useCategories();
@@ -242,8 +244,18 @@ export function MobileAdd() {
   const categoryName = ordered.find((c) => c.id === categoryId)?.name;
   const uploading = upload.state.status === "uploading";
   const receiptReady = !file || upload.state.status === "done";
+  const missing = missingField(
+    { categoryId, description: note, source },
+    requiredFields,
+    cats.data,
+  );
   const blocked =
-    value === null || compressing || overCap || (receiptNeeded && !file) || !receiptReady;
+    value === null ||
+    missing !== null ||
+    compressing ||
+    overCap ||
+    (receiptNeeded && !file) ||
+    !receiptReady;
 
   const save = useMutation({
     mutationFn: async (): Promise<Saved> => {
@@ -555,7 +567,10 @@ export function MobileAdd() {
             onChange={(e) => {
               setNote(e.target.value);
             }}
-            placeholder="Add a note (optional)"
+            placeholder={
+              requiredFields.includes("description") ? "Description" : "Add a note (optional)"
+            }
+            aria-label="Description"
             maxLength={200}
             className="h-12 w-full min-w-0 rounded-xl bg-muted px-4 text-[16px] text-foreground ring-1 ring-border placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-[#FDB813]"
           />
@@ -564,7 +579,7 @@ export function MobileAdd() {
             onChange={(e) => {
               setSource(e.target.value);
             }}
-            placeholder="Source (optional)"
+            placeholder={requiredFields.includes("source") ? "Source" : "Source (optional)"}
             aria-label="Source"
             maxLength={120}
             className="h-12 w-full min-w-0 rounded-xl bg-muted px-4 text-[16px] text-foreground ring-1 ring-border placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-[#FDB813]"
@@ -589,6 +604,8 @@ export function MobileAdd() {
             `Uploading receipt… ${upload.state.percent}%`
           ) : file && !receiptReady ? (
             "Fix the receipt to continue"
+          ) : missing ? (
+            MISSING_FIELD_TEXT[missing]
           ) : (
             `Save ${formatINR(value)}`
           )}

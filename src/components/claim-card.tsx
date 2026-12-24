@@ -72,6 +72,8 @@ import {
   errMsg,
   formatDate,
   formatINR,
+  MISSING_FIELD_TEXT,
+  missingField,
   needsReceipt,
   parseAmount,
   personName,
@@ -89,7 +91,7 @@ type Dialogs = "approve" | "reject" | "revise" | null;
 export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { userId, isApprover, isAdmin, receiptThreshold, can } = useAuth();
+  const { userId, isApprover, isAdmin, receiptThreshold, requiredFields, can } = useAuth();
   const [dialog, setDialog] = useState<Dialogs>(null);
   const [reversing, setReversing] = useState<ReverseTarget | null>(null);
   const [printing, setPrinting] = useState(false);
@@ -195,7 +197,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
 
   const isOwner = claim.user_id === userId;
   const editable = isOwner && claim.status === "draft";
-  const check = checkSubmittable(items, receiptThreshold, catsQ.data);
+  const check = checkSubmittable(items, receiptThreshold, catsQ.data, requiredFields);
   const canReview = isApprover && can("approve") && !isOwner && claim.status === "submitted";
   const needsOne = (i: ClaimItem) =>
     needsReceipt(Number(i.amount), effectiveThreshold(i.category_id, catsQ.data, receiptThreshold));
@@ -913,7 +915,7 @@ function AddItemForm({
   threshold: number;
 }) {
   const today = orgDay();
-  const { allowFutureDates } = useAuth();
+  const { allowFutureDates, requiredFields } = useAuth();
   const [date, setDate] = useState(today);
   const [categoryId, setCategoryId] = useState("");
   const [description, setDescription] = useState("");
@@ -960,6 +962,8 @@ function AddItemForm({
       if (date > today && !allowFutureDates)
         throw new Error("The expense date cannot be in the future");
       if (!description.trim()) throw new Error("Describe the expense");
+      const missing = missingField({ categoryId, description, source }, requiredFields, categories);
+      if (missing) throw new Error(MISSING_FIELD_TEXT[missing]);
       const cap = categoryCap(categoryId, categories);
       if (cap !== null && value > cap) {
         throw new Error(`This category allows at most ${formatINR(cap)} per expense`);
@@ -1061,6 +1065,7 @@ function AddItemForm({
           value={source}
           maxLength={120}
           onChange={(e) => setSource(e.target.value)}
+          required={requiredFields.includes("source")}
         />
       </div>
       <div className="space-y-1 sm:col-span-4">

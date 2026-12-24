@@ -19,7 +19,20 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/auth";
 import { FEATURES } from "@/lib/rights";
-import { db, errMsg, formatINR, normalizeOrgCode } from "@/lib/reimbursement";
+import {
+  db,
+  errMsg,
+  formatINR,
+  normalizeOrgCode,
+  REQUIRABLE_FIELDS,
+  type RequiredField,
+} from "@/lib/reimbursement";
+
+const FIELD_LABEL: Record<RequiredField, string> = {
+  category: "Category",
+  description: "Description",
+  source: "Source",
+};
 
 function parseMoney(v: string): number | null {
   const n = Number(v.replace(/[₹,\s]/g, ""));
@@ -43,6 +56,7 @@ function OrganisationPage() {
     receiptThreshold,
     autoApproveLimit,
     allowFutureDates,
+    requiredFields,
     can,
     featureOn,
     disabledFeatures,
@@ -153,6 +167,22 @@ function OrganisationPage() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
+  const mandatory = useMutation({
+    mutationFn: async (a: { field: RequiredField; on: boolean }) => {
+      const fields = a.on
+        ? [...requiredFields.filter((f) => f !== a.field), a.field]
+        : requiredFields.filter((f) => f !== a.field);
+      const { error } = await db.rpc("set_required_fields", { p_fields: fields });
+      if (error) throw error;
+      return a;
+    },
+    onSuccess: async ({ field, on }) => {
+      await refresh();
+      toast.success(`${FIELD_LABEL[field]} is now ${on ? "mandatory" : "optional"}`);
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
   if (loading) return <CardPageSkeleton />;
   if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
   if (!can("setup")) return <NoAccess right="setup" featureOn={featureOn} />;
@@ -247,6 +277,40 @@ function OrganisationPage() {
               </div>
             </Field>
           </FieldGrid>
+        </FastTab>
+        <FastTab
+          title="Mandatory fields"
+          summary={
+            requiredFields.length === 0
+              ? "All optional"
+              : `${requiredFields.map((f) => FIELD_LABEL[f]).join(", ")} mandatory`
+          }
+        >
+          <p className="mb-3 text-[13px] text-muted-foreground">
+            Choose what users must fill in for every expense. A claim that misses a mandatory field
+            can't be sent, on the website or in the app.
+          </p>
+          <ul className="divide-y rounded-md border">
+            {REQUIRABLE_FIELDS.map((f) => {
+              const on = requiredFields.includes(f);
+              return (
+                <li key={f} className="flex items-center justify-between gap-4 px-3 py-2.5">
+                  <label htmlFor={`required-${f}`} className="min-w-0 cursor-pointer">
+                    <span className="block text-[13px] font-medium">{FIELD_LABEL[f]}</span>
+                    <span className="block text-[12px] text-muted-foreground">
+                      {on ? "Mandatory: users must fill it in" : "Optional: users can leave it out"}
+                    </span>
+                  </label>
+                  <Switch
+                    id={`required-${f}`}
+                    checked={on}
+                    disabled={mandatory.isPending}
+                    onCheckedChange={(v) => mandatory.mutate({ field: f, on: v })}
+                  />
+                </li>
+              );
+            })}
+          </ul>
         </FastTab>
         {isSuperAdmin && (
           <FastTab
