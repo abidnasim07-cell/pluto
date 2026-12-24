@@ -55,7 +55,7 @@ import kotlin.math.sin
 
 /**
  * A real sphere: the surface map is wrapped over the visible half of a ball, so turning it moves
- * the plains and the heart around the edge the way they should.
+ * the plains and craters around the edge the way they should.
  */
 private class Sphere(texture: ImageBitmap) {
     private val rows = 28

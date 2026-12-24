@@ -27,7 +27,7 @@ import app.pluto.android.data.ClaimStatus
 
 /**
  * Colours taken from Pluto itself: the blue haze of its sky, the rust and rose of its plains and
- * the ivory of its heart, over the ink of space.
+ * the ivory of its ice, over the ink of space.
  */
 @Immutable
 data class Palette(
