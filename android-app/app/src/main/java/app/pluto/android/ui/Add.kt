@@ -141,7 +141,8 @@ fun AddScreen(app: PlutoApp, m: AddModel, data: Snapshot, startCamera: Boolean, 
     LaunchedEffect(startCamera) { if (startCamera) { camera = true; cameraStarted() } }
 
     fun close() { if (m.dirty && m.saved == null) askDiscard = true else { m.finish(); onClose() } }
-    BackHandler(!camera) { close() }
+    // Back leaves the text field first, so the amount can be changed; only then does it leave the screen.
+    BackHandler(!camera) { if (typing) focus.clearFocus() else close() }
 
     val short = LocalConfiguration.current.screenHeightDp < 700
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.skyDeep, c.sky)))) {

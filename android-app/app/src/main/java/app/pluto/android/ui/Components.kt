@@ -53,6 +53,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -235,7 +236,9 @@ fun SlideToSend(text: String, busy: Boolean, enabled: Boolean, onSend: () -> Uni
         val knob = 54.dp
         val end = with(LocalDensity.current) { (maxWidth - knob - 12.dp).toPx() }
         val flick = with(LocalDensity.current) { 700.dp.toPx() }
-        val p = (x / end).coerceIn(0f, 1f)
+        // Read while drawing, never while composing, so a moving finger only repaints.
+        fun p() = (x / end).coerceIn(0f, 1f)
+        val roll by remember(end) { derivedStateOf { (p() * 20).roundToInt() / 20f } }
         val going = busy || sent
         fun go() {
             if (sent || working || !enabled) return
@@ -248,11 +251,12 @@ fun SlideToSend(text: String, busy: Boolean, enabled: Boolean, onSend: () -> Uni
         }
         // The exhaust trail behind the planet
         Box(
-            Modifier.padding(6.dp).height(knob).width(with(LocalDensity.current) { x.toDp() } + knob)
-                .clip(CircleShape).background(c.rust.copy(alpha = 0.55f * p)),
+            Modifier.padding(6.dp).height(knob).fillMaxWidth().drawBehind {
+                drawRoundRect(c.rust, size = size.copy(width = size.height + x), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2), alpha = 0.55f * p())
+            },
         )
         Text(
-            if (going) "Sending" else text, Modifier.align(Alignment.Center).padding(horizontal = 60.dp).graphicsLayer { alpha = if (going) 1f else 1f - p * 1.3f },
+            if (going) "Sending" else text, Modifier.align(Alignment.Center).padding(horizontal = 60.dp).graphicsLayer { alpha = if (going) 1f else (1f - p() * 1.3f).coerceAtLeast(0f) },
             style = Type.button, color = if (enabled) c.onAction else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         // The whole track listens, so the thumb doesn't have to land on the planet, and passing
@@ -276,7 +280,7 @@ fun SlideToSend(text: String, busy: Boolean, enabled: Boolean, onSend: () -> Uni
         ) {
             Box(Modifier.padding(6.dp).offset { IntOffset(x.roundToInt(), 0) }.size(knob), Alignment.Center) {
                 if (busy) CircularProgressIndicator(Modifier.size(30.dp), c.onAction, 3.dp)
-                else Planet(Modifier.size(knob).graphicsLayer { rotationZ = p * 200f; alpha = if (enabled) 1f else 0.5f }, spin = false, turn = 180f + p * 220f)
+                else Planet(Modifier.size(knob).graphicsLayer { rotationZ = p() * 200f; alpha = if (enabled) 1f else 0.5f }, spin = false, turn = 180f + roll * 220f)
             }
         }
     }
