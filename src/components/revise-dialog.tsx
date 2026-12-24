@@ -86,7 +86,7 @@ export function ReviseDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="max-h-[92dvh] max-w-4xl grid-rows-[auto_minmax(0,1fr)_auto] gap-0 p-0">
+      <DialogContent className="max-h-[92dvh] max-w-4xl grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0">
         <DialogHeader className="border-b px-6 py-4">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>

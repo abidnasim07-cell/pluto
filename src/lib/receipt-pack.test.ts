@@ -3,15 +3,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildReceiptPdf,
-  extOf,
   groupByClaim,
   indexCsv,
   packName,
   pdfText,
-  slug,
   zipName,
   type ReceiptLine,
 } from "./receipt-pack";
+import { extOf, slug } from "@/lib/receipt-names";
 
 const line = (over: Partial<ReceiptLine> = {}): ReceiptLine => ({
   itemId: "11111111-1111-1111-1111-111111111111",

@@ -1,22 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Download, FilterX, Printer } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 
-import { Cue, EmptyState, PageHeader, RibbonAction } from "@/components/bc/page";
+import { BarList, Columns } from "@/components/admin/bars";
+import {
+  EmptyState,
+  PageHeader,
+  PageNote,
+  RibbonAction,
+  StatStrip,
+  fieldClass,
+  pageWidth,
+} from "@/components/bc/page";
 import { ReportDetail, type DetailKind } from "@/components/report-detail";
-import { CueRowSkeleton, DashboardSkeleton, TableSkeleton } from "@/components/skeletons";
+import { ListPageSkeleton, StatStripSkeleton, TableSkeleton } from "@/components/skeletons";
+import { StatusBadge } from "@/components/status-badge";
 import { downloadCsv, printPage } from "@/lib/export";
 import { NoAccess } from "@/components/no-access";
 import { useAuth } from "@/lib/auth";
@@ -31,14 +29,7 @@ import {
   useReportItems,
 } from "@/lib/queries";
 import { STATUS_LABEL, formatINR, type ClaimStatus } from "@/lib/reimbursement";
-import {
-  buildReport,
-  spendOf,
-  type Basis,
-  type RangeKey,
-  type ReportFilters,
-  type Slice,
-} from "@/lib/report";
+import { buildReport, spendOf, type Basis, type RangeKey, type ReportFilters } from "@/lib/report";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/reports")({
@@ -53,24 +44,8 @@ const RANGES: Array<[RangeKey, string]> = [
   ["all", "All time"],
 ];
 
-const STATUS_COLOR: Record<ClaimStatus, string> = {
-  draft: "var(--muted-foreground)",
-  submitted: "var(--chart-1)",
-  approved: "var(--chart-3)",
-  paid: "var(--chart-2)",
-  rejected: "var(--chart-5)",
-};
-
-/** ₹12.5k / ₹3.2L style labels so axis ticks stay short. */
-function compact(n: number): string {
-  const a = Math.abs(n);
-  if (a >= 1e7) return `₹${(n / 1e7).toFixed(1)}Cr`;
-  if (a >= 1e5) return `₹${(n / 1e5).toFixed(1)}L`;
-  if (a >= 1e3) return `₹${(n / 1e3).toFixed(1)}k`;
-  return `₹${Math.round(n)}`;
-}
-
-function Panel({
+/** One chart or list of the report, with its name. */
+function Section({
   title,
   hint,
   children,
@@ -82,95 +57,18 @@ function Panel({
   className?: string;
 }) {
   return (
-    <section className={cn("rounded-md border bg-bc-tile p-4 print:break-inside-avoid", className)}>
-      <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold">{title}</h2>
+    <section
+      className={cn(
+        "min-w-0 rounded-2xl border bg-background p-5 print:break-inside-avoid",
+        className,
+      )}
+    >
+      <div className="mb-4 flex items-baseline justify-between gap-2">
+        <h2 className="text-[15px] font-semibold">{title}</h2>
         {hint && <span className="text-xs text-muted-foreground print:hidden">{hint}</span>}
       </div>
       {children}
     </section>
-  );
-}
-
-const AXIS_TICK = { fill: "var(--muted-foreground)", fontSize: 11 };
-const AXIS_LINE = { stroke: "var(--border)" };
-
-const tooltipStyle = {
-  background: "var(--popover)",
-  border: "1px solid var(--border)",
-  borderRadius: 6,
-  fontSize: 12,
-  color: "var(--popover-foreground)",
-};
-
-/** A bar chart whose bars act as slicers: click one to filter the whole dashboard. */
-function SliceBars({
-  data,
-  selected,
-  onPick,
-  horizontal,
-}: {
-  data: Slice[];
-  selected: string | undefined;
-  onPick: (key: string) => void;
-  horizontal?: boolean;
-}) {
-  if (data.length === 0) return <EmptyState>No spend in this view.</EmptyState>;
-  const height = horizontal ? Math.max(180, data.length * 34 + 30) : 240;
-  return (
-    <div style={{ height }} className="w-full">
-      <ResponsiveContainer>
-        <BarChart
-          data={data}
-          layout={horizontal ? "vertical" : "horizontal"}
-          margin={{ left: horizontal ? 8 : -8, right: 12, top: 4, bottom: 0 }}
-        >
-          <CartesianGrid
-            strokeDasharray="3 3"
-            stroke="var(--border)"
-            vertical={!horizontal}
-            horizontal={!horizontal}
-          />
-          {/* axes must be direct children: recharts does not look inside fragments */}
-          <XAxis
-            tick={AXIS_TICK}
-            axisLine={AXIS_LINE}
-            tickLine={false}
-            {...(horizontal
-              ? { type: "number" as const, tickFormatter: compact }
-              : { type: "category" as const, dataKey: "label" })}
-          />
-          <YAxis
-            tick={AXIS_TICK}
-            axisLine={AXIS_LINE}
-            tickLine={false}
-            {...(horizontal
-              ? { type: "category" as const, dataKey: "label", width: 92 }
-              : { type: "number" as const, tickFormatter: compact, width: 52 })}
-          />
-          <Tooltip
-            cursor={{ fill: "var(--muted)", opacity: 0.5 }}
-            contentStyle={tooltipStyle}
-            formatter={(v) => [formatINR(Number(v)), "Spend"]}
-          />
-          <Bar
-            isAnimationActive={false}
-            dataKey="amount"
-            radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]}
-            cursor="pointer"
-            onClick={(d: unknown) => onPick((d as Slice).key)}
-          >
-            {data.map((s) => (
-              <Cell
-                key={s.key}
-                fill="var(--chart-1)"
-                fillOpacity={selected && selected !== s.key ? 0.3 : 1}
-              />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
   );
 }
 
@@ -203,8 +101,8 @@ function Reports() {
   );
   const report = useMemo(() => buildReport(q.data ?? [], f, ledger), [q.data, f, ledger]);
 
-  if (loading) return <DashboardSkeleton />;
-  if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (loading) return <ListPageSkeleton />;
+  if (!isAdmin) return <PageNote>Only admins can open this page.</PageNote>;
   if (!can("ledger_reports")) return <NoAccess right="ledger_reports" featureOn={featureOn} />;
 
   const pick = (dim: "category" | "employee" | "month") => (key: string) =>
@@ -304,13 +202,13 @@ function Reports() {
         </RibbonAction>
       </PageHeader>
 
-      <div className="space-y-4 p-4 sm:p-6">
+      <div className={cn(pageWidth, "space-y-4 pt-3 pb-10")}>
         <div className="flex flex-wrap items-center gap-2 text-[13px] print:hidden">
           <select
             aria-label="Period"
             value={f.range}
             onChange={(e) => setF((c) => ({ ...c, range: e.target.value as RangeKey }))}
-            className="h-8 rounded-md border border-input bg-background px-2"
+            className={fieldClass}
           >
             {RANGES.map(([k, label]) => (
               <option key={k} value={k}>
@@ -319,7 +217,7 @@ function Reports() {
             ))}
           </select>
           <div
-            className="flex overflow-hidden rounded-md border border-input"
+            className="flex rounded-full border bg-background p-0.5"
             role="group"
             aria-label="Charts show"
           >
@@ -335,10 +233,10 @@ function Reports() {
                 aria-pressed={f.basis === k}
                 onClick={() => setF((c) => ({ ...c, basis: k }))}
                 className={cn(
-                  "h-8 px-3 transition-colors",
+                  "h-8 cursor-pointer rounded-full px-3.5 font-medium transition-colors",
                   f.basis === k
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-background hover:bg-muted",
+                    ? "bg-foreground text-background"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {label}
@@ -350,7 +248,7 @@ function Reports() {
               key={s.dim}
               type="button"
               onClick={() => setF((c) => ({ ...c, [s.dim]: undefined }))}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-accent px-3 font-medium text-accent-foreground hover:bg-accent/70"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-accent px-3.5 font-medium text-accent-foreground hover:bg-accent/70"
             >
               {s.label} <span aria-hidden>×</span>
               <span className="sr-only">Remove filter</span>
@@ -359,9 +257,9 @@ function Reports() {
         </div>
 
         {busy ? (
-          <div className="space-y-6">
-            <CueRowSkeleton />
-            <div className="border bg-background">
+          <div className="space-y-4">
+            <StatStripSkeleton count={6} />
+            <div className="overflow-hidden rounded-2xl border bg-background">
               <TableSkeleton rows={5} cols={4} />
             </div>
           </div>
@@ -370,176 +268,120 @@ function Reports() {
         ) : (
           <>
             {/* Money: what was claimed and approved, what was spent in total, and where users stand. */}
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-              <Cue
-                className="min-w-0"
-                label="Claimed"
-                value={formatINR(report.claimed)}
-                caption={`${report.claimCount} ${report.claimCount === 1 ? "claim" : "claims"}`}
-                onClick={() => setDetail("claimed")}
-              />
-              <Cue
-                className="min-w-0"
-                label="Approved"
-                value={formatINR(report.approved)}
-                caption="claims, after cuts and revisions"
-                tone="good"
-                onClick={() => setDetail("approved")}
-              />
-              <Cue
-                className="min-w-0"
-                label="Direct spend"
-                value={f.employee ? "—" : formatINR(report.directSpend.total)}
-                caption={
-                  f.employee
+            <StatStrip
+              className="sm:grid-cols-3 lg:auto-cols-auto lg:grid-flow-row lg:grid-cols-3 xl:grid-cols-6"
+              stats={[
+                {
+                  label: "Claimed",
+                  value: formatINR(report.claimed),
+                  caption: `${report.claimCount} ${report.claimCount === 1 ? "claim" : "claims"}`,
+                  onClick: () => setDetail("claimed"),
+                },
+                {
+                  label: "Approved",
+                  value: formatINR(report.approved),
+                  caption: "claims, after cuts and revisions",
+                  onClick: () => setDetail("approved"),
+                },
+                {
+                  label: "Direct spend",
+                  value: f.employee ? "—" : formatINR(report.directSpend.total),
+                  caption: f.employee
                     ? "not tied to a user"
                     : `${report.directSpend.entries.length} vendor ${
                         report.directSpend.entries.length === 1 ? "payment" : "payments"
-                      }`
-                }
-                onClick={() => setDetail("direct")}
-              />
-              <Cue
-                className="min-w-0"
-                label="Total spend"
-                value={formatINR(report.totalSpend)}
-                caption={f.employee ? "approved for this user" : "approved + direct spend"}
-                tone="good"
-                onClick={() => setDetail("total")}
-              />
-              <Cue
-                className="min-w-0"
-                label="Paid"
-                value={formatINR(report.paid)}
-                caption="to users, incl. adjustments"
-                onClick={() => setDetail("paid")}
-              />
-              <Cue
-                className="min-w-0"
-                onClick={() => setDetail("due")}
-                label={report.due !== null && report.due < 0 ? "Advance" : "Due"}
-                value={report.due === null ? "—" : formatINR(Math.abs(report.due))}
-                caption={
-                  report.due === null
-                    ? "not split by category or month"
-                    : report.due < 0
-                      ? "paid ahead of approvals"
-                      : "approved, not yet paid"
-                }
-                tone={report.due !== null && report.due > 0 ? "attention" : "default"}
-              />
-            </div>
+                      }`,
+                  onClick: () => setDetail("direct"),
+                },
+                {
+                  label: "Total spend",
+                  value: formatINR(report.totalSpend),
+                  caption: f.employee ? "approved for this user" : "approved + direct spend",
+                  onClick: () => setDetail("total"),
+                },
+                {
+                  label: "Paid",
+                  value: formatINR(report.paid),
+                  caption: "to users, incl. adjustments",
+                  onClick: () => setDetail("paid"),
+                },
+                {
+                  label: report.due !== null && report.due < 0 ? "Advance" : "Due",
+                  value: report.due === null ? "—" : formatINR(Math.abs(report.due)),
+                  caption:
+                    report.due === null
+                      ? "not split by category or month"
+                      : report.due < 0
+                        ? "paid ahead of approvals"
+                        : "approved, not yet paid",
+                  tone: report.due !== null && report.due > 0 ? "attention" : "default",
+                  onClick: () => setDetail("due"),
+                },
+              ]}
+            />
             {/* Workflow: how claims move through approval. */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <Cue
-                className="min-w-0 min-h-20"
-                label="Waiting for review"
-                value={formatINR(report.waiting)}
-                caption="submitted, not yet decided"
-                tone={report.waiting > 0 ? "attention" : "default"}
-              />
-              <Cue
-                className="min-w-0 min-h-20"
-                label="Auto approved"
-                value={pct === null ? "—" : `${Math.round(pct * 100)}%`}
-                caption="of approved claims"
-              />
-              <Cue
-                className="min-w-0 min-h-20"
-                label="Average review time"
-                value={
-                  hrs === null
-                    ? "—"
-                    : hrs < 48
-                      ? `${hrs.toFixed(1)} h`
-                      : `${(hrs / 24).toFixed(1)} d`
-                }
-                caption="by a person"
-              />
-            </div>
+            <StatStrip
+              className="grid-cols-1"
+              stats={[
+                {
+                  label: "Waiting for review",
+                  value: formatINR(report.waiting),
+                  caption: "submitted, not yet decided",
+                  tone: report.waiting > 0 ? "attention" : "default",
+                },
+                {
+                  label: "Auto approved",
+                  value: pct === null ? "—" : `${Math.round(pct * 100)}%`,
+                  caption: "of approved claims",
+                },
+                {
+                  label: "Average review time",
+                  value:
+                    hrs === null
+                      ? "—"
+                      : hrs < 48
+                        ? `${hrs.toFixed(1)} h`
+                        : `${(hrs / 24).toFixed(1)} d`,
+                  caption: "by a person",
+                },
+              ]}
+            />
 
             <div className="grid gap-4 lg:grid-cols-2">
-              <Panel title="Spend by month" hint="Click a month">
-                <SliceBars data={report.byMonth} selected={f.month} onPick={pick("month")} />
-              </Panel>
-              <Panel title="Spend by category" hint="Click a category">
-                <SliceBars
-                  data={report.byCategory}
-                  selected={f.category}
-                  onPick={pick("category")}
-                  horizontal
-                />
-              </Panel>
-              <Panel title="Top users" hint="Click a user">
-                <SliceBars
-                  data={report.byEmployee}
-                  selected={f.employee}
-                  onPick={pick("employee")}
-                  horizontal
-                />
-              </Panel>
-              <Panel title="Claims by status" hint="Amount in each status">
+              <Section title="Spend by month" hint="Click a month">
+                <Columns data={report.byMonth} selected={f.month} onPick={pick("month")} />
+              </Section>
+              <Section title="Spend by category" hint="Click a category">
+                <BarList data={report.byCategory} selected={f.category} onPick={pick("category")} />
+              </Section>
+              <Section title="Top users" hint="Click a user">
+                <BarList data={report.byEmployee} selected={f.employee} onPick={pick("employee")} />
+              </Section>
+              <Section title="Claims by status" hint="Amount in each status">
                 {report.byStatus.length === 0 ? (
                   <EmptyState>Nothing here.</EmptyState>
                 ) : (
-                  <div className="flex flex-wrap items-center gap-4">
-                    <div className="h-[220px] w-[220px]">
-                      <ResponsiveContainer>
-                        <PieChart>
-                          <Pie
-                            isAnimationActive={false}
-                            data={report.byStatus}
-                            dataKey="amount"
-                            nameKey="label"
-                            innerRadius={58}
-                            outerRadius={92}
-                            paddingAngle={2}
-                            stroke="var(--card)"
-                          >
-                            {report.byStatus.map((s) => (
-                              <Cell key={s.key} fill={STATUS_COLOR[s.key as ClaimStatus]} />
-                            ))}
-                          </Pie>
-                          <Tooltip
-                            contentStyle={tooltipStyle}
-                            formatter={(v, n) => [
-                              formatINR(Number(v)),
-                              STATUS_LABEL[n as ClaimStatus] ?? n,
-                            ]}
-                          />
-                        </PieChart>
-                      </ResponsiveContainer>
-                    </div>
-                    <ul className="space-y-1.5 text-[13px]">
-                      {report.byStatus.map((s) => (
-                        <li key={s.key} className="flex items-center gap-2">
-                          <span
-                            className="size-2.5 rounded-full"
-                            style={{ background: STATUS_COLOR[s.key as ClaimStatus] }}
-                          />
-                          <span className="w-20">{STATUS_LABEL[s.key as ClaimStatus]}</span>
-                          <span className="tabular-nums text-muted-foreground">
-                            {formatINR(s.amount)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                  <BarList
+                    data={report.byStatus.map((s) => ({
+                      ...s,
+                      label: STATUS_LABEL[s.key as ClaimStatus],
+                      name: <StatusBadge status={s.key as ClaimStatus} />,
+                    }))}
+                  />
                 )}
-              </Panel>
+              </Section>
               {report.directSpend.byCategory.length > 0 && !f.employee && (
-                <Panel
+                <Section
                   title="Direct spend by category"
                   hint="Vendor payments, not tied to any user · click a category"
                   className="lg:col-span-2"
                 >
-                  <SliceBars
+                  <BarList
                     data={report.directSpend.byCategory}
                     selected={f.category}
                     onPick={pick("category")}
-                    horizontal
                   />
-                </Panel>
+                </Section>
               )}
             </div>
           </>

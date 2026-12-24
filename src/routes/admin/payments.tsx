@@ -7,9 +7,10 @@ import { toast } from "sonner";
 import {
   EmptyState,
   ListSurface,
+  ListPage,
   PageHeader,
+  PageNote,
   RibbonAction,
-  SectionTitle,
 } from "@/components/bc/page";
 import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
@@ -52,8 +53,11 @@ const balanceText = (n: number) =>
   n < 0 ? `${formatINR(-n)} advance` : `${formatINR(n)} outstanding`;
 
 export const Route = createFileRoute("/admin/payments")({
-  // /admin/payments?new=true opens the "new payment" flow straight away (used by the search bar).
-  validateSearch: (s: Record<string, unknown>): { new?: true } => (s["new"] ? { new: true } : {}),
+  // ?new=true opens the "new payment" flow straight away; ?to=<user id> opens it for that user.
+  validateSearch: (s: Record<string, unknown>): { new?: true; to?: string } => ({
+    ...(s["new"] ? { new: true as const } : {}),
+    ...(typeof s["to"] === "string" ? { to: s["to"] } : {}),
+  }),
   head: () => ({ meta: [{ title: "Payments — Pluto" }] }),
   component: Payments,
 });
@@ -104,6 +108,15 @@ function Payments() {
     }
   }, [search.new, navigate]);
 
+  // Wait for every figure, so the amount filled in is what is owed now.
+  const ready = !!claims.data && !!payments.data && !!adjustments.data && !!people.data;
+  useEffect(() => {
+    if (!search.to || !ready) return;
+    const row = rows.find((r) => r.id === search.to);
+    if (row) pick(row.id, row.outstanding);
+    void navigate({ to: "/admin/payments", search: {}, replace: true });
+  }, [search.to, ready, rows, navigate]);
+
   const sel = rows.find((r) => r.id === selectedId);
   const totalDue = rows.reduce((s, r) => s + Math.max(r.outstanding, 0), 0);
 
@@ -132,7 +145,7 @@ function Payments() {
   });
 
   if (loading) return <ListPageSkeleton />;
-  if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!isAdmin) return <PageNote>Only admins can open this page.</PageNote>;
   if (!can("payments")) return <NoAccess right="payments" featureOn={featureOn} />;
 
   function pick(id: string, outstanding: number) {
@@ -152,7 +165,7 @@ function Payments() {
   );
 
   return (
-    <>
+    <ListPage>
       <PageHeader
         title="Payments"
         subtitle={`Payments made to users · ${formatINR(totalDue)} outstanding`}
@@ -222,12 +235,12 @@ function Payments() {
                 </TableRow>
               ))}
             </TableBody>
-            <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
+            <tfoot className="border-t bg-muted text-sm font-semibold">
               <tr>
-                <td className="px-3 py-1.5" colSpan={6}>
+                <td className="px-4 py-3" colSpan={6}>
                   Total · {history.length} {history.length === 1 ? "payment" : "payments"}
                 </td>
-                <td className="px-3 py-1.5 text-right tabular-nums">
+                <td className="px-4 py-3 text-right tabular-nums">
                   {formatINR(history.reduce((s, p) => s + p.amount, 0))}
                 </td>
               </tr>
@@ -240,14 +253,16 @@ function Payments() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>New payment</DialogTitle>
+            <DialogDescription>Choose who you paid.</DialogDescription>
           </DialogHeader>
           <Input
+            aria-label="Search user"
             placeholder="Search user"
             value={pickFilter}
             onChange={(e) => setPickFilter(e.target.value)}
             autoFocus
           />
-          <div className="max-h-72 overflow-auto border">
+          <div className="max-h-80 overflow-auto rounded-xl border">
             {payable.length === 0 ? (
               <EmptyState>{rows.length > 0 ? "No user matches." : "No users yet."}</EmptyState>
             ) : (
@@ -265,7 +280,12 @@ function Payments() {
                       className="cursor-pointer"
                       onClick={() => pick(r.id, r.outstanding)}
                     >
-                      <TableCell>{r.name}</TableCell>
+                      <TableCell>
+                        {/* The button makes the row work from the keyboard. */}
+                        <button type="button" className="cursor-pointer text-left font-medium">
+                          {r.name}
+                        </button>
+                      </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {balanceText(r.outstanding)}
                       </TableCell>
@@ -336,6 +356,6 @@ function Payments() {
           </form>
         </DialogContent>
       </Dialog>
-    </>
+    </ListPage>
   );
 }

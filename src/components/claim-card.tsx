@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Check,
   History,
+  ListChecks,
   PencilLine,
   Printer,
   RotateCcw,
@@ -16,15 +17,18 @@ import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import {
-  FactBox,
-  FactRow,
+  Banner,
+  ConfirmDialog,
   FastTab,
   Field,
   FieldGrid,
   PageHeader,
   RibbonAction,
   RibbonSeparator,
+  StatStrip,
   TextDialog,
+  pageWidth,
+  type Stat,
 } from "@/components/bc/page";
 import { ApproveDialog } from "@/components/approve-dialog";
 import { ReviseDialog } from "@/components/revise-dialog";
@@ -95,6 +99,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const [reversing, setReversing] = useState<ReverseTarget | null>(null);
   const [printing, setPrinting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const claimQ = useQuery({
     queryKey: ["claim", id],
@@ -180,7 +185,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
   if (claimQ.isLoading) return <CardPageSkeleton />;
   if (!claim) {
     return (
-      <div className="space-y-2 p-6 text-sm">
+      <div className={cn(pageWidth, "space-y-2 py-8 text-sm")}>
         <p>This claim does not exist or you do not have access to it.</p>
         {panel === "admin" ? (
           <Link to="/admin/claims" className="text-primary underline">
@@ -265,6 +270,45 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
     (i) => i.approved_amount != null && Number(i.approved_amount) < Number(i.amount),
   );
 
+  const stats: Stat[] = [
+    ...(isOwner
+      ? []
+      : [{ label: "User", value: userName, caption: claim.profiles?.email ?? undefined }]),
+    {
+      label: showApproved || approvalReversed ? "Claimed" : "Total",
+      value: formatINR(claim.total_amount),
+    },
+    ...(revisions[0]
+      ? [{ label: "First approved", value: formatINR(revisions[0].old_total) }]
+      : []),
+    ...(approvalReversed
+      ? [
+          {
+            label: "Approved",
+            value: formatINR(0),
+            caption: `was ${formatINR(approvedTotal)}, reversed`,
+          },
+        ]
+      : showApproved
+        ? [
+            {
+              label: "Approved",
+              value: formatINR(approvedTotal),
+              caption: partial
+                ? `${formatINR(Number(claim.total_amount) - approvedTotal)} not approved`
+                : undefined,
+            },
+          ]
+        : []),
+    { label: "Lines", value: items.length },
+    {
+      label: "Receipts",
+      value: receiptsNeeded === 0 ? "None" : `${receiptsAttached} of ${receiptsNeeded}`,
+      caption: receiptsNeeded === 0 ? "none required" : "required receipts attached",
+      tone: receiptsAttached < receiptsNeeded ? "attention" : "default",
+    },
+  ];
+
   return (
     <>
       <PageHeader
@@ -307,9 +351,7 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
               icon={Trash2}
               tone="danger"
               disabled={deleteClaim.isPending}
-              onClick={() => {
-                if (window.confirm("Delete this draft and its receipts?")) deleteClaim.mutate();
-              }}
+              onClick={() => setDeleting(true)}
             >
               Delete
             </RibbonAction>
@@ -378,322 +420,275 @@ export function ClaimCard({ id, panel }: { id: string; panel: Panel }) {
         )}
       </PageHeader>
 
-      <div className="grid items-start gap-4 p-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="space-y-4">
-          {approvalReversed && (
-            <div className="flex gap-3 border border-red-300 bg-red-50 px-4 py-3 text-[13px] text-red-950 dark:border-red-900 dark:bg-red-950/30 dark:text-red-100">
-              <Undo2 className="mt-0.5 size-4 shrink-0" />
-              <div className="space-y-0.5">
-                <p className="font-semibold">
-                  Approval reversed in the ledger on {formatDate(claim.approval_reversed_at)}
-                </p>
-                <p>
-                  The claim is shown as it was approved, but its approval no longer counts: the
-                  ledger has a reversal entry under {docRef(claim)}, and nothing is due for it.
-                </p>
-              </div>
-            </div>
-          )}
-          {lastRevision && (
-            <div className="flex gap-3 border border-sky-300 bg-sky-50 px-4 py-3 text-[13px] text-sky-950 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-100">
-              <History className="mt-0.5 size-4 shrink-0" />
-              <div className="space-y-0.5">
-                <p className="font-semibold">
-                  Revised: approved {formatINR(lastRevision.old_total)} →{" "}
-                  {formatINR(lastRevision.new_total)} on {formatDate(lastRevision.created_at)}
-                </p>
-                <p>
-                  {revisions.length > 1 ? `Revised ${revisions.length} times. ` : ""}
-                  The original approval stays in the ledger; each revision adds a claim revision
-                  entry under {docRef(claim)}. See Revisions below for the reasons.
-                </p>
-              </div>
-            </div>
-          )}
-          {partial && (
-            <div className="flex gap-3 border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
-              <Scissors className="mt-0.5 size-4 shrink-0" />
-              <div className="space-y-0.5">
-                <p className="font-semibold">
-                  Part approved: {formatINR(approvedTotal)} of {formatINR(claim.total_amount)}
-                </p>
-                <p>
-                  {formatINR(Number(claim.total_amount) - approvedTotal)} was not approved on{" "}
-                  {cutLines.length} {cutLines.length === 1 ? "line" : "lines"}. The reason is shown
-                  on each line below. Only the approved amount is posted to the ledger.
-                </p>
-              </div>
-            </div>
-          )}
-          <FastTab title="General" summary={claim.title}>
-            {editable ? (
-              <div className="space-y-4">
-                <FieldGrid>
-                  <Field label="Claim no.">
-                    {claim.claim_number ? claimRef(claim.claim_number) : "Given on submit"}
-                  </Field>
-                  <Field label="Created">{formatDate(claim.created_at)}</Field>
-                </FieldGrid>
-                <ClaimDetailsForm claim={claim} onSaved={refresh} />
-              </div>
+      <div className={cn(pageWidth, "space-y-4 pt-3 pb-8")}>
+        <StatStrip stats={stats} />
+        {approvalReversed && (
+          <Banner
+            icon={Undo2}
+            tone="red"
+            title={`Approval reversed in the ledger on ${formatDate(claim.approval_reversed_at)}`}
+          >
+            The claim is shown as it was approved, but its approval no longer counts: the ledger has
+            a reversal entry under {docRef(claim)}, and nothing is due for it.
+          </Banner>
+        )}
+        {lastRevision && (
+          <Banner
+            icon={History}
+            tone="sky"
+            title={`Revised: approved ${formatINR(lastRevision.old_total)} → ${formatINR(lastRevision.new_total)} on ${formatDate(lastRevision.created_at)}`}
+          >
+            {revisions.length > 1 ? `Revised ${revisions.length} times. ` : ""}
+            The original approval stays in the ledger; each revision adds a claim revision entry
+            under {docRef(claim)}. See Revisions below for the reasons.
+          </Banner>
+        )}
+        {partial && (
+          <Banner
+            icon={Scissors}
+            tone="amber"
+            title={`Part approved: ${formatINR(approvedTotal)} of ${formatINR(claim.total_amount)}`}
+          >
+            {formatINR(Number(claim.total_amount) - approvedTotal)} was not approved on{" "}
+            {cutLines.length} {cutLines.length === 1 ? "line" : "lines"}. The reason is shown on
+            each line below. Only the approved amount is posted to the ledger.
+          </Banner>
+        )}
+        {editable && (
+          <Banner
+            icon={check.ok ? Check : ListChecks}
+            tone={check.ok ? "green" : "amber"}
+            title="Before you submit"
+          >
+            {check.ok ? (
+              "Everything looks good. Use Submit for approval."
             ) : (
+              <ul className="list-disc space-y-1 pl-4">
+                {check.problems.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            )}
+          </Banner>
+        )}
+        <FastTab title="General" summary={claim.title}>
+          {editable ? (
+            <div className="space-y-4">
               <FieldGrid>
                 <Field label="Claim no.">
-                  <span className="font-mono text-xs">{claimRef(claim.claim_number)}</span>
-                </Field>
-                <Field label="Posted no.">
-                  {claim.posted_number ? (
-                    <span className="font-mono text-xs">{postedRef(claim.posted_number)}</span>
-                  ) : (
-                    "—"
-                  )}
-                </Field>
-                <Field label="User">{personName(claim.profiles)}</Field>
-                <Field label="Status">
-                  <StatusBadge status={claim.status} />
+                  {claim.claim_number ? claimRef(claim.claim_number) : "Given on submit"}
                 </Field>
                 <Field label="Created">{formatDate(claim.created_at)}</Field>
-                <Field label="Submitted">{formatDate(claim.submitted_at)}</Field>
-                <Field label={claim.status === "rejected" ? "Rejected" : "Reviewed"}>
-                  {claim.reviewed_at
-                    ? formatDate(claim.reviewed_at)
-                    : claim.status === "submitted"
-                      ? "Awaiting review"
-                      : "—"}
-                </Field>
-                <Field label="Approval">
-                  {claim.auto_approved ? "Automatic" : claim.reviewed_at ? "By approver" : "—"}
-                </Field>
-                <Field label="Description" wide>
-                  {claim.description || "—"}
-                </Field>
-                {claim.review_comment && (
-                  <Field label="Reviewer comment" wide>
-                    {claim.review_comment}
-                  </Field>
-                )}
               </FieldGrid>
-            )}
-          </FastTab>
-
-          <FastTab
-            title="Lines"
-            summary={`${items.length} · ${formatINR(showApproved && !approvalReversed ? approvedTotal : claim.total_amount)}`}
-          >
-            <div className="-m-4">
-              {items.length === 0 ? (
-                <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">
-                  No expenses added yet.
-                </p>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Category</TableHead>
-                      <TableHead>Description</TableHead>
-                      <TableHead>Source</TableHead>
-                      <TableHead>Receipt</TableHead>
-                      <TableHead className="text-right">
-                        {showApproved ? "Claimed" : "Amount"}
-                      </TableHead>
-                      {showApproved && <TableHead className="text-right">Approved</TableHead>}
-                      {editable && <TableHead className="w-10" />}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {items.map((it) => (
-                      <ItemRow
-                        key={it.id}
-                        item={it}
-                        editable={editable}
-                        onChanged={refresh}
-                        threshold={receiptThreshold}
-                        categories={catsQ.data ?? []}
-                        showApproved={showApproved}
-                      />
-                    ))}
-                  </TableBody>
-                  <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
-                    <tr>
-                      <td className="px-3 py-1.5" colSpan={5}>
-                        Total
-                      </td>
-                      <td className="px-3 py-1.5 text-right tabular-nums">
-                        {formatINR(claim.total_amount)}
-                      </td>
-                      {showApproved && (
-                        <td className="px-3 py-1.5 text-right tabular-nums">
-                          {formatINR(approvedTotal)}
-                        </td>
-                      )}
-                      {editable && <td />}
-                    </tr>
-                  </tfoot>
-                </Table>
-              )}
-              {editable && userId && (
-                <div className="border-t bg-muted/20 p-4">
-                  <AddItemForm
-                    claimId={claim.id}
-                    userId={userId}
-                    categories={catsQ.data ?? []}
-                    onAdded={refresh}
-                    threshold={receiptThreshold}
-                  />
-                </div>
-              )}
+              <ClaimDetailsForm claim={claim} onSaved={refresh} />
             </div>
-          </FastTab>
-
-          {revisions.length > 0 && (
-            <FastTab title="Revisions" summary={`${revisions.length}`}>
-              <ol className="space-y-4 text-[13px]">
-                {[...revisions].reverse().map((rv) => {
-                  const up = rv.new_total > rv.old_total;
-                  return (
-                    <li key={rv.id} className="space-y-1.5">
-                      <div className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="w-28 text-muted-foreground">
-                          {formatDate(rv.created_at)}
-                        </span>
-                        <span className="font-semibold tabular-nums">
-                          {formatINR(rv.old_total)} → {formatINR(rv.new_total)}
-                        </span>
-                        <span
-                          className={cn(
-                            "tabular-nums",
-                            up
-                              ? "text-emerald-700 dark:text-emerald-300"
-                              : "text-amber-800 dark:text-amber-300",
-                          )}
-                        >
-                          ({up ? "+" : "−"}
-                          {formatINR(Math.abs(rv.new_total - rv.old_total))})
-                        </span>
-                        <span className="text-muted-foreground">by {personName(rv.profiles)}</span>
-                        {rv.reversed_at && (
-                          <span className="rounded-sm bg-muted px-1 py-px text-[11px] font-medium text-muted-foreground">
-                            Reversed {formatDate(rv.reversed_at)}
-                          </span>
-                        )}
-                        {canReverse && rv.id === lastRevision?.id && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-6 gap-1 px-1.5 text-[12px] text-destructive"
-                            onClick={() => reverseRevision(rv)}
-                          >
-                            <RotateCcw className="size-3.5" /> Reverse
-                          </Button>
-                        )}
-                        {rv.comment && (
-                          <span className="text-muted-foreground">— {rv.comment}</span>
-                        )}
-                      </div>
-                      <ul className="ml-28 space-y-0.5">
-                        {rv.lines.map((ln) => (
-                          <li key={ln.item_id}>
-                            <span className="font-medium">{ln.description}</span>:{" "}
-                            <span className="tabular-nums">
-                              {formatINR(ln.old)} → {formatINR(ln.new)}
-                            </span>{" "}
-                            <span className="text-muted-foreground">· {ln.reason}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </li>
-                  );
-                })}
-              </ol>
-            </FastTab>
-          )}
-
-          <FastTab
-            title="History"
-            defaultOpen={false}
-            summary={`${(eventsQ.data ?? []).length} entries`}
-          >
-            {(eventsQ.data ?? []).length === 0 ? (
-              <p className="text-[13px] text-muted-foreground">Nothing yet.</p>
-            ) : (
-              <ol className="space-y-2 text-[13px]">
-                {(eventsQ.data ?? []).map((ev) => (
-                  <li key={ev.id} className="flex flex-wrap items-center gap-2">
-                    <span className="w-28 text-muted-foreground">{formatDate(ev.created_at)}</span>
-                    <StatusBadge status={ev.to_status} />
-                    <span>by {ev.actor_id ? personName(ev.profiles) : "automatic approval"}</span>
-                    {ev.comment && <span className="text-muted-foreground">— {ev.comment}</span>}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </FastTab>
-        </div>
-
-        <div className="space-y-4">
-          <FactBox title="Claim summary">
-            <FactRow label="Status">
-              <StatusBadge status={claim.status} />
-            </FactRow>
-            {showApproved || approvalReversed ? (
-              <>
-                <FactRow label="Claimed">{formatINR(claim.total_amount)}</FactRow>
-                {revisions[0] && (
-                  <FactRow label="First approved">{formatINR(revisions[0].old_total)}</FactRow>
+          ) : (
+            <FieldGrid>
+              <Field label="Claim no.">
+                <span className="font-mono text-xs">{claimRef(claim.claim_number)}</span>
+              </Field>
+              <Field label="Posted no.">
+                {claim.posted_number ? (
+                  <span className="font-mono text-xs">{postedRef(claim.posted_number)}</span>
+                ) : (
+                  "—"
                 )}
-                <FactRow label="Approved">
-                  {approvalReversed ? (
-                    <span>
-                      {formatINR(0)}{" "}
-                      <span className="text-xs text-muted-foreground">
-                        (was {formatINR(approvedTotal)}, reversed)
-                      </span>
-                    </span>
-                  ) : (
-                    formatINR(approvedTotal)
-                  )}
-                </FactRow>
-                {partial && (
-                  <FactRow label="Not approved">
-                    <span className="text-amber-800 dark:text-amber-300">
-                      {formatINR(Number(claim.total_amount) - approvedTotal)}
-                    </span>
-                  </FactRow>
-                )}
-              </>
-            ) : (
-              <FactRow label="Total">{formatINR(claim.total_amount)}</FactRow>
-            )}
-            <FactRow label="Lines">{items.length}</FactRow>
-            <FactRow label="Receipts">
-              {receiptsNeeded === 0
-                ? "None required"
-                : `${receiptsAttached} of ${receiptsNeeded} attached`}
-            </FactRow>
-          </FactBox>
-          {!isOwner && (
-            <FactBox title="User">
-              <FactRow label="Name">{personName(claim.profiles)}</FactRow>
-              <FactRow label="Email">{claim.profiles?.email ?? "—"}</FactRow>
-            </FactBox>
-          )}
-          {editable && (
-            <FactBox title="Before you submit">
-              {check.ok ? (
-                <p className="text-emerald-700">Everything looks good. Use Submit for approval.</p>
-              ) : (
-                <ul className="list-disc space-y-1 pl-4 text-amber-800">
-                  {check.problems.map((p) => (
-                    <li key={p}>{p}</li>
-                  ))}
-                </ul>
+              </Field>
+              <Field label="User">{personName(claim.profiles)}</Field>
+              <Field label="Status">
+                <StatusBadge status={claim.status} />
+              </Field>
+              <Field label="Created">{formatDate(claim.created_at)}</Field>
+              <Field label="Submitted">{formatDate(claim.submitted_at)}</Field>
+              <Field label={claim.status === "rejected" ? "Rejected" : "Reviewed"}>
+                {claim.reviewed_at
+                  ? formatDate(claim.reviewed_at)
+                  : claim.status === "submitted"
+                    ? "Awaiting review"
+                    : "—"}
+              </Field>
+              <Field label="Approval">
+                {claim.auto_approved ? "Automatic" : claim.reviewed_at ? "By approver" : "—"}
+              </Field>
+              <Field label="Description" wide>
+                {claim.description || "—"}
+              </Field>
+              {claim.review_comment && (
+                <Field label="Reviewer comment" wide>
+                  {claim.review_comment}
+                </Field>
               )}
-            </FactBox>
+            </FieldGrid>
           )}
-        </div>
+        </FastTab>
+
+        <FastTab
+          title="Lines"
+          flush
+          summary={`${items.length} · ${formatINR(showApproved && !approvalReversed ? approvedTotal : claim.total_amount)}`}
+        >
+          <>
+            {items.length === 0 ? (
+              <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">
+                No expenses added yet.
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Category</TableHead>
+                    <TableHead>Description</TableHead>
+                    <TableHead>Source</TableHead>
+                    <TableHead>Receipt</TableHead>
+                    <TableHead className="text-right">
+                      {showApproved ? "Claimed" : "Amount"}
+                    </TableHead>
+                    {showApproved && <TableHead className="text-right">Approved</TableHead>}
+                    {editable && (
+                      <TableHead className="w-10">
+                        <span className="sr-only">Remove</span>
+                      </TableHead>
+                    )}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((it) => (
+                    <ItemRow
+                      key={it.id}
+                      item={it}
+                      editable={editable}
+                      onChanged={refresh}
+                      threshold={receiptThreshold}
+                      categories={catsQ.data ?? []}
+                      showApproved={showApproved}
+                    />
+                  ))}
+                </TableBody>
+                <tfoot className="border-t bg-muted text-sm font-semibold">
+                  <tr>
+                    <td className="px-4 py-3" colSpan={5}>
+                      Total
+                    </td>
+                    <td className="px-4 py-3 text-right tabular-nums">
+                      {formatINR(claim.total_amount)}
+                    </td>
+                    {showApproved && (
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {formatINR(approvedTotal)}
+                      </td>
+                    )}
+                    {editable && <td />}
+                  </tr>
+                </tfoot>
+              </Table>
+            )}
+            {editable && userId && (
+              <div className="border-t bg-muted/20 p-4">
+                <AddItemForm
+                  claimId={claim.id}
+                  userId={userId}
+                  categories={catsQ.data ?? []}
+                  onAdded={refresh}
+                  threshold={receiptThreshold}
+                />
+              </div>
+            )}
+          </>
+        </FastTab>
+
+        {revisions.length > 0 && (
+          <FastTab title="Revisions" summary={`${revisions.length}`}>
+            <ol className="space-y-4 text-[13px]">
+              {[...revisions].reverse().map((rv) => {
+                const up = rv.new_total > rv.old_total;
+                return (
+                  <li key={rv.id} className="space-y-1.5">
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="w-28 text-muted-foreground">
+                        {formatDate(rv.created_at)}
+                      </span>
+                      <span className="font-semibold tabular-nums">
+                        {formatINR(rv.old_total)} → {formatINR(rv.new_total)}
+                      </span>
+                      <span
+                        className={cn(
+                          "tabular-nums",
+                          up
+                            ? "text-emerald-700 dark:text-emerald-300"
+                            : "text-amber-800 dark:text-amber-300",
+                        )}
+                      >
+                        ({up ? "+" : "−"}
+                        {formatINR(Math.abs(rv.new_total - rv.old_total))})
+                      </span>
+                      <span className="text-muted-foreground">by {personName(rv.profiles)}</span>
+                      {rv.reversed_at && (
+                        <span className="rounded-sm bg-muted px-1 py-px text-[11px] font-medium text-muted-foreground">
+                          Reversed {formatDate(rv.reversed_at)}
+                        </span>
+                      )}
+                      {canReverse && rv.id === lastRevision?.id && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 gap-1 px-1.5 text-[12px] text-destructive"
+                          onClick={() => reverseRevision(rv)}
+                        >
+                          <RotateCcw className="size-3.5" /> Reverse
+                        </Button>
+                      )}
+                      {rv.comment && <span className="text-muted-foreground">— {rv.comment}</span>}
+                    </div>
+                    <ul className="ml-28 space-y-0.5">
+                      {rv.lines.map((ln) => (
+                        <li key={ln.item_id}>
+                          <span className="font-medium">{ln.description}</span>:{" "}
+                          <span className="tabular-nums">
+                            {formatINR(ln.old)} → {formatINR(ln.new)}
+                          </span>{" "}
+                          <span className="text-muted-foreground">· {ln.reason}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                );
+              })}
+            </ol>
+          </FastTab>
+        )}
+
+        <FastTab
+          title="History"
+          defaultOpen={false}
+          summary={`${(eventsQ.data ?? []).length} ${(eventsQ.data ?? []).length === 1 ? "entry" : "entries"}`}
+        >
+          {(eventsQ.data ?? []).length === 0 ? (
+            <p className="text-[13px] text-muted-foreground">Nothing yet.</p>
+          ) : (
+            <ol className="space-y-2 text-[13px]">
+              {(eventsQ.data ?? []).map((ev) => (
+                <li key={ev.id} className="flex flex-wrap items-center gap-2">
+                  <span className="w-28 text-muted-foreground">{formatDate(ev.created_at)}</span>
+                  <StatusBadge status={ev.to_status} />
+                  <span>by {ev.actor_id ? personName(ev.profiles) : "automatic approval"}</span>
+                  {ev.comment && <span className="text-muted-foreground">— {ev.comment}</span>}
+                </li>
+              ))}
+            </ol>
+          )}
+        </FastTab>
       </div>
 
+      <ConfirmDialog
+        open={deleting}
+        onOpenChange={setDeleting}
+        title="Delete this draft?"
+        description="The draft and its receipts are deleted for good."
+        confirmLabel="Delete draft"
+        busy={deleteClaim.isPending}
+        onConfirm={() => deleteClaim.mutate()}
+      />
       <ApproveDialog
         open={dialog === "approve"}
         onOpenChange={(o) => !o && setDialog(null)}
@@ -858,7 +853,8 @@ function ItemRow({
       <TableCell>
         {item.receipt_path ? (
           <button
-            className="text-primary underline underline-offset-2"
+            type="button"
+            className="cursor-pointer text-primary underline underline-offset-2"
             onClick={() => void openReceipt()}
           >
             View
@@ -1023,9 +1019,9 @@ function AddItemForm({
         />
       </div>
       <div className="space-y-1 sm:col-span-2">
-        <Label>Category</Label>
+        <Label htmlFor="item-category">Category</Label>
         <Select value={categoryId} onValueChange={setCategoryId}>
-          <SelectTrigger>
+          <SelectTrigger id="item-category">
             <SelectValue placeholder="Choose" />
           </SelectTrigger>
           <SelectContent>

@@ -3,7 +3,15 @@ import { Plus } from "lucide-react";
 
 import { CutNotice } from "@/components/cut-notice";
 import { ClaimsTable } from "@/components/claims-table";
-import { Cue, EmptyState, PageHeader, RibbonAction, SectionTitle } from "@/components/bc/page";
+import {
+  Cue,
+  EmptyState,
+  PageHeader,
+  Panel,
+  RibbonAction,
+  SectionTitle,
+  pageWidth,
+} from "@/components/bc/page";
 import { CueRowSkeleton, TableSkeleton } from "@/components/skeletons";
 import { MobileHome } from "@/components/mobile/home";
 import { useAuth } from "@/lib/auth";
@@ -82,7 +90,7 @@ function DesktopHome() {
         </RibbonAction>
       </PageHeader>
 
-      <div className="space-y-8 p-6">
+      <div className={`${pageWidth} space-y-8 pt-4 pb-8`}>
         {!loading && <CutNotice claims={myClaims} />}
         <section className="space-y-3">
           <SectionTitle>My activities</SectionTitle>
@@ -137,7 +145,7 @@ function DesktopHome() {
         <div className="grid gap-6">
           <section className="space-y-2">
             <SectionTitle>My recent claims</SectionTitle>
-            <div className="border bg-background">
+            <Panel>
               {mine.isLoading ? (
                 <TableSkeleton rows={4} />
               ) : myClaims.length === 0 ? (
@@ -145,7 +153,7 @@ function DesktopHome() {
               ) : (
                 <ClaimsTable claims={myClaims.slice(0, 6)} />
               )}
-            </div>
+            </Panel>
           </section>
         </div>
       </div>

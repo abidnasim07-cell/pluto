@@ -8,8 +8,10 @@ import { ClaimsTable } from "@/components/claims-table";
 import {
   EmptyState,
   FilterTabs,
+  ListPage,
   ListSurface,
   PageHeader,
+  PageNote,
   RibbonAction,
   TextDialog,
 } from "@/components/bc/page";
@@ -62,7 +64,7 @@ function Approvals() {
   const viewLoading =
     view === "pending" ? pending.isLoading : view === "auto" ? auto.isLoading : reviewed.isLoading;
   if (!isApprover) {
-    return <p className="p-6 text-sm">You do not have access to approvals.</p>;
+    return <PageNote>You do not have access to approvals.</PageNote>;
   }
 
   const waiting = pending.data ?? [];
@@ -88,7 +90,7 @@ function Approvals() {
     });
 
   return (
-    <>
+    <ListPage>
       <PageHeader title="Approvals">
         <RibbonAction
           icon={CheckCheck}
@@ -174,6 +176,6 @@ function Approvals() {
         busy={bulk.isPending}
         onConfirm={(comment) => bulk.mutate({ decision: "rejected", comment })}
       />
-    </>
+    </ListPage>
   );
 }

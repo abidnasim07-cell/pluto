@@ -12,10 +12,20 @@ import {
   RefreshCw,
   Undo2,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 
-import { LedgerPane } from "@/components/ledger-pane";
-import { EmptyState, RibbonAction, RibbonSeparator } from "@/components/bc/page";
+import { LedgerFilterRow } from "@/components/ledger-filters";
+import {
+  EmptyState,
+  FilterTabs,
+  FindBox,
+  ListPage,
+  ListSurface,
+  PageHeader,
+  PageNote,
+  RibbonAction,
+  ribbonButton,
+} from "@/components/bc/page";
 import { ReverseDialog, type ReverseTarget } from "@/components/reverse-dialog";
 import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
@@ -33,7 +43,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -45,6 +54,7 @@ import {
 import { NoAccess } from "@/components/no-access";
 import { useAuth } from "@/lib/auth";
 import { downloadText, printPage } from "@/lib/export";
+import { useGradualRows } from "@/lib/use-gradual-rows";
 import { cn } from "@/lib/utils";
 import {
   LEDGER_TYPE_LABEL,
@@ -60,6 +70,7 @@ import {
   isReversedEntry,
   filterLedger,
   sortLedger,
+  withView,
   type LedgerFilters,
   type SortDir,
   type SortKey,
@@ -130,7 +141,7 @@ function LedgerPage() {
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState<LedgerFilters>(DEFAULT_FILTERS);
   const [employee, setEmployee] = useState("");
-  const [paneOpen, setPaneOpen] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(true);
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "date", dir: "desc" });
   const [selected, setSelected] = useState<number | null>(null);
   const [hidden, setHidden] = useState<ColId[]>([]);
@@ -146,7 +157,7 @@ function LedgerPage() {
       }
       return next;
     });
-  const cols = COLUMNS.filter((c) => !hidden.includes(c.id));
+  const cols = useMemo(() => COLUMNS.filter((c) => !hidden.includes(c.id)), [hidden]);
 
   // The ledger shows reversed entries too, next to their reversal lines.
   const payments = useEmployeePayments(isAdmin, true);
@@ -203,13 +214,23 @@ function LedgerPage() {
       employee,
     ],
   );
+  // The filter boxes answer every key at once; the table catches up when the ledger is long.
+  const applied = useDeferredValue(filters);
   const shown = useMemo(
-    () => sortLedger(filterLedger(ledger, filters), sort.key, sort.dir),
-    [ledger, filters, sort],
+    () => sortLedger(filterLedger(ledger, applied), sort.key, sort.dir),
+    [ledger, applied, sort],
+  );
+  const rows = useGradualRows(shown);
+  const openEntry = useCallback(
+    (e: LedgerEntry) => {
+      if (e.claimId) void navigate({ to: "/admin/claims/$id", params: { id: e.claimId } });
+      else if (e.source) setOpenDoc(e.source);
+    },
+    [navigate],
   );
 
   if (loading) return <ListPageSkeleton />;
-  if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!isAdmin) return <PageNote>Only admins can open this page.</PageNote>;
   if (!can("ledger_reports")) return <NoAccess right="ledger_reports" featureOn={featureOn} />;
 
   const net = sumAmounts(shown.map((e) => ({ amount: e.debit - e.credit })));
@@ -249,10 +270,6 @@ function LedgerPage() {
       ),
     );
   }
-  function openEntry(e: LedgerEntry) {
-    if (e.claimId) void navigate({ to: "/admin/claims/$id", params: { id: e.claimId } });
-    else if (e.source) setOpenDoc(e.source);
-  }
   function clearFilters() {
     setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }));
     setEmployee("");
@@ -264,186 +281,181 @@ function LedgerPage() {
   const amountAt = cols.findIndex((c) => c.id === "amount");
 
   return (
-    // data-fit-viewport: the shell sizes itself to the window, so only the
-    // entries table scrolls (both ways); the ribbon and the left pane stay put.
-    <div data-fit-viewport className="flex min-h-0 flex-1 flex-col print:block">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-0.5 border-b bg-background px-3 py-1">
-        <h1 className="mr-3 text-base font-semibold">Ledger entries</h1>
-        <div className="flex flex-wrap items-center gap-0.5 print:hidden">
-          <RibbonAction icon={Filter} onClick={() => setPaneOpen((o) => !o)}>
-            Filters{filterCount > 0 ? ` (${filterCount})` : ""}
-          </RibbonAction>
-          <RibbonAction icon={FilterX} disabled={atDefault} onClick={clearFilters}>
-            Clear filters
-          </RibbonAction>
-          <RibbonSeparator />
-          <RibbonAction
-            icon={ExternalLink}
-            disabled={!canOpen}
-            title={canOpen ? undefined : "Select an entry first"}
-            onClick={() => current && openEntry(current)}
-          >
-            Open document
-          </RibbonAction>
-          <RibbonAction
-            icon={Undo2}
-            tone="danger"
-            disabled={!canReverseRow || !can("reverse")}
-            title={
-              current && !current.source
-                ? "Reverse an approval from its claim card"
-                : "Select a payment, adjustment or vendor payment"
-            }
-            onClick={() => current?.source && setOpenDoc(current.source)}
-          >
-            Reverse…
-          </RibbonAction>
-          <RibbonSeparator />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1.5 text-[13px] transition-colors hover:bg-accent"
+    <ListPage>
+      <PageHeader title="Ledger entries">
+        <RibbonAction
+          icon={ExternalLink}
+          disabled={!canOpen}
+          title={canOpen ? undefined : "Select an entry first"}
+          onClick={() => current && openEntry(current)}
+        >
+          Open document
+        </RibbonAction>
+        <RibbonAction
+          icon={Undo2}
+          tone="danger"
+          disabled={!canReverseRow || !can("reverse")}
+          title={
+            current && !current.source
+              ? "Reverse an approval from its claim card"
+              : "Select a payment, adjustment or vendor payment"
+          }
+          onClick={() => current?.source && setOpenDoc(current.source)}
+        >
+          Reverse…
+        </RibbonAction>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className={ribbonButton}>
+              <Columns3 aria-hidden className="size-4" /> Columns
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+            {COLUMNS.map((c) => (
+              <DropdownMenuCheckboxItem
+                key={c.id}
+                checked={!hidden.includes(c.id)}
+                onCheckedChange={(on) => setColumn(c.id, on === true)}
+                onSelect={(ev) => ev.preventDefault()}
               >
-                <Columns3 className="size-4" /> Columns
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              <DropdownMenuLabel>Show columns</DropdownMenuLabel>
-              {COLUMNS.map((c) => (
-                <DropdownMenuCheckboxItem
-                  key={c.id}
-                  checked={!hidden.includes(c.id)}
-                  onCheckedChange={(on) => setColumn(c.id, on === true)}
-                  onSelect={(ev) => ev.preventDefault()}
-                >
-                  {c.label}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <RibbonAction icon={RefreshCw} onClick={() => void queryClient.invalidateQueries()}>
-            Refresh
-          </RibbonAction>
-          <RibbonSeparator />
-          <RibbonAction
-            icon={Download}
-            disabled={shown.length === 0 || cols.length === 0}
-            title="Exports the entries and columns you see now"
-            onClick={exportCsv}
-          >
-            Export to Excel (CSV)
-          </RibbonAction>
-          <RibbonAction icon={Printer} disabled={shown.length === 0} onClick={printPage}>
-            Print / Save as PDF
-          </RibbonAction>
-        </div>
-        <Input
-          aria-label="Find entries"
-          className="ml-auto h-7 w-52 text-[13px] print:hidden"
-          placeholder="Find entries…"
-          value={filters.find}
-          onChange={(e) => setFilters({ ...filters, find: e.target.value })}
-        />
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col bg-background lg:flex-row print:block">
-        {paneOpen && (
-          <LedgerPane
-            views={[...views]}
-            filters={filters}
-            onChange={setFilters}
-            people={people}
-            employee={employee}
-            onEmployee={setEmployee}
-          />
-        )}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col print:block">
-          {isLoading ? (
-            <TableSkeleton rows={14} cols={8} />
-          ) : shown.length === 0 ? (
-            <EmptyState>{ledger.length === 0 ? "No entries yet." : "No entries match."}</EmptyState>
-          ) : (
-            <Table
-              containerClassName="min-h-0 flex-1 overscroll-contain print:overflow-visible"
-              className="[&_td]:h-7 [&_td]:py-0 [&_td]:whitespace-nowrap"
+                {c.label}
+              </DropdownMenuCheckboxItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <RibbonAction icon={RefreshCw} onClick={() => void queryClient.invalidateQueries()}>
+          Refresh
+        </RibbonAction>
+        <RibbonAction
+          icon={Download}
+          disabled={shown.length === 0 || cols.length === 0}
+          title="Exports the entries and columns you see now"
+          onClick={exportCsv}
+        >
+          Export to Excel (CSV)
+        </RibbonAction>
+        <RibbonAction icon={Printer} disabled={shown.length === 0} onClick={printPage}>
+          Print / Save as PDF
+        </RibbonAction>
+      </PageHeader>
+      <FilterTabs
+        value={filters.view}
+        onChange={(view) => setFilters((f) => withView(f, view))}
+        tabs={views}
+        right={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-expanded={filtersOpen}
+              className={ribbonButton}
+              onClick={() => setFiltersOpen((o) => !o)}
             >
-              <TableHeader className="sticky top-0 z-10 bg-muted shadow-[inset_0_-1px_0_var(--color-border)]">
-                <TableRow className="hover:bg-transparent">
-                  {cols.map((c) => {
-                    const active = sort.key === c.id;
-                    return (
-                      <TableHead
-                        key={c.id}
-                        aria-sort={
-                          active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"
-                        }
-                        className={cn("h-8", c.right && "text-right", c.id === "entryNo" && "w-16")}
+              <Filter aria-hidden className="size-4" />
+              Filters{filterCount > 0 ? ` (${filterCount})` : ""}
+            </button>
+            <RibbonAction icon={FilterX} disabled={atDefault} onClick={clearFilters}>
+              Clear filters
+            </RibbonAction>
+            <FindBox
+              className="sm:w-52"
+              label="Find entries"
+              value={filters.find}
+              onChange={(find) => setFilters((f) => ({ ...f, find }))}
+            />
+          </div>
+        }
+      />
+      {filtersOpen && (
+        <LedgerFilterRow
+          filters={filters}
+          onChange={setFilters}
+          people={people}
+          employee={employee}
+          onEmployee={setEmployee}
+        />
+      )}
+      <ListSurface>
+        {isLoading ? (
+          <TableSkeleton rows={14} cols={8} />
+        ) : shown.length === 0 ? (
+          <EmptyState>{ledger.length === 0 ? "No entries yet." : "No entries match."}</EmptyState>
+        ) : (
+          <Table
+            containerClassName="print:overflow-visible"
+            className="text-[13px] [&_td]:h-9 [&_td]:py-0 [&_td]:whitespace-nowrap"
+          >
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                {cols.map((c) => {
+                  const active = sort.key === c.id;
+                  return (
+                    <TableHead
+                      key={c.id}
+                      aria-sort={
+                        active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"
+                      }
+                      className={cn("whitespace-nowrap", c.right && "text-right")}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => sortBy(c.id)}
+                        className={cn(
+                          "inline-flex cursor-pointer items-center gap-1 hover:text-primary",
+                          c.right && "flex-row-reverse",
+                        )}
                       >
-                        <button
-                          type="button"
-                          onClick={() => sortBy(c.id)}
-                          className={cn(
-                            "inline-flex items-center gap-1 hover:text-primary",
-                            c.right && "flex-row-reverse",
-                          )}
-                        >
-                          {c.label}
-                          {active &&
-                            (sort.dir === "asc" ? (
-                              <ArrowUp className="size-3" />
-                            ) : (
-                              <ArrowDown className="size-3" />
-                            ))}
-                        </button>
-                      </TableHead>
-                    );
-                  })}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {shown.map((e) => (
-                  <TableRow
-                    key={e.entryNo}
-                    data-state={selected === e.entryNo ? "selected" : undefined}
-                    onClick={() => setSelected(e.entryNo)}
-                    onDoubleClick={() => openEntry(e)}
-                    className="cursor-default"
-                  >
-                    {cols.map((c) => (
-                      <LedgerCell key={c.id} col={c.id} e={e} onOpenDoc={setOpenDoc} />
-                    ))}
-                  </TableRow>
-                ))}
-              </TableBody>
-              <tfoot className="sticky bottom-0 z-10 bg-muted text-[13px] font-semibold shadow-[inset_0_1px_0_var(--color-border)]">
-                <tr>
-                  {amountAt < 0 ? (
-                    <td className="h-8 px-3" colSpan={Math.max(cols.length, 1)}>
-                      Total · {shown.length} {shown.length === 1 ? "entry" : "entries"} ·{" "}
+                        {c.label}
+                        {active &&
+                          (sort.dir === "asc" ? (
+                            <ArrowUp className="size-3" />
+                          ) : (
+                            <ArrowDown className="size-3" />
+                          ))}
+                      </button>
+                    </TableHead>
+                  );
+                })}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((e) => (
+                <LedgerRow
+                  key={e.entryNo}
+                  e={e}
+                  cols={cols}
+                  selected={selected === e.entryNo}
+                  onSelect={setSelected}
+                  onOpen={openEntry}
+                  onOpenDoc={setOpenDoc}
+                />
+              ))}
+            </TableBody>
+            <tfoot className="border-t bg-muted font-semibold">
+              <tr>
+                {amountAt < 0 ? (
+                  <td className="h-10 px-4" colSpan={Math.max(cols.length, 1)}>
+                    Total · {shown.length} {shown.length === 1 ? "entry" : "entries"} ·{" "}
+                    {formatINR(net)}
+                  </td>
+                ) : (
+                  <>
+                    {amountAt > 0 && (
+                      <td className="h-10 whitespace-nowrap px-4" colSpan={amountAt}>
+                        Total · {shown.length} {shown.length === 1 ? "entry" : "entries"}
+                      </td>
+                    )}
+                    <td className="h-10 whitespace-nowrap px-4 text-right tabular-nums">
                       {formatINR(net)}
                     </td>
-                  ) : (
-                    <>
-                      {amountAt > 0 && (
-                        <td className="h-8 whitespace-nowrap px-3" colSpan={amountAt}>
-                          Total · {shown.length} {shown.length === 1 ? "entry" : "entries"}
-                        </td>
-                      )}
-                      <td className="h-8 whitespace-nowrap px-3 text-right tabular-nums">
-                        {formatINR(net)}
-                      </td>
-                      {cols.length - amountAt - 1 > 0 && (
-                        <td colSpan={cols.length - amountAt - 1} />
-                      )}
-                    </>
-                  )}
-                </tr>
-              </tfoot>
-            </Table>
-          )}
-        </div>
-      </div>
+                    {cols.length - amountAt - 1 > 0 && <td colSpan={cols.length - amountAt - 1} />}
+                  </>
+                )}
+              </tr>
+            </tfoot>
+          </Table>
+        )}
+      </ListSurface>
       <DocumentCard
         source={openDoc}
         lines={openDoc ? ledger.filter((l) => sameSource(l, openDoc)) : []}
@@ -455,11 +467,50 @@ function LedgerPage() {
         canReverse={can("reverse")}
         onClose={() => setOpenDoc(null)}
       />
-    </div>
+    </ListPage>
   );
 }
 
-const linkCls = "font-mono text-xs text-primary underline-offset-2 hover:underline";
+/** One line of the ledger. Memoised: selecting a line redraws two rows, not the whole ledger. */
+const LedgerRow = memo(function LedgerRow({
+  e,
+  cols,
+  selected,
+  onSelect,
+  onOpen,
+  onOpenDoc,
+}: {
+  e: LedgerEntry;
+  cols: typeof COLUMNS;
+  selected: boolean;
+  onSelect: (entryNo: number) => void;
+  onOpen: (e: LedgerEntry) => void;
+  onOpenDoc: (s: { type: LedgerSource; id: string }) => void;
+}) {
+  return (
+    <TableRow
+      tabIndex={0}
+      aria-selected={selected}
+      data-state={selected ? "selected" : undefined}
+      onClick={() => onSelect(e.entryNo)}
+      onDoubleClick={() => onOpen(e)}
+      onKeyDown={(ev) => {
+        if (ev.target !== ev.currentTarget) return;
+        if (ev.key === " ") {
+          ev.preventDefault();
+          onSelect(e.entryNo);
+        } else if (ev.key === "Enter") onOpen(e);
+      }}
+      className="cursor-default"
+    >
+      {cols.map((c) => (
+        <LedgerCell key={c.id} col={c.id} e={e} onOpenDoc={onOpenDoc} />
+      ))}
+    </TableRow>
+  );
+});
+
+const linkCls = "cursor-pointer font-mono text-primary underline-offset-2 hover:underline";
 
 function LedgerCell({
   col,
@@ -485,7 +536,7 @@ function LedgerCell({
               {e.documentNo}
             </button>
           ) : (
-            <span className="font-mono text-xs">{e.documentNo}</span>
+            <span className="font-mono">{e.documentNo}</span>
           )}
         </TableCell>
       );
@@ -501,12 +552,12 @@ function LedgerCell({
       return (
         <TableCell className="max-w-72 truncate" title={e.description}>
           {e.reversal && (
-            <span className="mr-1.5 rounded-sm bg-red-100 px-1 py-px text-[11px] font-medium text-red-900">
+            <span className="mr-1.5 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-900">
               Reversal
             </span>
           )}
           {e.reversed && (
-            <span className="mr-1.5 rounded-sm bg-muted px-1 py-px text-[11px] font-medium text-muted-foreground">
+            <span className="mr-1.5 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
               Reversed
             </span>
           )}
@@ -618,7 +669,7 @@ function DocumentCard({
                 {source ? DOC_TITLE[source.type] : ""}
               </span>
               {reversed && (
-                <span className="rounded-sm bg-muted px-1.5 py-px text-[11px] font-medium text-muted-foreground">
+                <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                   Reversed
                 </span>
               )}
@@ -656,10 +707,10 @@ function DocumentCard({
                 <dd>{createdBy(first)}</dd>
                 <dt className="text-muted-foreground">Status</dt>
                 <dd>{reversed ? "Reversed" : "Posted"}</dd>
-                <dt className="text-muted-foreground">Description</dt>
+                <dt className="text-muted-foreground sm:col-start-1">Description</dt>
                 <dd className="sm:col-span-3">{first.description}</dd>
               </dl>
-              <div className="overflow-x-auto rounded-md border">
+              <div className="overflow-x-auto rounded-xl border">
                 <table className="w-full text-[13px]">
                   <thead className="bg-muted/40 text-left text-muted-foreground">
                     <tr>

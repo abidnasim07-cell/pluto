@@ -1,10 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { KeyRound, UserCheck, UserPlus, UserX } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { EmptyState, ListSurface, PageHeader, RibbonAction } from "@/components/bc/page";
+import {
+  Avatar,
+  ConfirmDialog,
+  EmptyState,
+  FindBox,
+  ListPage,
+  ListSurface,
+  PageHeader,
+  PageNote,
+  RibbonAction,
+  RowAction,
+  pageWidth,
+} from "@/components/bc/page";
 import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,7 +54,8 @@ function Users() {
   const { isAdmin, loading, orgCode, can, featureOn } = useAuth();
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"add" | "reset" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "reset" | "deactivate" | null>(null);
+  const [filter, setFilter] = useState("");
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -104,58 +117,47 @@ function Users() {
   });
 
   if (loading) return <ListPageSkeleton />;
-  if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!isAdmin) return <PageNote>Only admins can open this page.</PageNote>;
   if (!can("users")) return <NoAccess right="users" featureOn={featureOn} />;
 
   // admin side accounts live on the Admins page; this list is employees only
   const rows = (q.data ?? []).filter((u) => u.roles.includes("employee"));
   const sel = rows.find((u) => u.id === selectedId);
+  const loginId = (u: UserRow) => (u.username ? `${u.username}@${orgCode}` : (u.email ?? ""));
+  const words = filter.trim().toLowerCase();
+  const shown = rows.filter((u) =>
+    `${u.full_name ?? ""} ${loginId(u)}`.toLowerCase().includes(words),
+  );
+  const openFor = (u: UserRow, what: "reset" | "deactivate") => {
+    setSelectedId(u.id);
+    setPassword("");
+    setDialog(what);
+  };
 
   return (
-    <>
+    <ListPage>
       <PageHeader title="Users">
-        <RibbonAction icon={UserPlus} tone="primary" onClick={() => setDialog("add")}>
+        <RibbonAction
+          icon={UserPlus}
+          tone="primary"
+          onClick={() => {
+            setPassword("");
+            setDialog("add");
+          }}
+        >
           New user
         </RibbonAction>
-        <RibbonAction
-          icon={KeyRound}
-          disabled={!sel?.username}
-          title={sel?.username ? undefined : "Select a user in the list first"}
-          onClick={() => setDialog("reset")}
-        >
-          Reset password
-        </RibbonAction>
-        {sel?.deactivated_at ? (
-          <RibbonAction
-            icon={UserCheck}
-            disabled={manage.isPending}
-            onClick={() => manage.mutate({ action: "reactivate", user_id: sel.id })}
-          >
-            Reactivate
-          </RibbonAction>
-        ) : (
-          <RibbonAction
-            icon={UserX}
-            disabled={!sel || manage.isPending}
-            onClick={() => {
-              if (
-                sel &&
-                window.confirm(
-                  `Deactivate ${sel.full_name ?? "this user"}? They will not be able to sign in. Their claims stay.`,
-                )
-              )
-                manage.mutate({ action: "deactivate", user_id: sel.id });
-            }}
-          >
-            Deactivate
-          </RibbonAction>
-        )}
       </PageHeader>
+      <div className={`${pageWidth} shrink-0 pt-3`}>
+        <FindBox label="Find a user" value={filter} onChange={setFilter} />
+      </div>
       <ListSurface>
         {q.isLoading ? (
           <TableSkeleton />
         ) : rows.length === 0 ? (
           <EmptyState>No users yet.</EmptyState>
+        ) : shown.length === 0 ? (
+          <EmptyState>No user matches.</EmptyState>
         ) : (
           <Table>
             <TableHeader>
@@ -163,26 +165,72 @@ function Users() {
                 <TableHead>Name</TableHead>
                 <TableHead>Login ID</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((u) => (
-                <TableRow
-                  key={u.id}
-                  className="cursor-pointer"
-                  data-state={u.id === selectedId ? "selected" : undefined}
-                  onClick={() => setSelectedId(u.id)}
-                >
-                  <TableCell>{u.full_name ?? "—"}</TableCell>
-                  <TableCell>{u.username ? `${u.username}@${orgCode}` : u.email}</TableCell>
-                  <TableCell>{u.deactivated_at ? "Deactivated" : "Active"}</TableCell>
-                </TableRow>
-              ))}
+              {shown.map((u) => {
+                const who = u.full_name ?? loginId(u);
+                return (
+                  <TableRow key={u.id}>
+                    <TableCell>
+                      <span className="flex items-center gap-3 font-medium">
+                        <Avatar name={who} />
+                        {u.full_name ?? "—"}
+                      </span>
+                    </TableCell>
+                    <TableCell>{loginId(u)}</TableCell>
+                    <TableCell className={u.deactivated_at ? "text-muted-foreground" : ""}>
+                      {u.deactivated_at ? "Deactivated" : "Active"}
+                    </TableCell>
+                    <TableCell className="py-1 text-right whitespace-nowrap">
+                      {u.username && (
+                        <RowAction
+                          label={`Reset password for ${who}`}
+                          onClick={() => openFor(u, "reset")}
+                        >
+                          Reset password
+                        </RowAction>
+                      )}
+                      {u.deactivated_at ? (
+                        <RowAction
+                          label={`Reactivate ${who}`}
+                          disabled={manage.isPending}
+                          onClick={() => manage.mutate({ action: "reactivate", user_id: u.id })}
+                        >
+                          Reactivate
+                        </RowAction>
+                      ) : (
+                        <RowAction
+                          label={`Deactivate ${who}`}
+                          tone="danger"
+                          disabled={manage.isPending}
+                          onClick={() => openFor(u, "deactivate")}
+                        >
+                          Deactivate
+                        </RowAction>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         )}
       </ListSurface>
-      <Dialog open={dialog !== null} onOpenChange={(o) => !o && setDialog(null)}>
+      <ConfirmDialog
+        open={dialog === "deactivate" && !!sel}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title={`Deactivate ${sel?.full_name ?? "this user"}?`}
+        description="They will not be able to sign in. Their claims stay."
+        confirmLabel="Deactivate"
+        busy={manage.isPending}
+        onConfirm={() => sel && manage.mutate({ action: "deactivate", user_id: sel.id })}
+      />
+      <Dialog
+        open={dialog === "add" || dialog === "reset"}
+        onOpenChange={(o) => !o && setDialog(null)}
+      >
         <DialogContent>
           <form
             onSubmit={(e: FormEvent) => {
@@ -196,7 +244,9 @@ function Users() {
             <DialogHeader>
               <DialogTitle>{dialog === "add" ? "New user" : "Reset password"}</DialogTitle>
               <DialogDescription>
-                {dialog === "add" ? "" : `New password for ${sel?.full_name ?? "this user"}.`}
+                {dialog === "add"
+                  ? "Share the login ID and password with them."
+                  : `New password for ${sel?.full_name ?? "this user"}.`}
               </DialogDescription>
             </DialogHeader>
             {dialog === "add" && (
@@ -252,6 +302,6 @@ function Users() {
           </form>
         </DialogContent>
       </Dialog>
-    </>
+    </ListPage>
   );
 }

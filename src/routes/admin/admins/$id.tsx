@@ -4,7 +4,7 @@ import { ArrowLeft, CheckSquare, KeyRound, Save, Square, Undo2, UserMinus } from
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { FastTab, PageHeader, RibbonAction, RibbonSeparator } from "@/components/bc/page";
+import { FastTab, PageHeader, PageNote, RibbonAction, pageWidth } from "@/components/bc/page";
 import { ListPageSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -125,10 +125,10 @@ function AdminSetup() {
     confirmName.trim() !== "" && confirmName.trim().toLowerCase() === name.trim().toLowerCase();
 
   if (loading || (isSuperAdmin && q.isLoading)) return <ListPageSkeleton />;
-  if (!isSuperAdmin) return <p className="p-6 text-sm">Only the super admin can open this page.</p>;
+  if (!isSuperAdmin) return <PageNote>Only the super admin can open this page.</PageNote>;
   if (!admin)
     return (
-      <div className="space-y-3 p-6 text-sm">
+      <div className={cn(pageWidth, "space-y-3 py-10 text-sm")}>
         <p>This admin was not found. They may have been removed.</p>
         <Button variant="outline" size="sm" onClick={back}>
           <ArrowLeft className="mr-1.5 size-4" />
@@ -146,52 +146,23 @@ function AdminSetup() {
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-2">
             <span>{admin.email}</span>
-            <span className="rounded-sm bg-secondary px-1.5 py-0.5 text-[11px] font-semibold text-secondary-foreground">
+            <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-secondary-foreground">
               {isSuper ? "Super admin" : "Admin"}
             </span>
             {isSelf && <span>(you)</span>}
           </span>
         }
-        right={
-          <div className="flex items-center gap-2">
-            {changed && <span className="text-xs font-medium text-amber-700">Unsaved changes</span>}
-            <Button variant="outline" size="sm" onClick={back}>
-              <ArrowLeft className="mr-1.5 size-4" />
-              Back
-            </Button>
-            {!isSuper && (
-              <Button size="sm" disabled={!changed || busy} onClick={() => save.mutate()}>
-                <Save className="mr-1.5 size-4" />
-                {save.isPending ? "Saving…" : "Save"}
-              </Button>
-            )}
-          </div>
-        }
       >
+        {changed && (
+          <span role="status" className="mr-2 text-[13px] font-medium text-amber-800">
+            Unsaved changes
+          </span>
+        )}
+        <RibbonAction icon={ArrowLeft} onClick={back}>
+          Back
+        </RibbonAction>
         {!isSuper && (
           <>
-            <RibbonAction
-              icon={CheckSquare}
-              disabled={off.size === 0 || busy}
-              onClick={() => setOff(new Set())}
-            >
-              Select all
-            </RibbonAction>
-            <RibbonAction
-              icon={Square}
-              disabled={off.size === RIGHTS.length || busy}
-              onClick={() => setOff(new Set(RIGHTS.map((r) => r.key)))}
-            >
-              Select none
-            </RibbonAction>
-            <RibbonAction
-              icon={Undo2}
-              disabled={!changed || busy}
-              onClick={() => setOff(new Set(saved))}
-            >
-              Undo changes
-            </RibbonAction>
-            <RibbonSeparator />
             <RibbonAction icon={KeyRound} disabled={busy} onClick={() => setDialog("reset")}>
               Reset password
             </RibbonAction>
@@ -203,17 +174,52 @@ function AdminSetup() {
             >
               Remove admin
             </RibbonAction>
+            <RibbonAction
+              icon={Save}
+              tone="primary"
+              disabled={!changed || busy}
+              onClick={() => save.mutate()}
+            >
+              {save.isPending ? "Saving…" : "Save"}
+            </RibbonAction>
           </>
         )}
       </PageHeader>
 
-      <div className="mx-auto max-w-5xl space-y-4 p-6">
+      <div className={cn(pageWidth, "space-y-4 pt-3 pb-10")}>
         <FastTab
           title="Rights"
           summary={isSuper ? "All rights" : `${held} of ${RIGHTS.length} on`}
           actions={
-            <span className="text-xs text-muted-foreground">
-              {isSuper ? "All rights" : `${held} of ${RIGHTS.length} rights on`}
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="mr-2 text-[13px] text-muted-foreground">
+                {isSuper ? "All rights" : `${held} of ${RIGHTS.length} rights on`}
+              </span>
+              {!isSuper && (
+                <>
+                  <RibbonAction
+                    icon={CheckSquare}
+                    disabled={off.size === 0 || busy}
+                    onClick={() => setOff(new Set())}
+                  >
+                    Select all
+                  </RibbonAction>
+                  <RibbonAction
+                    icon={Square}
+                    disabled={off.size === RIGHTS.length || busy}
+                    onClick={() => setOff(new Set(RIGHTS.map((r) => r.key)))}
+                  >
+                    Select none
+                  </RibbonAction>
+                  <RibbonAction
+                    icon={Undo2}
+                    disabled={!changed || busy}
+                    onClick={() => setOff(new Set(saved))}
+                  >
+                    Undo changes
+                  </RibbonAction>
+                </>
+              )}
             </span>
           }
         >
@@ -223,7 +229,7 @@ function AdminSetup() {
               {isSelf && " Change your own password from your profile menu (top right)."}
             </p>
           )}
-          <ul className="grid gap-2 md:grid-cols-2">
+          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {RIGHTS.map((r) => {
               const featureOff = !!r.feature && disabledFeatures.includes(r.feature as Feature);
               const checked = isSuper || !off.has(r.key);
@@ -233,7 +239,7 @@ function AdminSetup() {
                   <label
                     htmlFor={`right-${r.key}`}
                     className={cn(
-                      "flex h-full cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 hover:bg-accent/50",
+                      "flex h-full cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition-colors hover:bg-accent/50",
                       checked && "border-primary/30 bg-primary/5",
                       dirty && "ring-1 ring-amber-400",
                     )}
@@ -253,10 +259,10 @@ function AdminSetup() {
                       }
                     />
                     <span className="min-w-0">
-                      <span className="block text-[13px] font-medium">{r.label}</span>
-                      <span className="block text-[12px] text-muted-foreground">{r.hint}</span>
+                      <span className="block text-sm font-medium">{r.label}</span>
+                      <span className="block text-[13px] text-muted-foreground">{r.hint}</span>
                       {featureOff && (
-                        <span className="mt-0.5 block text-[12px] text-amber-700">
+                        <span className="mt-0.5 block text-[13px] text-amber-800">
                           Turned off for the organisation (Organisation → Developer)
                         </span>
                       )}
@@ -270,7 +276,7 @@ function AdminSetup() {
 
         {!isSuper && (
           <FastTab title="Make super admin" defaultOpen={false}>
-            <div className="space-y-2 rounded-md border border-red-200 bg-red-50/60 p-3">
+            <div className="space-y-2 rounded-xl border border-red-200 bg-red-50/60 p-4">
               <p className="text-[13px] text-red-800">
                 Hands your super admin authority to {name}. You become an ordinary admin with all
                 rights, and only they can give it back.
@@ -293,7 +299,7 @@ function AdminSetup() {
                     if (nameMatches) transfer.mutate();
                   }}
                 >
-                  <label htmlFor="confirm-super" className="block text-[12px] text-red-800">
+                  <label htmlFor="confirm-super" className="block text-[13px] text-red-800">
                     Type <span className="font-semibold">{name}</span> to confirm
                   </label>
                   <Input

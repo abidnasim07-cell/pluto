@@ -4,7 +4,14 @@ import { BookOpen, Download, Plus } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { EmptyState, ListSurface, PageHeader, RibbonAction } from "@/components/bc/page";
+import {
+  EmptyState,
+  ListPage,
+  ListSurface,
+  PageHeader,
+  PageNote,
+  RibbonAction,
+} from "@/components/bc/page";
 import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,7 +48,7 @@ export const Route = createFileRoute("/admin/adjustments")({
 const today = () => orgDay();
 
 const selectClass =
-  "h-9 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "h-9 w-full rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function Adjustments() {
   const { isAdmin, loading, can, featureOn } = useAuth();
@@ -87,7 +94,7 @@ function Adjustments() {
   });
 
   if (loading) return <ListPageSkeleton />;
-  if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!isAdmin) return <PageNote>Only admins can open this page.</PageNote>;
   if (!can("adjustments")) return <NoAccess right="adjustments" featureOn={featureOn} />;
 
   const rows = list.data ?? [];
@@ -102,7 +109,7 @@ function Adjustments() {
   }
 
   return (
-    <>
+    <ListPage>
       <PageHeader title="Adjustments">
         <RibbonAction icon={Plus} tone="primary" onClick={start}>
           New
@@ -250,6 +257,6 @@ function Adjustments() {
           </form>
         </DialogContent>
       </Dialog>
-    </>
+    </ListPage>
   );
 }

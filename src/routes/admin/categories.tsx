@@ -1,16 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArchiveRestore, Ban, CheckCircle2, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import {
   EmptyState,
   FilterTabs,
+  FindBox,
+  ListPage,
   ListSurface,
   PageHeader,
+  PageNote,
   RibbonAction,
-  RibbonSeparator,
+  RowAction,
   TextDialog,
 } from "@/components/bc/page";
 import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
@@ -50,6 +53,7 @@ function Categories() {
   const q = useCategories(true, true);
   const [view, setView] = useState<"active" | "archived">("active");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
   const [adding, setAdding] = useState(false);
   const [editingPolicy, setEditingPolicy] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -153,58 +157,24 @@ function Categories() {
   });
 
   if (loading) return <ListPageSkeleton />;
-  if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!isAdmin) return <PageNote>Only admins can open this page.</PageNote>;
   if (!can("setup")) return <NoAccess right="setup" featureOn={featureOn} />;
 
   const all = q.data ?? [];
   const archived = all.filter((c) => !!c.deleted_at);
-  const rows = view === "archived" ? archived : all.filter((c) => !c.deleted_at);
-  const sel = rows.find((c) => c.id === selectedId);
+  const inView = view === "archived" ? archived : all.filter((c) => !c.deleted_at);
+  const words = filter.trim().toLowerCase();
+  const rows = inView.filter((c) => c.name.toLowerCase().includes(words));
+  const sel = inView.find((c) => c.id === selectedId);
   const inArchive = view === "archived";
 
   return (
-    <>
+    <ListPage>
       <PageHeader title="Expense categories">
-        {inArchive ? (
-          <RibbonAction
-            icon={ArchiveRestore}
-            tone="primary"
-            disabled={!sel || restore.isPending}
-            title={sel ? undefined : "Select a category in the list first"}
-            onClick={() => sel && restore.mutate(sel.id)}
-          >
-            Restore
+        {!inArchive && (
+          <RibbonAction icon={Plus} tone="primary" onClick={() => setAdding(true)}>
+            New
           </RibbonAction>
-        ) : (
-          <>
-            <RibbonAction icon={Plus} tone="primary" onClick={() => setAdding(true)}>
-              New
-            </RibbonAction>
-            <RibbonAction
-              icon={sel?.is_active === false ? CheckCircle2 : Ban}
-              disabled={!sel || setActive.isPending}
-              onClick={() => sel && setActive.mutate({ id: sel.id, active: !sel.is_active })}
-            >
-              {sel?.is_active === false ? "Enable" : "Disable"}
-            </RibbonAction>
-            <RibbonAction
-              icon={SlidersHorizontal}
-              disabled={!sel}
-              onClick={() => setEditingPolicy(true)}
-            >
-              Edit policy
-            </RibbonAction>
-            <RibbonSeparator />
-            <RibbonAction
-              icon={Trash2}
-              tone="danger"
-              disabled={!sel || remove.isPending}
-              title={sel ? undefined : "Select a category in the list first"}
-              onClick={() => setDeleting(true)}
-            >
-              Delete
-            </RibbonAction>
-          </>
         )}
       </PageHeader>
       <FilterTabs
@@ -217,15 +187,18 @@ function Categories() {
           { id: "active", label: "Categories", count: all.length - archived.length },
           { id: "archived", label: "Archived", count: archived.length },
         ]}
+        right={<FindBox label="Find a category" value={filter} onChange={setFilter} />}
       />
       <ListSurface>
         {q.isLoading ? (
           <TableSkeleton />
         ) : rows.length === 0 ? (
           <EmptyState>
-            {inArchive
-              ? "Nothing archived. A category that is in use goes here when you delete it."
-              : "No categories yet."}
+            {inView.length > 0
+              ? "No category matches."
+              : inArchive
+                ? "Nothing archived. A category that is in use goes here when you delete it."
+                : "No categories yet."}
           </EmptyState>
         ) : (
           <Table>
@@ -236,17 +209,17 @@ function Categories() {
                 <TableHead>Max per expense</TableHead>
                 <TableHead>Approval</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.map((c) => (
-                <TableRow
-                  key={c.id}
-                  className="cursor-pointer"
-                  data-state={c.id === selectedId ? "selected" : undefined}
-                  onClick={() => setSelectedId(c.id)}
-                >
-                  <TableCell className={c.is_active ? "" : "text-muted-foreground line-through"}>
+                <TableRow key={c.id}>
+                  <TableCell
+                    className={
+                      c.is_active ? "font-medium" : "font-medium text-muted-foreground line-through"
+                    }
+                  >
                     {c.name}
                   </TableCell>
                   <TableCell className="tabular-nums">
@@ -272,6 +245,47 @@ function Categories() {
                   </TableCell>
                   <TableCell>
                     {c.deleted_at ? "Archived" : c.is_active ? "Active" : "Disabled"}
+                  </TableCell>
+                  <TableCell className="py-1 text-right whitespace-nowrap">
+                    {c.deleted_at ? (
+                      <RowAction
+                        label={`Restore ${c.name}`}
+                        disabled={restore.isPending}
+                        onClick={() => restore.mutate(c.id)}
+                      >
+                        Restore
+                      </RowAction>
+                    ) : (
+                      <>
+                        <RowAction
+                          label={`Edit policy of ${c.name}`}
+                          onClick={() => {
+                            setSelectedId(c.id);
+                            setEditingPolicy(true);
+                          }}
+                        >
+                          Edit policy
+                        </RowAction>
+                        <RowAction
+                          label={`${c.is_active ? "Disable" : "Enable"} ${c.name}`}
+                          disabled={setActive.isPending}
+                          onClick={() => setActive.mutate({ id: c.id, active: !c.is_active })}
+                        >
+                          {c.is_active ? "Disable" : "Enable"}
+                        </RowAction>
+                        <RowAction
+                          label={`Delete ${c.name}`}
+                          tone="danger"
+                          disabled={remove.isPending}
+                          onClick={() => {
+                            setSelectedId(c.id);
+                            setDeleting(true);
+                          }}
+                        >
+                          Delete
+                        </RowAction>
+                      </>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -309,7 +323,7 @@ function Categories() {
           onSave={(v) => savePolicy.mutate({ id: sel.id, ...v })}
         />
       )}
-    </>
+    </ListPage>
   );
 }
 
@@ -350,6 +364,7 @@ function PolicyDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{category.name} policy</DialogTitle>
+          <DialogDescription>Leave a box empty to use the default.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-1.5">

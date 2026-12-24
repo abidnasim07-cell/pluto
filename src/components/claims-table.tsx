@@ -10,6 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useGradualRows } from "@/lib/use-gradual-rows";
 import {
   netApproved,
   claimRef,
@@ -60,6 +61,7 @@ export function ClaimsTable({
         ? { to: "/admin/claims/$id", params: { id } }
         : { to: "/app/claims/$id", params: { id } },
     );
+  const rows = useGradualRows(claims);
   const selectable = !!onToggle && !!checkedIds;
   const checkable = claims.filter((c) => (canCheck ? canCheck(c) : true));
   const allChecked = checkable.length > 0 && checkable.every((c) => checkedIds?.has(c.id));
@@ -86,7 +88,7 @@ export function ClaimsTable({
               />
             </TableHead>
           )}
-          <TableHead className="w-28">No.</TableHead>
+          <TableHead className="w-32">No.</TableHead>
           {showEmployee && <TableHead>User</TableHead>}
           <TableHead>Description</TableHead>
           <TableHead>{dateLabel}</TableHead>
@@ -96,7 +98,7 @@ export function ClaimsTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {claims.map((c) => (
+        {rows.map((c) => (
           <TableRow
             key={c.id}
             data-state={selectedId === c.id ? "selected" : undefined}
@@ -119,25 +121,27 @@ export function ClaimsTable({
                 to={panel === "admin" ? "/admin/claims/$id" : "/app/claims/$id"}
                 params={{ id: c.id }}
                 onClick={(e) => e.stopPropagation()}
-                className="font-mono text-xs text-primary underline-offset-2 hover:underline"
+                className="whitespace-nowrap font-mono text-[13px] text-primary underline-offset-2 hover:underline"
               >
                 {docRef(c)}
               </Link>
               {c.posted_number ? (
-                <div className="font-mono text-[10px] text-muted-foreground">
+                <div className="font-mono text-[11px] text-muted-foreground">
                   {claimRef(c.claim_number)}
                 </div>
               ) : null}
             </TableCell>
             {showEmployee && (
-              <TableCell>
+              <TableCell className="whitespace-nowrap">
                 {personName(c.profiles)}
                 {c.user_id === currentUserId && (
                   <span className="ml-1 text-xs text-muted-foreground">(you)</span>
                 )}
               </TableCell>
             )}
-            <TableCell className="max-w-72 truncate">{c.title}</TableCell>
+            <TableCell className="max-w-72 truncate" title={c.title}>
+              {c.title}
+            </TableCell>
             <TableCell className="whitespace-nowrap">{formatDate(c[dateKey])}</TableCell>
             <TableCell className="text-right tabular-nums">{formatINR(c.total_amount)}</TableCell>
             <TableCell className="text-right tabular-nums">
@@ -174,13 +178,13 @@ export function ClaimsTable({
         ))}
       </TableBody>
       {claims.length > 0 && (
-        <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
+        <tfoot className="border-t bg-muted text-sm font-semibold">
           <tr>
-            <td className="px-3 py-1.5" colSpan={(showEmployee ? 4 : 3) + (selectable ? 1 : 0)}>
+            <td className="px-4 py-3" colSpan={(showEmployee ? 4 : 3) + (selectable ? 1 : 0)}>
               Total · {claims.length} {claims.length === 1 ? "claim" : "claims"}
             </td>
-            <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(claimedTotal)}</td>
-            <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(approvedTotal)}</td>
+            <td className="px-4 py-3 text-right tabular-nums">{formatINR(claimedTotal)}</td>
+            <td className="px-4 py-3 text-right tabular-nums">{formatINR(approvedTotal)}</td>
             <td />
           </tr>
         </tfoot>

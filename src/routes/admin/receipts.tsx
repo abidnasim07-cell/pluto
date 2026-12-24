@@ -9,16 +9,20 @@ import {
   Image as ImageIcon,
   Printer,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import {
   EmptyState,
   FilterTabs,
+  FindBox,
+  ListPage,
   ListSurface,
   PageHeader,
+  PageNote,
   RibbonAction,
-  RibbonSeparator,
+  fieldClass,
+  pageWidth,
 } from "@/components/bc/page";
 import { NoAccess } from "@/components/no-access";
 import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
@@ -35,20 +39,16 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAuth } from "@/lib/auth";
-import {
-  buildReceiptPdf,
-  buildReceiptZip,
-  extOf,
-  packName,
-  printPdf,
-  saveBytes,
-  signReceipts,
-  slug,
-  type ReceiptLine,
-} from "@/lib/receipt-pack";
+import { extOf, slug } from "@/lib/receipt-names";
+import type { ReceiptLine } from "@/lib/receipt-pack";
 import { useReceiptLines } from "@/lib/receipt-lines";
 import { fetchReceiptFile, isCloudinaryPdf, openReceipt } from "@/lib/receipts";
+import { useGradualRows } from "@/lib/use-gradual-rows";
+import { cn } from "@/lib/utils";
 import { errMsg, formatDate, formatINR, type ClaimStatus } from "@/lib/reimbursement";
+
+// Loaded just after the page: the PDF library is large and the list does not need it.
+const loadPack = () => import("@/lib/receipt-pack");
 
 export const Route = createFileRoute("/admin/receipts")({
   head: () => ({ meta: [{ title: "Receipts — Pluto" }] }),
@@ -80,11 +80,17 @@ function ReceiptsPage() {
   const [cover, setCover] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!allowed) return;
+    const idle = setTimeout(() => void loadPack(), 1200);
+    return () => clearTimeout(idle);
+  }, [allowed]);
+
   const all = useMemo(() => q.data ?? [], [q.data]);
   const users = useMemo(() => [...new Set(all.map((l) => l.user))].sort(), [all]);
   const categories = useMemo(() => [...new Set(all.map((l) => l.category))].sort(), [all]);
+  const t = useDeferredValue(text).trim().toLowerCase();
   const shown = useMemo(() => {
-    const t = text.trim().toLowerCase();
     return all.filter(
       (l) =>
         (tab === "all" || l.status === tab) &&
@@ -97,7 +103,8 @@ function ReceiptsPage() {
             .toLowerCase()
             .includes(t)),
     );
-  }, [all, tab, user, category, from, to, text]);
+  }, [all, tab, user, category, from, to, t]);
+  const rows = useGradualRows(shown);
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: all.length };
     for (const l of all) c[l.status] = (c[l.status] ?? 0) + 1;
@@ -110,7 +117,7 @@ function ReceiptsPage() {
   const filtered = !!(text || user || category || from || to || tab !== "all");
 
   if (loading) return <ListPageSkeleton />;
-  if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!isAdmin) return <PageNote>Only admins can open this page.</PageNote>;
   if (!can("receipts")) return <NoAccess right="receipts" featureOn={featureOn} />;
 
   const toggle = (id: string) =>
@@ -118,6 +125,15 @@ function ReceiptsPage() {
       const n = new Set(p);
       if (n.has(id)) n.delete(id);
       else n.add(id);
+      return n;
+    });
+
+  /** Ticks every receipt in the list (as many as one pack can hold), or clears them again. */
+  const toggleShown = () =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (allShownPicked) for (const l of shown) n.delete(l.itemId);
+      else for (const l of shown.slice(0, MAX_PACK)) n.add(l.itemId);
       return n;
     });
 
@@ -131,14 +147,15 @@ function ReceiptsPage() {
     const progress = (d: number, t: number) => setBusy(`Preparing ${d} of ${t}…`);
     setBusy(`Preparing 0 of ${lines.length}…`);
     try {
+      const pack = await loadPack();
       const res =
         kind === "zip"
-          ? await buildReceiptZip(lines, progress)
-          : await buildReceiptPdf(lines, { cover, onProgress: progress });
-      const name = packName(lines);
-      if (kind === "print") printPdf(res.bytes);
-      else if (kind === "pdf") saveBytes(res.bytes, `${name}.pdf`, "application/pdf");
-      else saveBytes(res.bytes, `${name}.zip`, "application/zip");
+          ? await pack.buildReceiptZip(lines, progress)
+          : await pack.buildReceiptPdf(lines, { cover, onProgress: progress });
+      const name = pack.packName(lines);
+      if (kind === "print") pack.printPdf(res.bytes);
+      else if (kind === "pdf") pack.saveBytes(res.bytes, `${name}.pdf`, "application/pdf");
+      else pack.saveBytes(res.bytes, `${name}.zip`, "application/zip");
       if (res.missing.length)
         toast.warning(
           `${res.missing.length} receipt(s) could not be added: ${res.missing
@@ -163,15 +180,16 @@ function ReceiptsPage() {
     try {
       if (isCloudinaryPdf(l.path)) {
         if (!download) return await openReceipt(l.claimId, l.path);
-        const blob = await fetchReceiptFile(l.claimId, l.path);
-        saveBytes(
+        const [pack, blob] = await Promise.all([loadPack(), fetchReceiptFile(l.claimId, l.path)]);
+        pack.saveBytes(
           new Uint8Array(await blob.arrayBuffer()),
           `${l.documentNo}-${slug(l.description)}.pdf`,
           "application/pdf",
         );
         return;
       }
-      const url = (await signReceipts([l])).get(l.itemId);
+      const pack = await loadPack();
+      const url = (await pack.signReceipts([l])).get(l.itemId);
       if (!url) throw new Error("Could not open the receipt");
       if (!download) {
         window.open(url, "_blank", "noopener,noreferrer");
@@ -179,7 +197,7 @@ function ReceiptsPage() {
       }
       const res = await fetch(url);
       if (!res.ok) throw new Error("Could not download the receipt");
-      saveBytes(
+      pack.saveBytes(
         new Uint8Array(await res.arrayBuffer()),
         `${l.documentNo}-${slug(l.description)}.${extOf(l.path)}`,
         res.headers.get("content-type") ?? "application/octet-stream",
@@ -193,7 +211,7 @@ function ReceiptsPage() {
   const pickedTotal = selected.reduce((s, l) => s + (l.approved ?? l.amount), 0);
 
   return (
-    <>
+    <ListPage>
       <PageHeader
         title="Receipts"
         subtitle={
@@ -226,23 +244,11 @@ function ReceiptsPage() {
         >
           Download ZIP
         </RibbonAction>
-        <RibbonSeparator />
         <label className="flex cursor-pointer items-center gap-1.5 px-2 text-[13px]">
           <Checkbox checked={cover} onCheckedChange={(v) => setCover(v === true)} />
           Cover sheet per claim
         </label>
-        <RibbonSeparator />
-        <RibbonAction
-          disabled={shown.length === 0}
-          onClick={() =>
-            setPicked((p) => {
-              const n = new Set(p);
-              if (allShownPicked) for (const l of shown) n.delete(l.itemId);
-              else for (const l of shown.slice(0, MAX_PACK)) n.add(l.itemId);
-              return n;
-            })
-          }
-        >
+        <RibbonAction disabled={shown.length === 0} onClick={toggleShown}>
           {allShownPicked ? "Clear selection" : "Select shown"}
         </RibbonAction>
       </PageHeader>
@@ -250,73 +256,82 @@ function ReceiptsPage() {
         tabs={TABS.map((t) => ({ ...t, count: counts[t.id] ?? 0 }))}
         value={tab}
         onChange={setTab}
-      />
-      <ListSurface>
-        <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2 text-[13px]">
-          <Input
-            placeholder="Search document no., user, description…"
-            className="h-8 w-64 text-[13px]"
+        right={
+          <FindBox
+            className="sm:w-80"
+            label="Search document no., user, description…"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={setText}
           />
-          <select
-            className="h-8 rounded-md border bg-background px-2"
-            value={user}
-            onChange={(e) => setUser(e.target.value)}
-            aria-label="User"
+        }
+      />
+      <div
+        role="group"
+        aria-label="Filters"
+        className={cn(
+          pageWidth,
+          "flex shrink-0 flex-wrap items-center gap-2 pt-3 text-[13px] print:hidden",
+        )}
+      >
+        <select
+          className={cn(fieldClass, "max-w-52")}
+          value={user}
+          onChange={(e) => setUser(e.target.value)}
+          aria-label="User"
+        >
+          <option value="">All users</option>
+          {users.map((u) => (
+            <option key={u}>{u}</option>
+          ))}
+        </select>
+        <select
+          className={cn(fieldClass, "max-w-52")}
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+          aria-label="Category"
+        >
+          <option value="">All categories</option>
+          {categories.map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+        <label className="flex items-center gap-1.5 text-muted-foreground">
+          From
+          <Input
+            type="date"
+            className={cn(fieldClass, "w-36 md:text-[13px]")}
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+          />
+        </label>
+        <label className="flex items-center gap-1.5 text-muted-foreground">
+          To
+          <Input
+            type="date"
+            className={cn(fieldClass, "w-36 md:text-[13px]")}
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+          />
+        </label>
+        {filtered && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-9 gap-1.5 rounded-full"
+            onClick={() => {
+              setText("");
+              setUser("");
+              setCategory("");
+              setFrom("");
+              setTo("");
+              setTab("all");
+            }}
           >
-            <option value="">All users</option>
-            {users.map((u) => (
-              <option key={u}>{u}</option>
-            ))}
-          </select>
-          <select
-            className="h-8 rounded-md border bg-background px-2"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            aria-label="Category"
-          >
-            <option value="">All categories</option>
-            {categories.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-          <label className="flex items-center gap-1.5 text-muted-foreground">
-            From
-            <Input
-              type="date"
-              className="h-8 w-36 text-[13px]"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-            />
-          </label>
-          <label className="flex items-center gap-1.5 text-muted-foreground">
-            To
-            <Input
-              type="date"
-              className="h-8 w-36 text-[13px]"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-            />
-          </label>
-          {filtered && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 gap-1"
-              onClick={() => {
-                setText("");
-                setUser("");
-                setCategory("");
-                setFrom("");
-                setTo("");
-                setTab("all");
-              }}
-            >
-              <FilterX className="size-3.5" /> Clear filters
-            </Button>
-          )}
-        </div>
+            <FilterX className="size-3.5" /> Clear filters
+          </Button>
+        )}
+      </div>
+      <ListSurface>
         {q.isLoading ? (
           <TableSkeleton rows={10} cols={9} />
         ) : q.isError ? (
@@ -324,21 +339,14 @@ function ReceiptsPage() {
         ) : shown.length === 0 ? (
           <EmptyState>{all.length === 0 ? "No receipts yet." : "No receipts match."}</EmptyState>
         ) : (
-          <Table>
+          <Table className="text-[13px]">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-8">
                   <Checkbox
                     aria-label="Select all shown"
                     checked={allShownPicked}
-                    onCheckedChange={() =>
-                      setPicked((p) => {
-                        const n = new Set(p);
-                        if (allShownPicked) for (const l of shown) n.delete(l.itemId);
-                        else for (const l of shown.slice(0, MAX_PACK)) n.add(l.itemId);
-                        return n;
-                      })
-                    }
+                    onCheckedChange={toggleShown}
                   />
                 </TableHead>
                 <TableHead>Document no.</TableHead>
@@ -350,11 +358,11 @@ function ReceiptsPage() {
                 <TableHead className="text-right">Amount</TableHead>
                 <TableHead className="text-right">Approved</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="w-44" />
+                <TableHead className="w-44 text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {shown.map((l) => {
+              {rows.map((l) => {
                 const pdf = extOf(l.path) === "pdf";
                 return (
                   <TableRow
@@ -372,16 +380,16 @@ function ReceiptsPage() {
                       <Link
                         to="/admin/claims/$id"
                         params={{ id: l.claimId }}
-                        className="font-mono text-xs text-primary underline-offset-2 hover:underline"
+                        className="whitespace-nowrap font-mono text-primary underline-offset-2 hover:underline"
                       >
                         {l.documentNo}
                       </Link>
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground">
+                    <TableCell className="whitespace-nowrap font-mono text-muted-foreground">
                       {l.claimNo}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{formatDate(l.date)}</TableCell>
-                    <TableCell>{l.user}</TableCell>
+                    <TableCell className="whitespace-nowrap">{l.user}</TableCell>
                     <TableCell className="max-w-56 truncate" title={l.description}>
                       <span className="mr-1.5 inline-flex align-[-2px] text-muted-foreground">
                         {pdf ? (
@@ -400,45 +408,50 @@ function ReceiptsPage() {
                     <TableCell>
                       <StatusBadge status={l.status} />
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-right">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-7"
-                        title="Open"
-                        onClick={() => void openOne(l, false)}
-                      >
-                        <ExternalLink className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-7"
-                        title="Download original"
-                        onClick={() => void openOne(l, true)}
-                      >
-                        <Download className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-7"
-                        title="Print this receipt"
-                        disabled={!!busy}
-                        onClick={() => void run("print", [l])}
-                      >
-                        <Printer className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2 text-[12px]"
-                        title={`Print every receipt of ${l.documentNo} with its cover sheet`}
-                        disabled={!!busy}
-                        onClick={() => void run("print", claimLines(l.claimId))}
-                      >
-                        Whole claim
-                      </Button>
+                    <TableCell className="py-1">
+                      <div className="flex items-center justify-end whitespace-nowrap">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8 rounded-full"
+                          title="Open"
+                          aria-label={`Open: ${l.documentNo} ${l.description}`}
+                          onClick={() => void openOne(l, false)}
+                        >
+                          <ExternalLink className="size-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8 rounded-full"
+                          title="Download original"
+                          aria-label={`Download original: ${l.documentNo} ${l.description}`}
+                          onClick={() => void openOne(l, true)}
+                        >
+                          <Download className="size-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8 rounded-full"
+                          title="Print this receipt"
+                          aria-label={`Print this receipt: ${l.documentNo} ${l.description}`}
+                          disabled={!!busy}
+                          onClick={() => void run("print", [l])}
+                        >
+                          <Printer className="size-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 rounded-full px-3 text-[13px] text-primary"
+                          title={`Print every receipt of ${l.documentNo} with its cover sheet`}
+                          disabled={!!busy}
+                          onClick={() => void run("print", claimLines(l.claimId))}
+                        >
+                          Whole claim
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 );
@@ -447,6 +460,6 @@ function ReceiptsPage() {
           </Table>
         )}
       </ListSurface>
-    </>
+    </ListPage>
   );
 }

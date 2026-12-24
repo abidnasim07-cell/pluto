@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Download, Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { Cue, EmptyState, FilterTabs, PageHeader, RibbonAction } from "@/components/bc/page";
+import { EmptyState, FilterTabs, RibbonAction, StatStrip } from "@/components/bc/page";
 import { StatusBadge } from "@/components/status-badge";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -26,12 +26,12 @@ const total = (xs: number[]) => Math.round(xs.reduce((a, b) => a + Math.round(b 
 
 /** Document number styled like the Ledger page: mono, a link when it belongs to a claim. */
 function DocNo({ claimId, children }: { claimId: string | null; children: ReactNode }) {
-  if (!claimId) return <span className="font-mono text-xs">{children}</span>;
+  if (!claimId) return <span className="font-mono text-[13px]">{children}</span>;
   return (
     <Link
       to="/admin/claims/$id"
       params={{ id: claimId }}
-      className="font-mono text-xs text-primary underline-offset-2 hover:underline"
+      className="font-mono text-[13px] text-primary underline-offset-2 hover:underline"
     >
       {children}
     </Link>
@@ -53,15 +53,15 @@ function Footer({
   after?: number;
 }) {
   return (
-    <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
+    <tfoot className="border-t bg-muted text-sm font-semibold">
       <tr>
-        <td className="px-3 py-1.5" colSpan={before}>
+        <td className="px-4 py-3" colSpan={before}>
           Total · {count} {count === 1 ? noun[0] : noun[1]}
         </td>
-        <td className={cn("px-3 py-1.5", num, amount < 0 && "text-destructive")}>
+        <td className={cn("px-4 py-3", num, amount < 0 && "text-destructive")}>
           {formatINR(amount)}
         </td>
-        {after > 0 && <td className="px-3 py-1.5" colSpan={after} />}
+        {after > 0 && <td className="px-4 py-3" colSpan={after} />}
       </tr>
     </tfoot>
   );
@@ -160,14 +160,14 @@ function CutTable({ items }: { items: ReportItem[] }) {
           </TableRow>
         ))}
       </TableBody>
-      <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
+      <tfoot className="border-t bg-muted text-sm font-semibold">
         <tr>
-          <td className="px-3 py-1.5" colSpan={5}>
+          <td className="px-4 py-3" colSpan={5}>
             Total · {items.length} {items.length === 1 ? "line" : "lines"}
           </td>
-          <td className={cn("px-3 py-1.5", num)}>{formatINR(total(items.map((i) => i.amount)))}</td>
-          <td className={cn("px-3 py-1.5", num)}>{formatINR(total(items.map(spendOf)))}</td>
-          <td className={cn("px-3 py-1.5", num)}>{formatINR(total(items.map(cutOf)))}</td>
+          <td className={cn("px-4 py-3", num)}>{formatINR(total(items.map((i) => i.amount)))}</td>
+          <td className={cn("px-4 py-3", num)}>{formatINR(total(items.map(spendOf)))}</td>
+          <td className={cn("px-4 py-3", num)}>{formatINR(total(items.map(cutOf)))}</td>
         </tr>
       </tfoot>
     </Table>
@@ -261,7 +261,7 @@ function DueTable({ users, onPickUser }: { users: UserRow[]; onPickUser: (id: st
                 type="button"
                 onClick={() => onPickUser(u.id)}
                 title="Filter the report by this user"
-                className="text-primary underline-offset-2 hover:underline"
+                className="cursor-pointer text-primary underline-offset-2 hover:underline"
               >
                 {u.label}
               </button>
@@ -283,19 +283,17 @@ function DueTable({ users, onPickUser }: { users: UserRow[]; onPickUser: (id: st
           </TableRow>
         ))}
       </TableBody>
-      <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
+      <tfoot className="border-t bg-muted text-sm font-semibold">
         <tr>
-          <td className="px-3 py-1.5" colSpan={2}>
+          <td className="px-4 py-3" colSpan={2}>
             Total · {users.length} {users.length === 1 ? "user" : "users"}
           </td>
-          <td className={cn("px-3 py-1.5", num)}>
-            {formatINR(total(users.map((u) => u.approved)))}
-          </td>
-          <td className={cn("px-3 py-1.5", num)}>{formatINR(total(users.map((u) => u.paid)))}</td>
-          <td className={cn("px-3 py-1.5", num)}>
+          <td className={cn("px-4 py-3", num)}>{formatINR(total(users.map((u) => u.approved)))}</td>
+          <td className={cn("px-4 py-3", num)}>{formatINR(total(users.map((u) => u.paid)))}</td>
+          <td className={cn("px-4 py-3", num)}>
             {formatINR(total(users.filter((u) => u.due > 0).map((u) => u.due)))}
           </td>
-          <td className={cn("px-3 py-1.5", num)}>
+          <td className={cn("px-4 py-3", num)}>
             {formatINR(-total(users.filter((u) => u.due < 0).map((u) => u.due)))}
           </td>
         </tr>
@@ -491,15 +489,14 @@ export function ReportDetail({
     title = "Total spend";
     source = "Approved claims plus direct spend (vendor payments)";
     summary = (
-      <div className="grid grid-cols-1 gap-3 px-4 pt-4 sm:grid-cols-3 sm:px-6">
-        <Cue className="min-w-0" label="Approved" value={formatINR(report.approved)} tone="good" />
-        <Cue
-          className="min-w-0"
-          label="Direct spend"
-          value={formatINR(report.totalSpend - report.approved)}
-        />
-        <Cue className="min-w-0" label="Total spend" value={formatINR(report.totalSpend)} />
-      </div>
+      <StatStrip
+        className="mx-4 mt-4 shrink-0 sm:mx-6 lg:mx-8"
+        stats={[
+          { label: "Approved", value: formatINR(report.approved) },
+          { label: "Direct spend", value: formatINR(report.totalSpend - report.approved) },
+          { label: "Total spend", value: formatINR(report.totalSpend) },
+        ]}
+      />
     );
     const direct = report.totalSpend === report.approved ? [] : report.directSpend.entries;
     csv = () => {
@@ -517,7 +514,7 @@ export function ReportDetail({
     };
     body = (
       <div>
-        <h3 className="border-b bg-muted/40 px-3 py-1.5 text-[13px] font-semibold">Approved</h3>
+        <h3 className="border-b bg-secondary px-4 py-2.5 text-sm font-semibold">Approved</h3>
         {d.approvedEntries ? (
           <EntriesTable entries={d.approvedEntries} />
         ) : (
@@ -525,7 +522,7 @@ export function ReportDetail({
         )}
         {direct.length > 0 && (
           <>
-            <h3 className="border-y bg-muted/40 px-3 py-1.5 text-[13px] font-semibold">
+            <h3 className="border-y bg-secondary px-4 py-2.5 text-sm font-semibold">
               Direct spend
             </h3>
             <EntriesTable entries={direct} direct />
@@ -538,28 +535,30 @@ export function ReportDetail({
     source = "Approved minus paid for each user, from the ledger";
     if (d.due) {
       summary = (
-        <div className="flex flex-wrap gap-3 px-4 pt-4 sm:px-6">
-          <Cue
-            label="Due to users"
-            value={formatINR(dueTotal)}
-            caption="approved, not yet paid"
-            tone={dueTotal > 0 ? "attention" : "default"}
-            onClick={() => setDueView("due")}
-          />
-          <Cue
-            label="Advance with users"
-            value={formatINR(advanceTotal)}
-            caption="paid ahead of approvals"
-            tone="good"
-            onClick={() => setDueView("advance")}
-          />
-          <Cue
-            label={net < 0 ? "Net advance" : "Net due"}
-            value={formatINR(Math.abs(net))}
-            caption="same as the Reports tile"
-            onClick={() => setDueView("all")}
-          />
-        </div>
+        <StatStrip
+          className="mx-4 mt-4 shrink-0 sm:mx-6 lg:mx-8"
+          stats={[
+            {
+              label: "Due to users",
+              value: formatINR(dueTotal),
+              caption: "approved, not yet paid",
+              tone: dueTotal > 0 ? "attention" : "default",
+              onClick: () => setDueView("due"),
+            },
+            {
+              label: "Advance with users",
+              value: formatINR(advanceTotal),
+              caption: "paid ahead of approvals",
+              onClick: () => setDueView("advance"),
+            },
+            {
+              label: net < 0 ? "Net advance" : "Net due",
+              value: formatINR(Math.abs(net)),
+              caption: "same as on Reports",
+              onClick: () => setDueView("all"),
+            },
+          ]}
+        />
       );
       tabs = (
         <FilterTabs<DueView>
@@ -590,34 +589,30 @@ export function ReportDetail({
         className={cn(
           "flex flex-col gap-0 overflow-hidden bg-bc-page p-0 transition-[width,max-height] duration-200",
           full
-            ? "left-0 top-0 h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 sm:rounded-none"
-            : "max-h-[88vh] w-[96vw] max-w-6xl sm:rounded-md",
+            ? "left-0 top-0 h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 rounded-none sm:rounded-none md:rounded-none"
+            : "max-h-[88vh] w-[96vw] max-w-7xl",
         )}
       >
-        <button
-          type="button"
-          onClick={() => setFull((v) => !v)}
-          title={full ? "Exit full screen" : "Full screen"}
-          aria-label={full ? "Exit full screen" : "Full screen"}
-          className="absolute right-11 top-4 z-10 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring"
-        >
-          {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-        </button>
-        {/* Screen readers get the title and source; the page header below shows them. */}
-        <DialogTitle className="sr-only">{title}</DialogTitle>
-        <DialogDescription className="sr-only">
-          {source}. Filters: {filterText}.
-        </DialogDescription>
-        <div className="bg-background">
-          <PageHeader title={title} subtitle={`${source} · ${filterText}`}>
-            <RibbonAction icon={Download} disabled={!csv} onClick={() => csv?.()}>
-              Export to Excel (CSV)
-            </RibbonAction>
-          </PageHeader>
+        {/* pr-16 keeps the dialog's own Close button clear. */}
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3 border-b bg-background py-4 pr-16 pl-4 sm:pl-6 lg:pl-8">
+          <div className="min-w-0 flex-1 basis-64">
+            <DialogTitle className="font-display text-2xl font-bold">{title}</DialogTitle>
+            <DialogDescription className="mt-1">
+              {source} · {filterText}
+            </DialogDescription>
+          </div>
+          <RibbonAction icon={Download} disabled={!csv} onClick={() => csv?.()}>
+            Export to Excel (CSV)
+          </RibbonAction>
+          <RibbonAction icon={full ? Minimize2 : Maximize2} onClick={() => setFull((v) => !v)}>
+            {full ? "Exit full screen" : "Full screen"}
+          </RibbonAction>
         </div>
         {summary}
         {tabs}
-        <div className="m-4 min-h-0 overflow-auto border bg-background sm:mx-6">{body}</div>
+        <div className="m-4 min-h-0 overflow-auto rounded-2xl border bg-background sm:mx-6 lg:mx-8">
+          {body}
+        </div>
       </DialogContent>
     </Dialog>
   );

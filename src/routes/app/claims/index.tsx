@@ -6,12 +6,12 @@ import { ClaimsTable } from "@/components/claims-table";
 import {
   EmptyState,
   FilterTabs,
+  FindBox,
   ListSurface,
   PageHeader,
   RibbonAction,
 } from "@/components/bc/page";
 import { TableSkeleton } from "@/components/skeletons";
-import { Input } from "@/components/ui/input";
 import { MobileClaims } from "@/components/mobile/claims";
 import { useAuth } from "@/lib/auth";
 import { useIsMobile } from "@/lib/mobile";
@@ -70,16 +70,9 @@ function DesktopClaims() {
           { id: "all", label: "All", count: list.length },
           ...statuses.map((s) => ({ id: s, label: STATUS_LABEL[s], count: counts.get(s) ?? 0 })),
         ]}
+        right={<FindBox label="Filter list" value={filter} onChange={setFilter} />}
       />
       <ListSurface>
-        <div className="border-b p-2">
-          <Input
-            className="h-8 max-w-xs text-[13px]"
-            placeholder="Filter list"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-        </div>
         {claims.isLoading ? (
           <TableSkeleton />
         ) : claims.error ? (

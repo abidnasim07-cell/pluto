@@ -4,7 +4,16 @@ import { BookOpen, Download, Plus } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { EmptyState, ListSurface, PageHeader, RibbonAction } from "@/components/bc/page";
+import {
+  EmptyState,
+  FindBox,
+  ListPage,
+  ListSurface,
+  PageHeader,
+  PageNote,
+  RibbonAction,
+  pageWidth,
+} from "@/components/bc/page";
 import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,7 +51,7 @@ export const Route = createFileRoute("/admin/vendor-payments")({
 const today = () => orgDay();
 
 const selectClass =
-  "h-9 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "h-9 w-full rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /** Payments the office makes straight to vendors. Reached from search only. */
 function VendorPayments() {
@@ -98,7 +107,7 @@ function VendorPayments() {
   }, [list.data, filter]);
 
   if (loading) return <ListPageSkeleton />;
-  if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!isAdmin) return <PageNote>Only admins can open this page.</PageNote>;
   if (!can("vendor_payments")) return <NoAccess right="vendor_payments" featureOn={featureOn} />;
 
   function start() {
@@ -114,7 +123,7 @@ function VendorPayments() {
   const total = sumAmounts(rows.map((v) => ({ amount: v.amount })));
 
   return (
-    <>
+    <ListPage>
       <PageHeader
         title="Vendor payments"
         subtitle="Paid straight to vendors. Shown in Reports as Direct spend; no user's balance changes."
@@ -156,15 +165,15 @@ function VendorPayments() {
           Export to Excel (CSV)
         </RibbonAction>
       </PageHeader>
+      <div className={`${pageWidth} shrink-0 pt-3`}>
+        <FindBox
+          className="sm:w-96"
+          label="Filter by payee, number, category or reference"
+          value={filter}
+          onChange={setFilter}
+        />
+      </div>
       <ListSurface>
-        <div className="border-b p-2">
-          <Input
-            className="h-8 max-w-xs text-[13px]"
-            placeholder="Filter by payee, number, category or reference"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-        </div>
         {list.isLoading ? (
           <TableSkeleton cols={6} />
         ) : rows.length === 0 ? (
@@ -199,12 +208,12 @@ function VendorPayments() {
                 </TableRow>
               ))}
             </TableBody>
-            <tfoot className="border-t bg-muted/40 text-[13px] font-semibold">
+            <tfoot className="border-t bg-muted text-sm font-semibold">
               <tr>
-                <td className="px-3 py-1.5" colSpan={7}>
+                <td className="px-4 py-3" colSpan={7}>
                   Total · {rows.length} {rows.length === 1 ? "payment" : "payments"}
                 </td>
-                <td className="px-3 py-1.5 text-right tabular-nums">{formatINR(total)}</td>
+                <td className="px-4 py-3 text-right tabular-nums">{formatINR(total)}</td>
               </tr>
             </tfoot>
           </Table>
@@ -300,6 +309,6 @@ function VendorPayments() {
           </form>
         </DialogContent>
       </Dialog>
-    </>
+    </ListPage>
   );
 }

@@ -1,6 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 
+import { pageWidth } from "@/components/bc/page";
 import { cn } from "@/lib/utils";
 
 /**
@@ -12,21 +13,32 @@ export function Bone({ className, style }: { className?: string; style?: CSSProp
   return <div aria-hidden className={cn("skeleton rounded-sm", className)} style={style} />;
 }
 
-/** Same frame as PageHeader: title, optional subtitle and an action ribbon. */
+/** Same frame as PageHeader: title with the page's actions beside it. */
 export function PageHeaderSkeleton({ ribbon = true }: { ribbon?: boolean }) {
   return (
-    <div className="border-b bg-background">
-      <div className="space-y-1.5 px-6 pt-4 pb-2">
-        <Bone className="h-6 w-48" />
-        <Bone className="h-3 w-32" />
-      </div>
+    <div className={cn(pageWidth, "flex items-center justify-between gap-6 pt-6 pb-2")}>
+      <Bone className="my-1 h-7 w-52" />
       {ribbon && (
-        <div className="flex gap-2 px-6 pt-1 pb-2.5">
-          <Bone className="h-5 w-24" />
-          <Bone className="h-5 w-20" />
-          <Bone className="h-5 w-28" />
+        <div className="flex gap-2">
+          <Bone className="h-9 w-24 rounded-full" />
+          <Bone className="h-9 w-36 rounded-full" />
         </div>
       )}
+    </div>
+  );
+}
+
+/** Same footprint as a StatStrip. */
+export function StatStripSkeleton({ count = 4 }: { count?: number }) {
+  return (
+    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border sm:grid-cols-3 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="space-y-2.5 bg-background px-5 py-4">
+          <Bone className="h-3.5 w-20" />
+          <Bone className="h-7 w-28" />
+          <Bone className="h-3.5 w-16" />
+        </div>
+      ))}
     </div>
   );
 }
@@ -61,7 +73,7 @@ const WIDTHS = ["w-20", "w-32", "w-24", "w-40", "w-16", "w-28"];
 export function TableSkeleton({ rows = 6, cols = 5 }: { rows?: number; cols?: number }) {
   return (
     <div role="status" aria-label="Loading" className="w-full">
-      <div className="flex gap-6 border-b px-4 py-2.5">
+      <div className="flex gap-6 border-b bg-muted px-4 py-3.5">
         {Array.from({ length: cols }, (_, c) => (
           <Bone key={c} className={cn("h-3", c === cols - 1 ? "ml-auto w-16" : "w-20")} />
         ))}
@@ -88,8 +100,38 @@ export function ListPageSkeleton() {
   return (
     <>
       <PageHeaderSkeleton />
-      <div className="m-6 border bg-background">
-        <TableSkeleton />
+      <div className={cn(pageWidth, "flex gap-2 pt-3")}>
+        <Bone className="h-9 w-16 rounded-full" />
+        <Bone className="h-9 w-28 rounded-full" />
+        <Bone className="h-9 w-24 rounded-full" />
+      </div>
+      <div className={cn(pageWidth, "pt-3")}>
+        <div className="overflow-hidden rounded-2xl border bg-background">
+          <TableSkeleton />
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Admin dashboard: the dark greeting, figures and a short table. */
+export function AdminDashboardSkeleton() {
+  return (
+    <>
+      <div className="bg-ink">
+        <div
+          className={cn(pageWidth, "flex min-h-64 flex-col justify-center gap-5 lg:h-80 lg:py-0")}
+        >
+          <Bone className="h-12 w-96 max-w-full opacity-20" />
+          <Bone className="h-6 w-72 opacity-20" />
+          <Bone className="h-11 w-40 rounded-full opacity-20" />
+        </div>
+      </div>
+      <div className={cn(pageWidth, "space-y-8 pt-6")}>
+        <StatStripSkeleton />
+        <div className="overflow-hidden rounded-2xl border bg-background">
+          <TableSkeleton rows={4} />
+        </div>
       </div>
     </>
   );
@@ -100,14 +142,14 @@ export function DashboardSkeleton() {
   return (
     <>
       <PageHeaderSkeleton ribbon={false} />
-      <div className="space-y-8 p-6">
+      <div className={cn(pageWidth, "space-y-8 pt-4")}>
         <section className="space-y-3">
           <Bone className="h-4 w-36" />
           <CueRowSkeleton />
         </section>
         <section className="space-y-2">
           <Bone className="h-4 w-44" />
-          <div className="border bg-background">
+          <div className="overflow-hidden rounded-2xl border bg-background">
             <TableSkeleton rows={4} />
           </div>
         </section>
@@ -121,12 +163,13 @@ export function CardPageSkeleton() {
   return (
     <>
       <PageHeaderSkeleton />
-      <div className="space-y-4 p-6">
-        <div className="border bg-background">
-          <div className="border-b bg-muted/40 px-3 py-2.5">
+      <div className={cn(pageWidth, "space-y-4 pt-3")}>
+        <StatStripSkeleton />
+        <div className="overflow-hidden rounded-2xl border bg-background">
+          <div className="px-5 pt-4">
             <Bone className="h-4 w-24" />
           </div>
-          <div className="grid gap-x-10 gap-y-3 p-4 md:grid-cols-2">
+          <div className="grid gap-x-12 gap-y-3 p-5 md:grid-cols-2">
             {Array.from({ length: 6 }, (_, i) => (
               <div key={i} className="flex items-center gap-3">
                 <Bone className="h-3 w-28" />
@@ -135,7 +178,7 @@ export function CardPageSkeleton() {
             ))}
           </div>
         </div>
-        <div className="border bg-background">
+        <div className="overflow-hidden rounded-2xl border bg-background">
           <TableSkeleton rows={3} />
         </div>
       </div>
@@ -144,24 +187,34 @@ export function CardPageSkeleton() {
 }
 
 /**
- * Whole desktop frame while the session loads: the same header and menu bar heights as
- * PanelShell, so nothing moves when the real shell takes over.
+ * Whole desktop frame while the session loads: the same bar heights as the real frame, so nothing
+ * moves when it takes over. `admin` is the dark single bar, otherwise the user's amber one.
  */
-export function ShellSkeleton({ dark = false }: { dark?: boolean }) {
+export function ShellSkeleton({ admin = false }: { admin?: boolean }) {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  if (admin)
+    return (
+      <div className="min-h-screen bg-bc-page" role="status" aria-label="Loading">
+        <div className="bg-ink">
+          <div className={cn(pageWidth, "flex h-15 items-center gap-6")}>
+            <div className="h-8 w-6 rounded-lg bg-white/20" />
+            <div className="h-4 w-14 rounded-sm bg-white/20" />
+            {[64, 56, 72, 48].map((w, i) => (
+              <div key={i} className="h-3 rounded-sm bg-white/10" style={{ width: w }} />
+            ))}
+            <div className="ml-auto size-9 rounded-full bg-white/20" />
+          </div>
+        </div>
+        {/^\/admin\/?$/.test(path) ? <AdminDashboardSkeleton /> : <ListPageSkeleton />}
+      </div>
+    );
   return (
     <div className="min-h-screen bg-bc-page" role="status" aria-label="Loading">
-      <div className={cn("h-11", dark ? "bg-neutral-950" : "bg-bc-header")}>
-        <div className="flex h-11 items-center gap-4 px-4">
-          <div className={cn("size-7 rounded-lg", dark ? "bg-bc-accent" : "bg-neutral-950")} />
-          <div className={cn("h-3.5 w-16 rounded-sm", dark ? "bg-white/20" : "bg-black/15")} />
-          <div
-            className={cn(
-              "mx-auto h-9 w-full max-w-md rounded-full",
-              dark ? "bg-white/10" : "bg-white/50",
-            )}
-          />
-          <div className={cn("size-8 rounded-full", dark ? "bg-white/20" : "bg-black/15")} />
-        </div>
+      <div className="flex h-11 items-center gap-4 bg-bc-header px-4">
+        <div className="size-7 rounded-lg bg-neutral-950" />
+        <div className="h-3.5 w-16 rounded-sm bg-black/15" />
+        <div className="mx-auto h-9 w-full max-w-md rounded-full bg-white/50" />
+        <div className="size-8 rounded-full bg-black/15" />
       </div>
       <div className="flex h-[41px] items-center gap-6 border-b bg-background px-6">
         {[16, 20, 24, 16, 20].map((w, i) => (
@@ -207,6 +260,8 @@ export function PendingPage() {
         </div>
       </>
     );
+  if (/^\/admin\/?$/.test(path)) return <AdminDashboardSkeleton />;
+  if (/^\/admin\/claims\/./.test(path)) return <CardPageSkeleton />;
   if (path.startsWith("/admin")) return <ListPageSkeleton />;
   return <div className="min-h-screen bg-bc-page" />;
 }

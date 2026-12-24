@@ -180,7 +180,7 @@ function RootShell({ children }: { children: ReactNode }) {
         <HeadContent />
         {/* Inline so the launch screen paints before any stylesheet or script arrives. */}
         <style dangerouslySetInnerHTML={{ __html: BOOT_CSS }} />
-        <script dangerouslySetInnerHTML={{ __html: SW_CLEANUP_JS }} />
+        <script dangerouslySetInnerHTML={{ __html: SW_CLEANUP_JS + ADMIN_LOOK_JS }} />
       </head>
       <body>
         <div id="boot-splash" aria-hidden="true">
@@ -243,6 +243,9 @@ var k="pluto-sw-cleaned";if(sessionStorage.getItem(k))return;sessionStorage.setI
 var w=n.serviceWorker.getRegistrations().then(function(l){return Promise.all(l.map(function(r){return r.unregister()}))});
 var c=window.caches?caches.keys().then(function(a){return Promise.all(a.map(function(x){return caches.delete(x)}))}):null;
 Promise.all([w,c]).then(function(){location.reload()},function(){location.reload()})}catch(e){}})();`;
+
+/** Opening an admin page directly: its colours from the first paint (PanelShell keeps them after). */
+const ADMIN_LOOK_JS = `if(/^\\/admin(\\/|$)/.test(location.pathname))document.documentElement.dataset.look="orbit";`;
 
 /**
  * Launch screen for the installed app (standalone display only, so browser tabs never flash it).

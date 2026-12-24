@@ -70,6 +70,11 @@
   --font-sans:
     "Segoe UI", "Segoe UI Web (West European)", -apple-system, BlinkMacSystemFont, Roboto,
     "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--display-family);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-rust: var(--rust);
+  --color-peach: var(--peach);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -80,7 +85,26 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
+@font-face {
+  font-family: "Pluto Text";
+  src: url("./assets/pluto-text.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pluto Display";
+  src: url("./assets/pluto-display.woff2") format("woff2");
+  font-weight: 500 800;
+  font-display: swap;
+}
+
 :root {
+  --display-family: var(--font-sans);
+  /* Pluto the planet: the ink of space, rust plains and a pale moon */
+  --ink: oklch(0.2088 0.053 268.7);
+  --ink-soft: oklch(0.2816 0.08 270.7);
+  --rust: oklch(0.6562 0.196 35.4);
+  --peach: oklch(0.7928 0.14 56);
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.2 0 0);
@@ -207,5 +231,215 @@ html {
   html,
   body {
     overscroll-behavior-y: none;
+  }
+}
+
+/*
+ * The admin panel's own look ("orbit"): the same planet identity as the Android app. PanelShell
+ * sets data-look="orbit" on <html>, so dialogs and menus (rendered on <body>) follow it too.
+ * The user panel and the phone screens keep the amber tokens above.
+ */
+html[data-look="orbit"] {
+  --display-family: "Pluto Display", var(--font-sans);
+  --font-mono: "Pluto Text", var(--font-sans);
+  --radius: 0.75rem;
+  --foreground: var(--ink);
+  --card-foreground: var(--ink);
+  --popover-foreground: var(--ink);
+  --primary: oklch(0.458 0.255 268.1);
+  --secondary: oklch(0.9333 0.019 266);
+  --secondary-foreground: var(--ink);
+  --muted: oklch(0.9756 0.009 264.5);
+  --muted-foreground: oklch(0.4744 0.052 269.2);
+  --accent: oklch(0.9457 0.026 276.4);
+  --accent-foreground: var(--ink);
+  --destructive: oklch(0.5217 0.193 17.4);
+  --border: oklch(0.9174 0.019 263);
+  --input: oklch(0.7887 0.042 267);
+  --ring: oklch(0.458 0.255 268.1);
+  --chart-1: oklch(0.458 0.255 268.1);
+  --bc-accent: var(--peach);
+  --bc-page: oklch(0.9604 0.012 264.5);
+  background-color: var(--bc-page);
+}
+/* A strip kept free for the scrollbar would show as a pale edge beside the dark bar and sky. */
+html[data-look="orbit"] {
+  scrollbar-gutter: auto;
+}
+html:has(.auth-space) {
+  scrollbar-gutter: auto;
+}
+html[data-look="orbit"] body {
+  font-family: "Pluto Text", var(--font-sans);
+  background-color: transparent;
+}
+html[data-look="orbit"]
+  :is(
+    a,
+    button,
+    summary,
+    select,
+    [role="checkbox"],
+    [role="switch"],
+    [tabindex="0"]
+  ):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+html[data-look="orbit"] header :is(a, button):focus-visible {
+  outline-color: var(--peach);
+}
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * List pages on a desktop window: the page itself stays still and only the table scrolls, with its
+ * heading and total always in view. Small windows and high zoom scroll the whole page as usual.
+ */
+@media screen and (min-width: 1024px) and (min-height: 620px) {
+  .fit-shell:has([data-fit-viewport]) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    min-height: 0;
+  }
+  .fit-shell:has([data-fit-viewport]) > main,
+  [data-fit-viewport] {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0%;
+    min-height: 0;
+  }
+  [data-fit-viewport] .fit-grow,
+  [data-fit-viewport] .fit-card {
+    display: flex;
+    flex-direction: column;
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+  [data-fit-viewport] .fit-scroll {
+    flex: 0 1 auto;
+    min-height: 0;
+    overscroll-behavior: contain;
+  }
+  [data-fit-viewport] .fit-scroll thead {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    box-shadow: inset 0 -1px 0 var(--color-border);
+  }
+  [data-fit-viewport] .fit-scroll tfoot {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    box-shadow: inset 0 1px 0 var(--color-border);
+  }
+}
+
+/* The bar stays put while pages cross-fade under it. */
+.admin-bar {
+  view-transition-name: admin-bar;
+}
+
+/*
+ * Pluto and its moons (dashboard). One moon for each claim waiting: the first half of the ring
+ * passes in front of the planet, the second half behind it. Transform and offset only.
+ */
+.orbit-moon {
+  offset-path: path("M 10 120 A 250 62 0 0 0 510 120 A 250 62 0 0 0 10 120");
+  offset-rotate: 0deg;
+  animation:
+    orbit-go 46s linear infinite,
+    orbit-side 46s step-end infinite;
+}
+@keyframes orbit-go {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+@keyframes orbit-side {
+  0% {
+    z-index: 3;
+  }
+  50% {
+    z-index: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbit-moon {
+    animation-play-state: paused;
+  }
+}
+
+/* Sign in on a desktop screen: open space with Pluto rising on the right. Phones keep the amber. */
+.auth-planet {
+  display: none;
+}
+@media (min-width: 768px) {
+  .auth-space {
+    --display-family: "Pluto Display", var(--font-sans);
+    --foreground: var(--ink);
+    --primary: oklch(0.458 0.255 268.1);
+    --muted-foreground: oklch(0.4744 0.052 269.2);
+    --bc-accent: oklch(0.458 0.255 268.1);
+    font-family: "Pluto Text", var(--font-sans);
+    background: radial-gradient(90vw 90vh at 88% 60%, var(--ink-soft), var(--ink) 70%);
+  }
+  .auth-planet {
+    display: block;
+    position: absolute;
+    top: 50%;
+    right: clamp(-22rem, -14vw, -8rem);
+    width: min(68vw, 118vh);
+    aspect-ratio: 1;
+    translate: 0 -50%;
+    background: url("./assets/planet.webp") center / contain no-repeat;
+    animation: planet-rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+@keyframes planet-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(6%, 4%, 0) scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-planet {
+    animation: none;
+  }
+}
+
+/* On paper: plain white, every column shown (the browser scales a wide table to fit the page),
+   and compact rows so a long ledger stays short. */
+@media print {
+  html[data-look="orbit"] {
+    background-color: #fff;
+  }
+  html[data-look="orbit"] .fit-shell {
+    background: none;
+  }
+  html[data-look="orbit"] a[href="#main"] {
+    display: none;
+  }
+  html[data-look="orbit"] .fit-grow {
+    max-width: none;
+    padding: 0.5rem 0 0;
+  }
+  html[data-look="orbit"] .fit-card,
+  html[data-look="orbit"] .fit-scroll {
+    overflow: visible;
+    border: 0;
+  }
+  html[data-look="orbit"] :is(thead, tfoot, th, td) {
+    position: static;
+  }
+  html[data-look="orbit"] :is(th, td) {
+    height: auto;
+    padding: 0.375rem 0.5rem;
+    font-size: 0.75rem;
   }
 }

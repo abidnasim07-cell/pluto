@@ -4,7 +4,17 @@ import { ArrowDown, ArrowUp, Download, FilterX, Printer, RefreshCw } from "lucid
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { RibbonAction, RibbonSeparator, EmptyState } from "@/components/bc/page";
+import {
+  EmptyState,
+  FindBox,
+  ListPage,
+  ListSurface,
+  PageHeader,
+  PageNote,
+  RibbonAction,
+  fieldClass,
+  pageWidth,
+} from "@/components/bc/page";
 import { NoAccess } from "@/components/no-access";
 import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
@@ -39,6 +49,7 @@ import {
 import { useCategories, useOrgUsers } from "@/lib/queries";
 import { formatDate, formatDateTime, formatINR, personName } from "@/lib/reimbursement";
 import { orgDay } from "@/lib/dates";
+import { useGradualRows } from "@/lib/use-gradual-rows";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/pluto-ledger")({
@@ -108,8 +119,7 @@ function presetRange(kind: "month" | "last-month" | "fy" | "last-fy"): {
   return { from: `${start}-04-01`, to: `${start + 1}-03-31` };
 }
 
-const selectCls =
-  "h-7 rounded-sm border bg-background px-2 text-[13px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+const selectCls = cn(fieldClass, "max-w-48");
 
 function PlutoLedgerPage() {
   const { isAdmin, loading, can, featureOn } = useAuth();
@@ -129,6 +139,7 @@ function PlutoLedgerPage() {
 
   const rows = ledger.data ?? [];
   const total = rows.length;
+  const drawn = useGradualRows(rows);
   const atDefault = JSON.stringify(filters) === JSON.stringify(DEFAULT_PLUTO_FILTERS);
 
   function change(next: Partial<PlutoLedgerFilters>) {
@@ -149,7 +160,7 @@ function PlutoLedgerPage() {
   }
 
   if (loading) return <ListPageSkeleton />;
-  if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!isAdmin) return <PageNote>Only admins can open this page.</PageNote>;
   if (!can("ledger_reports")) return <NoAccess right="ledger_reports" featureOn={featureOn} />;
 
   // net of every matching entry (worked out over all of them, not just the rows on screen)
@@ -157,41 +168,38 @@ function PlutoLedgerPage() {
   const byType = totals.data?.byType ?? {};
 
   return (
-    <div data-fit-viewport className="flex min-h-0 flex-1 flex-col print:block">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-0.5 border-b bg-background px-3 py-1">
-        <h1 className="mr-3 text-base font-semibold">Pluto Ledger</h1>
-        <span className="mr-3 hidden text-xs text-muted-foreground md:inline">
-          Every column is worked out in the database
-        </span>
-        <div className="flex flex-wrap items-center gap-0.5 print:hidden">
-          <RibbonAction
-            icon={FilterX}
-            disabled={atDefault}
-            onClick={() => {
-              setFilters(DEFAULT_PLUTO_FILTERS);
-            }}
-          >
-            Clear filters
-          </RibbonAction>
-          <RibbonAction icon={RefreshCw} onClick={() => void queryClient.invalidateQueries()}>
-            Refresh
-          </RibbonAction>
-          <RibbonSeparator />
-          <RibbonAction
-            icon={Download}
-            disabled={total === 0 || exporting}
-            title="Exports every entry that matches the filters, in the order you see"
-            onClick={() => void exportCsv()}
-          >
-            {exporting ? "Exporting…" : "Export to Excel (CSV)"}
-          </RibbonAction>
-          <RibbonAction icon={Printer} disabled={rows.length === 0} onClick={printPage}>
-            Print / Save as PDF
-          </RibbonAction>
-        </div>
-      </div>
+    <ListPage>
+      <PageHeader title="Pluto Ledger" subtitle="Every column is worked out in the database">
+        <RibbonAction
+          icon={FilterX}
+          disabled={atDefault}
+          onClick={() => {
+            setFilters(DEFAULT_PLUTO_FILTERS);
+          }}
+        >
+          Clear filters
+        </RibbonAction>
+        <RibbonAction icon={RefreshCw} onClick={() => void queryClient.invalidateQueries()}>
+          Refresh
+        </RibbonAction>
+        <RibbonAction
+          icon={Download}
+          disabled={total === 0 || exporting}
+          title="Exports every entry that matches the filters, in the order you see"
+          onClick={() => void exportCsv()}
+        >
+          {exporting ? "Exporting…" : "Export to Excel (CSV)"}
+        </RibbonAction>
+        <RibbonAction icon={Printer} disabled={rows.length === 0} onClick={printPage}>
+          Print / Save as PDF
+        </RibbonAction>
+      </PageHeader>
 
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted/40 px-3 py-1.5 print:hidden">
+      <div
+        role="group"
+        aria-label="Filters"
+        className={cn(pageWidth, "flex shrink-0 flex-wrap items-center gap-2 pt-3 print:hidden")}
+      >
         <select
           aria-label="Type"
           className={selectCls}
@@ -255,20 +263,20 @@ function PlutoLedgerPage() {
             </option>
           ))}
         </select>
-        <label className="flex items-center gap-1 text-[13px] text-muted-foreground">
+        <label className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
           From
           <Input
             type="date"
-            className="h-7 w-36 text-[13px]"
+            className={cn(fieldClass, "w-36 md:text-[13px]")}
             value={filters.from}
             onChange={(e) => change({ from: e.target.value })}
           />
         </label>
-        <label className="flex items-center gap-1 text-[13px] text-muted-foreground">
+        <label className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
           To
           <Input
             type="date"
-            className="h-7 w-36 text-[13px]"
+            className={cn(fieldClass, "w-36 md:text-[13px]")}
             value={filters.to}
             onChange={(e) => change({ to: e.target.value })}
           />
@@ -285,23 +293,22 @@ function PlutoLedgerPage() {
             <button
               key={kind}
               type="button"
-              className="rounded-sm border bg-background px-1.5 py-0.5 text-xs hover:bg-accent"
+              className="h-9 cursor-pointer rounded-full px-3 font-medium text-primary transition-colors hover:bg-accent"
               onClick={() => change({ ...presetRange(kind), fy: "" })}
             >
               {label}
             </button>
           ))}
         </div>
-        <Input
-          aria-label="Find entries"
-          className="ml-auto h-7 w-56 text-[13px]"
-          placeholder="Find entries…"
+        <FindBox
+          className="ml-auto sm:w-56"
+          label="Find entries"
           value={filters.find}
-          onChange={(e) => change({ find: e.target.value })}
+          onChange={(find) => change({ find })}
         />
       </div>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background print:block">
+      <ListSurface>
         {ledger.isLoading ? (
           <TableSkeleton rows={14} cols={8} />
         ) : ledger.isError ? (
@@ -310,10 +317,10 @@ function PlutoLedgerPage() {
           <EmptyState>No entries match.</EmptyState>
         ) : (
           <Table
-            containerClassName="min-h-0 flex-1 overscroll-contain print:overflow-visible"
-            className="[&_td]:h-7 [&_td]:py-0 [&_td]:whitespace-nowrap"
+            containerClassName="print:overflow-visible"
+            className="text-[13px] [&_td]:h-9 [&_td]:py-0 [&_td]:whitespace-nowrap"
           >
-            <TableHeader className="sticky top-0 z-10 bg-muted shadow-[inset_0_-1px_0_var(--color-border)]">
+            <TableHeader>
               <TableRow className="hover:bg-transparent">
                 {COLUMNS.map((c) => {
                   const active = sort.key === c.key;
@@ -323,13 +330,13 @@ function PlutoLedgerPage() {
                       aria-sort={
                         active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"
                       }
-                      className={cn("h-8", c.right && "text-right")}
+                      className={cn("whitespace-nowrap", c.right && "text-right")}
                     >
                       <button
                         type="button"
                         onClick={() => sortBy(c.key)}
                         className={cn(
-                          "inline-flex items-center gap-1 hover:text-primary",
+                          "inline-flex cursor-pointer items-center gap-1 hover:text-primary",
                           c.right && "flex-row-reverse",
                         )}
                       >
@@ -347,14 +354,14 @@ function PlutoLedgerPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((r) => (
+              {drawn.map((r) => (
                 <TableRow key={r.entry_no} className="cursor-default">
                   <TableCell>{formatDate(r.expense_date)}</TableCell>
                   <TableCell>{r.fy}</TableCell>
                   <TableCell>
                     <button
                       type="button"
-                      className="font-mono text-xs text-primary underline-offset-2 hover:underline"
+                      className="cursor-pointer font-mono text-primary underline-offset-2 hover:underline"
                       onClick={() => setOpenDoc(r)}
                     >
                       {r.document_no}
@@ -386,7 +393,7 @@ function PlutoLedgerPage() {
                   <TableCell
                     className={cn(
                       r.bill_status === "No" && "font-medium text-destructive",
-                      r.bill_status === "Partly" && "text-amber-600",
+                      r.bill_status === "Partly" && "text-amber-700",
                     )}
                     title={
                       r.items_count == null
@@ -418,9 +425,9 @@ function PlutoLedgerPage() {
                 </TableRow>
               ))}
             </TableBody>
-            <tfoot className="sticky bottom-0 z-10 bg-muted text-[13px] font-semibold shadow-[inset_0_1px_0_var(--color-border)]">
+            <tfoot className="border-t bg-muted font-semibold">
               <tr>
-                <td className="h-8 whitespace-nowrap px-3" colSpan={10}>
+                <td className="h-10 whitespace-nowrap px-4" colSpan={10}>
                   {total} {total === 1 ? "entry" : "entries"}
                   {net !== undefined && (
                     <span className="ml-4 font-normal text-muted-foreground">
@@ -430,7 +437,7 @@ function PlutoLedgerPage() {
                     </span>
                   )}
                 </td>
-                <td className="h-8 whitespace-nowrap px-3 text-right tabular-nums">
+                <td className="h-10 whitespace-nowrap px-4 text-right tabular-nums">
                   {net === undefined ? "…" : formatINR(net)}
                 </td>
                 <td colSpan={8} />
@@ -438,9 +445,9 @@ function PlutoLedgerPage() {
             </tfoot>
           </Table>
         )}
-      </div>
+      </ListSurface>
       <DocumentCard row={openDoc} onClose={() => setOpenDoc(null)} />
-    </div>
+    </ListPage>
   );
 }
 

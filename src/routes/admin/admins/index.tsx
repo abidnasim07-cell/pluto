@@ -1,16 +1,25 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ShieldPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { EmptyState, ListSurface, PageHeader, RibbonAction } from "@/components/bc/page";
+import {
+  Avatar,
+  EmptyState,
+  ListPage,
+  ListSurface,
+  PageHeader,
+  PageNote,
+  RibbonAction,
+} from "@/components/bc/page";
 import { ListPageSkeleton, TableSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -63,12 +72,12 @@ function Admins() {
   });
 
   if (loading) return <ListPageSkeleton />;
-  if (!isSuperAdmin) return <p className="p-6 text-sm">Only the super admin can open this page.</p>;
+  if (!isSuperAdmin) return <PageNote>Only the super admin can open this page.</PageNote>;
 
   const rows = q.data ?? [];
 
   return (
-    <>
+    <ListPage>
       <PageHeader title="Admins" subtitle="Click an admin to open their setup.">
         <RibbonAction icon={ShieldPlus} tone="primary" onClick={() => setAdding(true)}>
           Add admin
@@ -97,10 +106,22 @@ function Admins() {
                   title="Open this admin's setup"
                   onClick={() => void navigate({ to: "/admin/admins/$id", params: { id: u.id } })}
                 >
-                  <TableCell className="font-medium text-primary">{u.full_name ?? "—"}</TableCell>
+                  <TableCell>
+                    <span className="flex items-center gap-3">
+                      <Avatar name={u.full_name ?? u.email ?? ""} />
+                      <Link
+                        to="/admin/admins/$id"
+                        params={{ id: u.id }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="font-medium text-primary underline-offset-2 hover:underline"
+                      >
+                        {u.full_name ?? "—"}
+                      </Link>
+                    </span>
+                  </TableCell>
                   <TableCell>{u.email}</TableCell>
                   <TableCell>
-                    <Badge variant="secondary" className="rounded-sm">
+                    <Badge variant="secondary" className="rounded-full">
                       {u.role === "super_admin" ? "Super admin" : "Admin"}
                     </Badge>
                   </TableCell>
@@ -126,6 +147,7 @@ function Admins() {
           >
             <DialogHeader>
               <DialogTitle>Add admin</DialogTitle>
+              <DialogDescription>Share the email and password with them.</DialogDescription>
             </DialogHeader>
             <div className="space-y-2">
               <Label htmlFor="adm-name">Full name</Label>
@@ -170,6 +192,6 @@ function Admins() {
           </form>
         </DialogContent>
       </Dialog>
-    </>
+    </ListPage>
   );
 }

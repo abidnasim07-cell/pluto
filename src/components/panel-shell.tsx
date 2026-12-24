@@ -1,6 +1,13 @@
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
-import { ChevronDown, KeyRound, LogOut, Search } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
+import { KeyRound, LogOut, Search } from "lucide-react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 
 import {
   DropdownMenu,
@@ -11,6 +18,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ChangePasswordDialog } from "@/components/change-password-dialog";
+import { AdminFrame } from "@/components/admin/frame";
+import { matchCommands, type Command } from "@/lib/commands";
 import type { Right } from "@/lib/rights";
 import { useAuth } from "@/lib/auth";
 import { MobileShell } from "@/components/mobile/shell";
@@ -38,19 +47,7 @@ type AdminPath =
   | "/admin/organisation";
 type PagePath = EmployeePath | AdminPath;
 
-interface Command {
-  label: string;
-  hint: string;
-  keywords: string;
-  /** Left out of every list and suggestion until the full name is typed. */
-  secret?: boolean;
-  run: () => void;
-}
-
-/** The only way to find a secret command: type its whole name. */
-const SECRET_PHRASE = "pluto ledger";
-
-interface NavItem {
+export interface NavItem {
   path: PagePath;
   label: string;
   setup?: boolean;
@@ -90,7 +87,10 @@ const COMMAND_RIGHT: Partial<Record<string, Right>> = {
   Organisation: "setup",
 };
 
-/** Shared Business Central style frame for both panels. Guards access and builds the menu per panel. */
+/**
+ * Guards access to a panel and builds its menu and search. Admins get AdminFrame; users get the
+ * phone shell or the desktop frame below.
+ */
 export function PanelShell({ panel }: { panel: Panel }) {
   const navigate = useNavigate();
   const {
@@ -109,6 +109,15 @@ export function PanelShell({ panel }: { panel: Panel }) {
   const [changingPassword, setChangingPassword] = useState(false);
   const isAdminPanel = panel === "admin";
   const isMobile = useIsMobile();
+
+  // The admin panel's own colours and type, for the page and for dialogs and menus on <body>.
+  useLayoutEffect(() => {
+    if (!isAdminPanel) return;
+    document.documentElement.dataset["look"] = "orbit";
+    return () => {
+      delete document.documentElement.dataset["look"];
+    };
+  }, [isAdminPanel]);
 
   useEffect(() => {
     if (loading) return;
@@ -287,17 +296,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
     });
   }, [isAdminPanel, isAdmin, isSuperAdmin, navigate, createClaim, can]);
 
-  const matches = useMemo(() => {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    // A secret command shows only once its whole name has been typed.
-    const unlocked = words.join(" ").includes(SECRET_PHRASE);
-    const visible = commands.filter((c) => !c.secret || unlocked);
-    const pool = visible.filter((c) => {
-      const hay = `${c.label} ${c.hint} ${c.keywords}`.toLowerCase();
-      return words.every((w) => hay.includes(w));
-    });
-    return words.length === 0 ? visible : pool;
-  }, [commands, query]);
+  const matches = useMemo(() => matchCommands(commands, query), [commands, query]);
 
   function runCommand(c: Command | undefined) {
     if (!c) return;
@@ -327,51 +326,34 @@ export function PanelShell({ panel }: { panel: Panel }) {
     return !isAdminPanel && isMobile ? (
       <MobileScreenSkeleton />
     ) : (
-      <ShellSkeleton dark={isAdminPanel} />
+      <ShellSkeleton admin={isAdminPanel} />
     );
   }
 
   // Phones get an app-style shell for employees; the desktop layout below is unchanged.
   if (!isAdminPanel && isMobile) return <MobileShell />;
+  if (isAdminPanel) return <AdminFrame items={items} commands={commands} />;
 
   const email = session.user.email ?? "";
-  const mainItems = items.filter((p) => !p.setup);
-  const setupItems = items.filter((p) => p.setup);
-  const home = isAdminPanel ? "/admin" : "/app";
 
   return (
-    <div className="min-h-screen bg-bc-page has-[[data-fit-viewport]]:flex has-[[data-fit-viewport]]:h-dvh has-[[data-fit-viewport]]:min-h-0 has-[[data-fit-viewport]]:flex-col print:block! print:h-auto!">
-      <header
-        className={cn(
-          "print:hidden",
-          isAdminPanel ? "bg-neutral-950 text-white" : "bg-bc-header text-bc-header-foreground",
-        )}
-      >
+    <div className="min-h-screen bg-bc-page">
+      <header className="bg-bc-header text-bc-header-foreground print:hidden">
         <div className="flex h-11 items-center gap-4 px-4">
           <Link
-            to={home}
+            to="/app"
             className="flex items-center gap-2 text-[15px] font-semibold tracking-tight"
           >
-            <span
-              className={cn(
-                "grid size-7 place-items-center rounded-lg text-[14px] font-bold",
-                isAdminPanel ? "bg-bc-accent text-neutral-950" : "bg-neutral-950 text-bc-accent",
-              )}
-            >
+            <span className="grid size-7 place-items-center rounded-lg bg-neutral-950 text-[14px] font-bold text-bc-accent">
               P
             </span>
             {APP_NAME}
           </Link>
           <div className="hidden items-center gap-2 text-[13px] sm:flex">
-            <span className={isAdminPanel ? "text-white/40" : "text-black/30"}>|</span>
+            <span className="text-black/30">|</span>
             <span className="max-w-48 truncate">{orgName}</span>
-            <span
-              className={cn(
-                "rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide",
-                isAdminPanel ? "bg-white/15" : "bg-black/10",
-              )}
-            >
-              {isAdminPanel ? "Organisation" : "User"}
+            <span className="rounded-full bg-black/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide">
+              User
             </span>
           </div>
           <form onSubmit={onSearch} className="relative mx-auto w-full max-w-md">
@@ -389,12 +371,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
                 placeholder="Search for pages, reports or actions"
                 aria-label="Search"
                 autoComplete="off"
-                className={cn(
-                  "h-9 w-full rounded-full border pl-9 pr-3 text-[13px] focus:outline-hidden",
-                  isAdminPanel
-                    ? "border-white/15 bg-white/10 text-white placeholder:text-white/50 focus:border-bc-accent focus:bg-white/15"
-                    : "border-black/10 bg-white/60 text-neutral-900 placeholder:text-black/50 focus:border-black/30 focus:bg-white",
-                )}
+                className="h-9 w-full rounded-full border pl-9 pr-3 text-[13px] focus:outline-hidden border-black/10 bg-white/60 text-neutral-900 placeholder:text-black/50 focus:border-black/30 focus:bg-white"
               />
             </label>
             {focused && (
@@ -427,10 +404,7 @@ export function PanelShell({ panel }: { panel: Panel }) {
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label="Account"
-              className={cn(
-                "grid size-8 place-items-center rounded-full text-xs font-semibold outline-hidden focus-visible:ring-2 focus-visible:ring-white/60",
-                isAdminPanel ? "bg-bc-accent text-neutral-950" : "bg-neutral-950 text-bc-accent",
-              )}
+              className="grid size-8 place-items-center rounded-full text-xs font-semibold outline-hidden focus-visible:ring-2 focus-visible:ring-white/60 bg-neutral-950 text-bc-accent"
             >
               {initials(fullName || email)}
             </DropdownMenuTrigger>
@@ -459,35 +433,20 @@ export function PanelShell({ panel }: { panel: Panel }) {
         className="flex flex-wrap items-center border-b bg-background px-3 print:hidden"
         aria-label="Main"
       >
-        {mainItems.map((p) => (
+        {items.map((p) => (
           <Link
             key={p.path}
             to={p.path}
-            activeOptions={{ exact: p.path === "/app" || p.path === "/admin" }}
+            activeOptions={{ exact: p.path === "/app" }}
             className={menuLink}
             activeProps={{ className: menuActive }}
           >
             {p.label}
           </Link>
         ))}
-        {setupItems.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger className={cn(menuLink, "flex items-center gap-1 outline-hidden")}>
-              Setup
-              <ChevronDown className="size-3.5" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              {setupItems.map((p) => (
-                <DropdownMenuItem key={p.path} onSelect={() => void navigate({ to: p.path })}>
-                  {p.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
       </nav>
 
-      <main className="has-[[data-fit-viewport]]:flex has-[[data-fit-viewport]]:min-h-0 has-[[data-fit-viewport]]:flex-1 has-[[data-fit-viewport]]:flex-col print:block!">
+      <main>
         <Outlet />
       </main>
     </div>

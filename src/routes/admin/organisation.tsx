@@ -1,9 +1,17 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { FastTab, Field, FieldGrid, PageHeader, RibbonAction } from "@/components/bc/page";
+import {
+  FastTab,
+  Field,
+  FieldGrid,
+  PageHeader,
+  PageNote,
+  RibbonAction,
+  pageWidth,
+} from "@/components/bc/page";
 import { CardPageSkeleton } from "@/components/skeletons";
 import { NoAccess } from "@/components/no-access";
 import { Button } from "@/components/ui/button";
@@ -184,34 +192,33 @@ function OrganisationPage() {
   });
 
   if (loading) return <CardPageSkeleton />;
-  if (!isAdmin) return <p className="p-6 text-sm">Only admins can open this page.</p>;
+  if (!isAdmin) return <PageNote>Only admins can open this page.</PageNote>;
   if (!can("setup")) return <NoAccess right="setup" featureOn={featureOn} />;
 
   const changed = name.trim() !== (orgName ?? "") && name.trim().length > 1;
 
   return (
     <>
-      <PageHeader title="Organisation" subtitle={orgName ?? undefined}>
-        <RibbonAction
-          tone="primary"
-          disabled={!changed || rename.isPending}
-          onClick={() => rename.mutate()}
-        >
-          Save
-        </RibbonAction>
-      </PageHeader>
-      <div className="max-w-3xl space-y-4 p-6">
-        <FastTab title="General">
-          <FieldGrid>
-            <Field label="Organisation name">
-              <Input value={name} onChange={(e) => setName(e.target.value)} className="h-8" />
-            </Field>
-            <Field label="Organisation code">
-              <div className="flex items-center gap-2">
+      <PageHeader title="Organisation" subtitle={orgName ?? undefined} />
+      <div className={`${pageWidth} grid items-start gap-4 pt-3 pb-10 xl:grid-cols-2`}>
+        <div className="space-y-4">
+          <FastTab title="General">
+            <dl className="space-y-4">
+              <Setting htmlFor="org-name" label="Organisation name">
+                <Input id="org-name" value={name} onChange={(e) => setName(e.target.value)} />
+                <RibbonAction
+                  tone="primary"
+                  disabled={!changed || rename.isPending}
+                  onClick={() => rename.mutate()}
+                >
+                  Save
+                </RibbonAction>
+              </Setting>
+              <Setting htmlFor="org-code" label="Organisation code">
                 <Input
+                  id="org-code"
                   value={code}
                   onChange={(e) => setCode(e.target.value.toLowerCase())}
-                  className="h-8"
                 />
                 <RibbonAction
                   disabled={
@@ -223,158 +230,184 @@ function OrganisationPage() {
                 >
                   Change
                 </RibbonAction>
-              </div>
-            </Field>
-            <Field label="People in organisation">{members.data ?? "—"}</Field>
-          </FieldGrid>
-        </FastTab>
-        <FastTab
-          title="Expense policies"
-          actions={
-            <RibbonAction
-              tone="primary"
-              disabled={
-                policies.isPending ||
-                (parseMoney(receiptAt) === receiptThreshold &&
-                  parseMoney(autoUpTo) === autoApproveLimit)
-              }
-              onClick={() => policies.mutate()}
-            >
-              Save policies
-            </RibbonAction>
-          }
-        >
-          <FieldGrid>
-            <Field label="Receipt required from (₹)">
-              <Input
-                value={receiptAt}
-                inputMode="decimal"
-                onChange={(e) => setReceiptAt(e.target.value)}
-                className="h-8"
-              />
-            </Field>
-            <Field label="Auto approve claims up to (₹)">
-              <Input
-                value={autoUpTo}
-                inputMode="decimal"
-                onChange={(e) => setAutoUpTo(e.target.value)}
-                className="h-8"
-              />
-            </Field>
-            <Field label="Future-dated expenses">
-              <div className="flex items-center gap-2">
+              </Setting>
+              <Setting label="People in organisation">
+                <span className="text-sm tabular-nums">{members.data ?? "—"}</span>
+              </Setting>
+            </dl>
+          </FastTab>
+          <FastTab
+            title="Expense policies"
+            actions={
+              <RibbonAction
+                tone="primary"
+                disabled={
+                  policies.isPending ||
+                  (parseMoney(receiptAt) === receiptThreshold &&
+                    parseMoney(autoUpTo) === autoApproveLimit)
+                }
+                onClick={() => policies.mutate()}
+              >
+                Save policies
+              </RibbonAction>
+            }
+          >
+            <dl className="space-y-4">
+              <Setting htmlFor="receipt-from" label="Receipt required from (₹)">
+                <Input
+                  id="receipt-from"
+                  className="max-w-40"
+                  value={receiptAt}
+                  inputMode="decimal"
+                  onChange={(e) => setReceiptAt(e.target.value)}
+                />
+              </Setting>
+              <Setting htmlFor="auto-approve" label="Auto approve claims up to (₹)">
+                <Input
+                  id="auto-approve"
+                  className="max-w-40"
+                  value={autoUpTo}
+                  inputMode="decimal"
+                  onChange={(e) => setAutoUpTo(e.target.value)}
+                />
+              </Setting>
+              <Setting htmlFor="allow-future-dates" label="Future-dated expenses">
                 <Switch
                   id="allow-future-dates"
                   checked={allowFutureDates}
                   disabled={futureDates.isPending}
                   onCheckedChange={(v) => futureDates.mutate(v)}
                 />
-                <label htmlFor="allow-future-dates" className="text-[12px] text-muted-foreground">
+                <span className="text-[13px] text-muted-foreground">
                   {allowFutureDates
                     ? "On: users can pick a date after today"
                     : "Off: expenses cannot be dated after today"}
-                </label>
-              </div>
-            </Field>
-          </FieldGrid>
-        </FastTab>
-        <FastTab
-          title="Mandatory fields"
-          summary={
-            requiredFields.length === 0
-              ? "All optional"
-              : `${requiredFields.map((f) => FIELD_LABEL[f]).join(", ")} mandatory`
-          }
-        >
-          <p className="mb-3 text-[13px] text-muted-foreground">
-            Choose what users must fill in for every expense. A claim that misses a mandatory field
-            can't be sent, on the website or in the app.
-          </p>
-          <ul className="divide-y rounded-md border">
-            {REQUIRABLE_FIELDS.map((f) => {
-              const on = requiredFields.includes(f);
-              return (
-                <li key={f} className="flex items-center justify-between gap-4 px-3 py-2.5">
-                  <label htmlFor={`required-${f}`} className="min-w-0 cursor-pointer">
-                    <span className="block text-[13px] font-medium">{FIELD_LABEL[f]}</span>
-                    <span className="block text-[12px] text-muted-foreground">
-                      {on ? "Mandatory: users must fill it in" : "Optional: users can leave it out"}
-                    </span>
-                  </label>
-                  <Switch
-                    id={`required-${f}`}
-                    checked={on}
-                    disabled={mandatory.isPending}
-                    onCheckedChange={(v) => mandatory.mutate({ field: f, on: v })}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </FastTab>
-        {isSuperAdmin && (
+                </span>
+              </Setting>
+            </dl>
+          </FastTab>
+          <FastTab title="User sign-in">
+            <p className="text-[13px] text-muted-foreground">
+              Users sign in as <b>name@{orgCode}</b>.
+            </p>
+          </FastTab>
+        </div>
+        <div className="space-y-4">
           <FastTab
-            title="Developer"
+            title="Mandatory fields"
             summary={
-              disabledFeatures.length === 0 ? "All features on" : `${disabledFeatures.length} off`
-            }
-            actions={
-              <span className="flex items-center gap-1">
-                {draftChanged && (
-                  <RibbonAction onClick={() => setDraft(null)}>Undo changes</RibbonAction>
-                )}
-                <RibbonAction
-                  tone="primary"
-                  disabled={!draftChanged || features.isPending}
-                  onClick={() => setAskCode(true)}
-                >
-                  Save switches
-                </RibbonAction>
-              </span>
+              requiredFields.length === 0
+                ? "All optional"
+                : `${requiredFields.map((f) => FIELD_LABEL[f]).join(", ")} mandatory`
             }
           >
             <p className="mb-3 text-[13px] text-muted-foreground">
-              Turn optional features on or off for the whole organisation. When a feature is off,
-              its buttons are hidden and the database refuses it. Entries already posted stay in the
-              Ledger and Reports. Only the super admin sees this tab, and saving needs the 16-digit
-              developer code.
+              Choose what users must fill in for every expense. A claim that misses a mandatory
+              field can't be sent, on the website or in the app.
             </p>
-            <ul className="divide-y rounded-md border">
-              {FEATURES.map((f) => {
-                const on = !shownOff.includes(f.key);
+            <ul className="divide-y rounded-xl border">
+              {REQUIRABLE_FIELDS.map((f) => {
+                const on = requiredFields.includes(f);
                 return (
-                  <li key={f.key} className="flex items-center justify-between gap-4 px-3 py-2.5">
-                    <label htmlFor={`feat-${f.key}`} className="min-w-0 cursor-pointer">
-                      <span className="block text-[13px] font-medium">{f.label}</span>
-                      <span className="block text-[12px] text-muted-foreground">{f.hint}</span>
+                  <li key={f} className="flex items-center justify-between gap-4 px-4 py-3">
+                    <label htmlFor={`required-${f}`} className="min-w-0 cursor-pointer">
+                      <span className="block text-sm font-medium">{FIELD_LABEL[f]}</span>
+                      <span className="block text-[13px] text-muted-foreground">
+                        {on
+                          ? "Mandatory: users must fill it in"
+                          : "Optional: users can leave it out"}
+                      </span>
                     </label>
                     <Switch
-                      id={`feat-${f.key}`}
+                      id={`required-${f}`}
                       checked={on}
-                      disabled={features.isPending}
-                      onCheckedChange={(v) =>
-                        setDraft(v ? shownOff.filter((x) => x !== f.key) : [...shownOff, f.key])
-                      }
+                      disabled={mandatory.isPending}
+                      onCheckedChange={(v) => mandatory.mutate({ field: f, on: v })}
                     />
                   </li>
                 );
               })}
             </ul>
           </FastTab>
-        )}
-        <CodeDialog
-          open={askCode}
-          busy={features.isPending}
-          onClose={() => setAskCode(false)}
-          onConfirm={(code) => draft && features.mutate({ disabled: draft, code })}
-        />
-        <FastTab title="User sign-in">
-          <p className="text-[13px] text-muted-foreground">
-            Users sign in as <b>name@{orgCode}</b>.
-          </p>
-        </FastTab>
+          {isSuperAdmin && (
+            <FastTab
+              title="Developer"
+              summary={
+                disabledFeatures.length === 0 ? "All features on" : `${disabledFeatures.length} off`
+              }
+              actions={
+                <span className="flex items-center gap-1">
+                  {draftChanged && (
+                    <RibbonAction onClick={() => setDraft(null)}>Undo changes</RibbonAction>
+                  )}
+                  <RibbonAction
+                    tone="primary"
+                    disabled={!draftChanged || features.isPending}
+                    onClick={() => setAskCode(true)}
+                  >
+                    Save switches
+                  </RibbonAction>
+                </span>
+              }
+            >
+              <p className="mb-3 text-[13px] text-muted-foreground">
+                Turn optional features on or off for the whole organisation. When a feature is off,
+                its buttons are hidden and the database refuses it. Entries already posted stay in
+                the Ledger and Reports. Only the super admin sees this tab, and saving needs the
+                16-digit developer code.
+              </p>
+              <ul className="divide-y rounded-xl border">
+                {FEATURES.map((f) => {
+                  const on = !shownOff.includes(f.key);
+                  return (
+                    <li key={f.key} className="flex items-center justify-between gap-4 px-4 py-3">
+                      <label htmlFor={`feat-${f.key}`} className="min-w-0 cursor-pointer">
+                        <span className="block text-sm font-medium">{f.label}</span>
+                        <span className="block text-[13px] text-muted-foreground">{f.hint}</span>
+                      </label>
+                      <Switch
+                        id={`feat-${f.key}`}
+                        checked={on}
+                        disabled={features.isPending}
+                        onCheckedChange={(v) =>
+                          setDraft(v ? shownOff.filter((x) => x !== f.key) : [...shownOff, f.key])
+                        }
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </FastTab>
+          )}
+          <CodeDialog
+            open={askCode}
+            busy={features.isPending}
+            onClose={() => setAskCode(false)}
+            onConfirm={(code) => draft && features.mutate({ disabled: draft, code })}
+          />
+        </div>
       </div>
     </>
+  );
+}
+
+/** One setting: its name, then the box or switch that changes it. */
+function Setting({
+  label,
+  htmlFor,
+  children,
+}: {
+  label: string;
+  htmlFor?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="grid items-center gap-x-4 gap-y-1.5 sm:grid-cols-[14rem_1fr]">
+      <dt className="text-sm text-muted-foreground">
+        {htmlFor ? <label htmlFor={htmlFor}>{label}</label> : label}
+      </dt>
+      <dd className="flex min-w-0 items-center gap-2">{children}</dd>
+    </div>
   );
 }
 
@@ -419,6 +452,7 @@ function CodeDialog({
           </DialogHeader>
           <Input
             autoFocus
+            aria-label="Developer code"
             type="password"
             inputMode="numeric"
             autoComplete="off"

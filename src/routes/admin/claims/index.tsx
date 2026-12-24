@@ -1,17 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Download } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 
 import { ClaimsTable } from "@/components/claims-table";
 import {
   EmptyState,
   FilterTabs,
+  FindBox,
+  ListPage,
   ListSurface,
   PageHeader,
   RibbonAction,
 } from "@/components/bc/page";
 import { TableSkeleton } from "@/components/skeletons";
-import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
 import { downloadCsv } from "@/lib/export";
 import { useAllClaims } from "@/lib/queries";
@@ -48,21 +49,26 @@ function AllClaims() {
     return m;
   }, [list]);
 
-  const shown = list.filter((c) => {
-    if (view !== "all" && c.status !== view) return false;
-    const q = filter.trim().toLowerCase();
-    return (
-      !q ||
-      c.title.toLowerCase().includes(q) ||
-      docSearchText(c).includes(q) ||
-      personName(c.profiles).toLowerCase().includes(q)
-    );
-  });
+  // The box answers every key at once; the table catches up when there are many claims.
+  const q = useDeferredValue(filter).trim().toLowerCase();
+  const shown = useMemo(
+    () =>
+      list.filter((c) => {
+        if (view !== "all" && c.status !== view) return false;
+        return (
+          !q ||
+          c.title.toLowerCase().includes(q) ||
+          docSearchText(c).includes(q) ||
+          personName(c.profiles).toLowerCase().includes(q)
+        );
+      }),
+    [list, view, q],
+  );
 
   const statuses: ClaimStatus[] = ["submitted", "approved", "rejected"];
 
   return (
-    <>
+    <ListPage>
       <PageHeader title="All claims">
         <RibbonAction
           icon={Download}
@@ -102,16 +108,11 @@ function AllClaims() {
           { id: "all", label: "All", count: list.length },
           ...statuses.map((s) => ({ id: s, label: STATUS_LABEL[s], count: counts.get(s) ?? 0 })),
         ]}
+        right={
+          <FindBox label="Filter by user, title or number" value={filter} onChange={setFilter} />
+        }
       />
       <ListSurface>
-        <div className="border-b p-2">
-          <Input
-            className="h-8 max-w-xs text-[13px]"
-            placeholder="Filter by user, title or number"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-        </div>
         {all.isLoading ? (
           <TableSkeleton cols={6} />
         ) : shown.length === 0 ? (
@@ -120,6 +121,6 @@ function AllClaims() {
           <ClaimsTable panel="admin" claims={shown} showEmployee currentUserId={userId} />
         )}
       </ListSurface>
-    </>
+    </ListPage>
   );
 }

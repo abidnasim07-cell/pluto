@@ -6,7 +6,7 @@ import {
   type LedgerType,
 } from "@/lib/ledger";
 
-/** The views on the left of the ledger, like the Views list of a Business Central page. */
+/** The views of the ledger. */
 export type LedgerView = "all" | LedgerType | "reversal";
 
 /** Text fields a person can filter on ("Filter list by"). */
@@ -53,6 +53,13 @@ export const EMPTY_FILTERS: LedgerFilters = {
 
 /** What the ledger opens with: reversed and reversal entries are hidden. */
 export const DEFAULT_FILTERS: LedgerFilters = { ...EMPTY_FILTERS, reversed: "no" };
+
+/** The Reversals view is made of reversed entries, so the default must not hide them. */
+export const withView = (f: LedgerFilters, view: LedgerView): LedgerFilters => ({
+  ...f,
+  view,
+  reversed: view === "reversal" && f.reversed === "no" ? "" : f.reversed,
+});
 
 const fieldValue = (e: LedgerEntry, k: TextFilterKey): string =>
   k === "createdBy" ? createdBy(e) : (e[k] ?? "");
